@@ -1,0 +1,730 @@
+// Web kasir (POS) - skema v3 (HPP FIFO, stok boleh minus). Sintaks Prisma 7 (URL database diatur di prisma.config.ts).
+// Uang: Decimal(18,2). Qty: Decimal(18,4). Stok selalu dalam satuan dasar.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum ItemType {
+  GOODS
+  SERVICE
+  ASSEMBLY
+  NON_INVENTORY
+}
+
+enum PriceMode {
+  SINGLE
+  BY_QUANTITY
+  BY_LEVEL
+  BY_UNIT
+}
+
+enum DocType {
+  PURCHASE_ORDER
+  PURCHASE
+  PURCHASE_RETURN
+  SALES_ORDER
+  SALE
+  POS_SALE
+  SALES_RETURN
+  OPENING_PAYABLE
+  OPENING_RECEIVABLE
+}
+
+enum DocStatus {
+  DRAFT
+  POSTED
+  VOID
+}
+
+enum StockDocType {
+  ITEM_IN
+  ITEM_OUT
+  OPNAME
+  TRANSFER
+  OPENING
+}
+
+enum PayMethod {
+  CASH
+  TRANSFER
+  DEBIT_CARD
+  CREDIT_CARD
+  QRIS
+  EMONEY
+  DEPOSIT
+  POINT
+}
+
+enum CashType {
+  IN
+  OUT
+  TRANSFER
+}
+
+enum AccountType {
+  ASSET
+  LIABILITY
+  EQUITY
+  REVENUE
+  COGS
+  EXPENSE
+}
+
+// ---------- PENGGUNA & PENGATURAN ----------
+
+model Role {
+  id          Int      @id @default(autoincrement())
+  name        String   @unique
+  permissions String[] // contoh: "sale.create", "report.view"
+  users       User[]
+}
+
+model User {
+  id           Int            @id @default(autoincrement())
+  username     String         @unique
+  passwordHash String
+  active       Boolean        @default(true)
+  roleId       Int
+  role         Role           @relation(fields: [roleId], references: [id])
+  documents    Document[]
+  shifts       CashierShift[]
+  branches     UserBranch[]
+  payments     Payment[]
+}
+
+model Setting {
+  key   String @id // data perusahaan, printer, tema, customer display, dll
+  value Json
+}
+
+model NumberSequence {
+  id       Int    @id @default(autoincrement())
+  code     String // jenis transaksi
+  period   String // contoh "2026-12"
+  format   String
+  lastNo   Int    @default(0)
+  branchId Int
+  branch   Branch @relation(fields: [branchId], references: [id])
+
+  @@unique([branchId, code, period])
+}
+
+// ---------- MASTER DATA ----------
+
+model Category {
+  id    Int    @id @default(autoincrement())
+  name  String @unique // "Jenis"
+  items Item[]
+}
+
+model Unit {
+  id        Int        @id @default(autoincrement())
+  name      String     @unique
+  itemUnits ItemUnit[]
+}
+
+model Warehouse {
+  id              Int                  @id @default(autoincrement())
+  code            String               @unique
+  name            String
+  balances        StockBalance[]
+  movements       StockMovement[]
+  documents       Document[]
+  stockFrom       StockDocument[]      @relation("FromWarehouse")
+  stockTo         StockDocument[]      @relation("ToWarehouse")
+  serials         ItemSerial[]
+  monthlyBalances ItemMonthlyBalance[]
+  layers          StockLayer[]
+  branchId        Int
+  branch          Branch               @relation(fields: [branchId], references: [id])
+}
+
+model Bank {
+  id              Int       @id @default(autoincrement())
+  name            String    @unique
+  payments        Payment[]
+  debitAccountId  Int?
+  creditAccountId Int?
+  debitAccount    Account?  @relation("BankDebit", fields: [debitAccountId], references: [id])
+  creditAccount   Account?  @relation("BankCredit", fields: [creditAccountId], references: [id])
+}
+
+model Supplier {
+  id         Int        @id @default(autoincrement())
+  code       String     @unique
+  name       String
+  phone      String?
+  address    String?
+  documents  Document[]
+  creditDays Int        @default(0)
+  taxNumber  String?
+  items      Item[]
+}
+
+model CustomerGroup {
+  id            Int             @id @default(autoincrement())
+  name          String          @unique
+  priceLevel    Int             @default(1)
+  customers     Customer[]
+  discount      String?
+  itemDiscounts GroupDiscount[]
+}
+
+model Customer {
+  id            Int             @id @default(autoincrement())
+  code          String          @unique
+  name          String
+  phone         String?
+  address       String?
+  groupId       Int?
+  group         CustomerGroup?  @relation(fields: [groupId], references: [id])
+  documents     Document[]
+  points        PointMovement[]
+  creditLimit   Decimal         @default(0) @db.Decimal(18, 2)
+  creditDays    Int             @default(0)
+  taxNumber     String?
+  regionId      Int?
+  region        Region?         @relation(fields: [regionId], references: [id])
+  salespersonId Int?
+  salesperson   Salesperson?    @relation(fields: [salespersonId], references: [id])
+}
+
+model Salesperson {
+  id             Int             @id @default(autoincrement())
+  code           String          @unique
+  name           String
+  commissionRate Decimal         @default(0) @db.Decimal(5, 2)
+  documents      DocumentSales[]
+  customers      Customer[]
+}
+
+// ---------- ITEM ----------
+
+model Item {
+  id              Int                     @id @default(autoincrement())
+  code            String                  @unique
+  name            String
+  type            ItemType                @default(GOODS)
+  priceMode       PriceMode               @default(SINGLE)
+  useSerial       Boolean                 @default(false)
+  imageUrl        String?
+  discount        String? // diskon bertingkat, contoh "10+5+2"
+  minStock        Decimal                 @default(0) @db.Decimal(18, 4)
+  costPrice       Decimal                 @default(0) @db.Decimal(18, 2) // harga pokok master, dipakai saat lapisan stok habis
+  active          Boolean                 @default(true)
+  categoryId      Int?
+  category        Category?               @relation(fields: [categoryId], references: [id])
+  units           ItemUnit[]
+  components      AssemblyPart[]          @relation("AssemblyItem")
+  usedIn          AssemblyPart[]          @relation("ComponentItem")
+  balances        StockBalance[]
+  movements       StockMovement[]
+  serials         ItemSerial[]
+  docLines        DocumentLine[]
+  stockLines      StockDocumentLine[]
+  brandId         Int?
+  brand           Brand?                  @relation(fields: [brandId], references: [id])
+  supplierId      Int? // supplier utama
+  supplier        Supplier?               @relation(fields: [supplierId], references: [id])
+  rack            String?
+  isConsignment   Boolean                 @default(false)
+  forSale         Boolean                 @default(true)
+  groupDiscounts  GroupDiscount[]
+  promos          PromoItem[]
+  monthlyBalances ItemMonthlyBalance[]
+  usedAsComponent DocumentLineComponent[]
+  layers          StockLayer[]
+}
+
+model ItemUnit {
+  id              Int                 @id @default(autoincrement())
+  itemId          Int
+  unitId          Int
+  conversion      Decimal             @db.Decimal(18, 4) // 1 satuan = n satuan dasar
+  barcode         String?             @unique
+  item            Item                @relation(fields: [itemId], references: [id])
+  unit            Unit                @relation(fields: [unitId], references: [id])
+  prices          ItemPrice[]
+  docLines        DocumentLine[]
+  stockLines      StockDocumentLine[]
+  cost            Decimal             @default(0) @db.Decimal(18, 2)
+  salesCommission Decimal             @default(0) @db.Decimal(18, 2)
+  promos          PromoItem[]
+
+  @@unique([itemId, unitId])
+}
+
+model ItemPrice {
+  id            Int      @id @default(autoincrement())
+  itemUnitId    Int
+  level         Int      @default(1)
+  minQty        Decimal  @default(1) @db.Decimal(18, 4)
+  price         Decimal  @db.Decimal(18, 2)
+  itemUnit      ItemUnit @relation(fields: [itemUnitId], references: [id])
+  markupPercent Decimal? @db.Decimal(9, 4)
+
+  @@unique([itemUnitId, level, minQty])
+}
+
+model AssemblyPart {
+  assemblyId  Int
+  componentId Int
+  qty         Decimal @db.Decimal(18, 4)
+  assembly    Item    @relation("AssemblyItem", fields: [assemblyId], references: [id])
+  component   Item    @relation("ComponentItem", fields: [componentId], references: [id])
+
+  @@id([assemblyId, componentId])
+}
+
+model ItemSerial {
+  id          Int             @id @default(autoincrement())
+  itemId      Int
+  warehouseId Int? // null = sudah keluar
+  serialNo    String
+  item        Item            @relation(fields: [itemId], references: [id])
+  warehouse   Warehouse?      @relation(fields: [warehouseId], references: [id])
+  history     SerialHistory[]
+
+  @@unique([itemId, serialNo])
+}
+
+model SerialHistory {
+  id       Int        @id @default(autoincrement())
+  serialId Int
+  refNo    String
+  note     String
+  date     DateTime   @default(now())
+  serial   ItemSerial @relation(fields: [serialId], references: [id])
+}
+
+// ---------- PEMBELIAN & PENJUALAN ----------
+
+model Document {
+  id              Int                 @id @default(autoincrement())
+  number          String              @unique
+  type            DocType
+  status          DocStatus           @default(DRAFT)
+  date            DateTime            @default(now())
+  dueDate         DateTime?
+  supplierId      Int?
+  customerId      Int?
+  warehouseId     Int?
+  userId          Int
+  shiftId         Int?
+  sourceId        Int? // pesanan -> faktur, faktur -> retur
+  subtotal        Decimal             @default(0) @db.Decimal(18, 2)
+  discount        String?
+  tax             Decimal             @default(0) @db.Decimal(18, 2)
+  total           Decimal             @default(0) @db.Decimal(18, 2)
+  supplier        Supplier?           @relation(fields: [supplierId], references: [id])
+  customer        Customer?           @relation(fields: [customerId], references: [id])
+  warehouse       Warehouse?          @relation(fields: [warehouseId], references: [id])
+  user            User                @relation(fields: [userId], references: [id])
+  shift           CashierShift?       @relation(fields: [shiftId], references: [id])
+  source          Document?           @relation("DocSource", fields: [sourceId], references: [id])
+  derived         Document[]          @relation("DocSource")
+  lines           DocumentLine[]
+  sales           DocumentSales[]
+  allocations     PaymentAllocation[]
+  otherCost       Decimal             @default(0) @db.Decimal(18, 2)
+  rounding        Decimal             @default(0) @db.Decimal(18, 2)
+  note            String?
+  offsetsAsReturn ReturnOffset[]      @relation("ReturnDoc")
+  offsetsReceived ReturnOffset[]      @relation("TargetDoc")
+  branchId        Int
+  branch          Branch              @relation(fields: [branchId], references: [id])
+
+  @@index([type, date])
+}
+
+model DocumentLine {
+  id           Int                     @id @default(autoincrement())
+  documentId   Int
+  itemId       Int
+  itemUnitId   Int
+  qty          Decimal                 @db.Decimal(18, 4)
+  conversion   Decimal                 @db.Decimal(18, 4) // disalin saat transaksi
+  price        Decimal                 @db.Decimal(18, 2) // juga sumber history harga
+  cost         Decimal                 @default(0) @db.Decimal(18, 2) // HPP saat transaksi
+  discount     String?
+  total        Decimal                 @db.Decimal(18, 2)
+  serialNos    String[]
+  document     Document                @relation(fields: [documentId], references: [id])
+  item         Item                    @relation(fields: [itemId], references: [id])
+  itemUnit     ItemUnit                @relation(fields: [itemUnitId], references: [id])
+  lineNo       Int                     @default(1)
+  fulfilledQty Decimal                 @default(0) @db.Decimal(18, 4) // PO/pesanan yang sudah diterima/dikirim
+  sourceLineId Int? // baris pesanan atau baris faktur yang diretur
+  expiryDate   DateTime?
+  batchCode    String?
+  sourceLine   DocumentLine?           @relation("LineSource", fields: [sourceLineId], references: [id])
+  derivedLines DocumentLine[]          @relation("LineSource")
+  components   DocumentLineComponent[]
+}
+
+model DocumentSales {
+  documentId    Int
+  position      Int
+  salespersonId Int
+  commission    Decimal     @default(0) @db.Decimal(18, 2)
+  document      Document    @relation(fields: [documentId], references: [id])
+  salesperson   Salesperson @relation(fields: [salespersonId], references: [id])
+
+  @@id([documentId, position])
+}
+
+model Payment {
+  id          Int                 @id @default(autoincrement())
+  number      String              @unique
+  date        DateTime            @default(now())
+  method      PayMethod
+  amount      Decimal             @db.Decimal(18, 2)
+  bankId      Int?
+  reference   String?
+  bank        Bank?               @relation(fields: [bankId], references: [id])
+  allocations PaymentAllocation[]
+  eMoneyId    Int?
+  eMoney      EMoneyProduct?      @relation(fields: [eMoneyId], references: [id])
+  branchId    Int
+  branch      Branch              @relation(fields: [branchId], references: [id])
+  userId      Int
+  user        User                @relation(fields: [userId], references: [id])
+}
+
+model PaymentAllocation {
+  paymentId  Int
+  documentId Int
+  amount     Decimal  @db.Decimal(18, 2)
+  payment    Payment  @relation(fields: [paymentId], references: [id])
+  document   Document @relation(fields: [documentId], references: [id])
+
+  @@id([paymentId, documentId])
+}
+
+model CashierShift {
+  id          Int               @id @default(autoincrement())
+  userId      Int
+  openedAt    DateTime          @default(now())
+  closedAt    DateTime?
+  openingCash Decimal           @db.Decimal(18, 2)
+  closingCash Decimal?          @db.Decimal(18, 2)
+  user        User              @relation(fields: [userId], references: [id])
+  documents   Document[]
+  entries     CashDrawerEntry[]
+  branchId    Int
+  branch      Branch            @relation(fields: [branchId], references: [id])
+}
+
+model PointMovement {
+  id         Int      @id @default(autoincrement())
+  customerId Int
+  points     Int // + dapat, - tukar
+  refNo      String?
+  date       DateTime @default(now())
+  customer   Customer @relation(fields: [customerId], references: [id])
+}
+
+// ---------- PERSEDIAAN ----------
+
+model StockDocument {
+  id              Int                 @id @default(autoincrement())
+  number          String              @unique
+  type            StockDocType
+  status          DocStatus           @default(DRAFT)
+  date            DateTime            @default(now())
+  fromWarehouseId Int?
+  toWarehouseId   Int?
+  note            String?
+  fromWarehouse   Warehouse?          @relation("FromWarehouse", fields: [fromWarehouseId], references: [id])
+  toWarehouse     Warehouse?          @relation("ToWarehouse", fields: [toWarehouseId], references: [id])
+  lines           StockDocumentLine[]
+  branchId        Int
+  branch          Branch              @relation(fields: [branchId], references: [id])
+}
+
+model StockDocumentLine {
+  id              Int           @id @default(autoincrement())
+  stockDocumentId Int
+  itemId          Int
+  itemUnitId      Int
+  qty             Decimal       @db.Decimal(18, 4) // opname: qty fisik
+  cost            Decimal       @default(0) @db.Decimal(18, 2)
+  serialNos       String[]
+  stockDocument   StockDocument @relation(fields: [stockDocumentId], references: [id])
+  item            Item          @relation(fields: [itemId], references: [id])
+  itemUnit        ItemUnit      @relation(fields: [itemUnitId], references: [id])
+  systemQty       Decimal?      @db.Decimal(18, 4) // opname: qty menurut sistem
+}
+
+model StockBalance {
+  itemId      Int
+  warehouseId Int
+  qty         Decimal   @default(0) @db.Decimal(18, 4)
+  item        Item      @relation(fields: [itemId], references: [id])
+  warehouse   Warehouse @relation(fields: [warehouseId], references: [id])
+
+  @@id([itemId, warehouseId])
+}
+
+model StockMovement {
+  id          Int               @id @default(autoincrement())
+  itemId      Int
+  warehouseId Int
+  date        DateTime          @default(now())
+  qty         Decimal           @db.Decimal(18, 4) // + masuk, - keluar
+  cost        Decimal           @db.Decimal(18, 2)
+  refType     String
+  refNo       String
+  item        Item              @relation(fields: [itemId], references: [id])
+  warehouse   Warehouse         @relation(fields: [warehouseId], references: [id])
+  usages      StockLayerUsage[]
+
+  @@index([itemId, warehouseId, date])
+}
+
+// ---------- AKUNTANSI ----------
+
+model Account {
+  id           Int                   @id @default(autoincrement())
+  code         String                @unique
+  name         String
+  type         AccountType
+  parentId     Int?
+  parent       Account?              @relation("AccountTree", fields: [parentId], references: [id])
+  children     Account[]             @relation("AccountTree")
+  journalLines JournalLine[]
+  mappings     AccountMapping[]
+  cashMain     CashTransaction[]     @relation("CashMain")
+  cashCounter  CashTransactionLine[] @relation("CashCounter")
+  bankDebit    Bank[]                @relation("BankDebit")
+  bankCredit   Bank[]                @relation("BankCredit")
+  eMoney       EMoneyProduct[]
+}
+
+model AccountMapping {
+  branchId  Int
+  key       String // contoh "SALES", "INVENTORY", "COGS"
+  accountId Int
+  branch    Branch  @relation(fields: [branchId], references: [id])
+  account   Account @relation(fields: [accountId], references: [id])
+
+  @@id([branchId, key])
+}
+
+model CashTransaction {
+  id        Int                   @id @default(autoincrement())
+  number    String                @unique
+  type      CashType
+  date      DateTime              @default(now())
+  accountId Int // akun kas/bank utama
+  total     Decimal               @db.Decimal(18, 2)
+  note      String?
+  account   Account               @relation("CashMain", fields: [accountId], references: [id])
+  lines     CashTransactionLine[]
+  branchId  Int
+  branch    Branch                @relation(fields: [branchId], references: [id])
+}
+
+model CashTransactionLine {
+  id                Int             @id @default(autoincrement())
+  cashTransactionId Int
+  accountId         Int
+  amount            Decimal         @db.Decimal(18, 2)
+  cashTransaction   CashTransaction @relation(fields: [cashTransactionId], references: [id])
+  account           Account         @relation("CashCounter", fields: [accountId], references: [id])
+}
+
+model Journal {
+  id       Int           @id @default(autoincrement())
+  number   String        @unique
+  date     DateTime
+  refType  String
+  refNo    String?
+  note     String?
+  lines    JournalLine[]
+  branchId Int
+  branch   Branch        @relation(fields: [branchId], references: [id])
+}
+
+model JournalLine {
+  id        Int     @id @default(autoincrement())
+  journalId Int
+  accountId Int
+  debit     Decimal @default(0) @db.Decimal(18, 2)
+  credit    Decimal @default(0) @db.Decimal(18, 2)
+  journal   Journal @relation(fields: [journalId], references: [id])
+  account   Account @relation(fields: [accountId], references: [id])
+}
+
+model ClosedPeriod {
+  period   String   @id
+  closedAt DateTime @default(now())
+}
+
+// ---------- TAMBAHAN HASIL ANALISIS iPOS ----------
+
+model Brand {
+  id    Int    @id @default(autoincrement())
+  name  String @unique // "Merek"
+  items Item[]
+}
+
+model Region {
+  id        Int        @id @default(autoincrement())
+  name      String
+  parentId  Int? // sub wilayah
+  parent    Region?    @relation("RegionTree", fields: [parentId], references: [id])
+  children  Region[]   @relation("RegionTree")
+  customers Customer[]
+}
+
+model GroupDiscount {
+  id       Int           @id @default(autoincrement())
+  itemId   Int
+  groupId  Int
+  minQty   Decimal       @default(1) @db.Decimal(18, 4)
+  discount String
+  item     Item          @relation(fields: [itemId], references: [id])
+  group    CustomerGroup @relation(fields: [groupId], references: [id])
+
+  @@unique([itemId, groupId, minQty])
+}
+
+model Promo {
+  id        Int         @id @default(autoincrement())
+  name      String
+  startDate DateTime
+  endDate   DateTime
+  startTime String?
+  endTime   String?
+  weekdays  Int[]
+  priority  Int         @default(0)
+  active    Boolean     @default(true)
+  items     PromoItem[]
+}
+
+model PromoItem {
+  id         Int       @id @default(autoincrement())
+  promoId    Int
+  itemId     Int
+  itemUnitId Int?
+  discount   String
+  promo      Promo     @relation(fields: [promoId], references: [id])
+  item       Item      @relation(fields: [itemId], references: [id])
+  itemUnit   ItemUnit? @relation(fields: [itemUnitId], references: [id])
+}
+
+model DocumentLineComponent {
+  id             Int          @id @default(autoincrement())
+  documentLineId Int
+  componentId    Int
+  qty            Decimal      @db.Decimal(18, 4)
+  cost           Decimal      @db.Decimal(18, 2)
+  documentLine   DocumentLine @relation(fields: [documentLineId], references: [id])
+  component      Item         @relation(fields: [componentId], references: [id])
+}
+
+model ReturnOffset {
+  returnDocumentId Int
+  targetDocumentId Int
+  amount           Decimal  @db.Decimal(18, 2)
+  returnDocument   Document @relation("ReturnDoc", fields: [returnDocumentId], references: [id])
+  targetDocument   Document @relation("TargetDoc", fields: [targetDocumentId], references: [id])
+
+  @@id([returnDocumentId, targetDocumentId])
+}
+
+model CashDrawerEntry {
+  id      Int          @id @default(autoincrement())
+  shiftId Int
+  amount  Decimal      @db.Decimal(18, 2) // + masuk, - keluar
+  takenBy String?
+  note    String?
+  date    DateTime     @default(now())
+  shift   CashierShift @relation(fields: [shiftId], references: [id])
+}
+
+model EMoneyProduct {
+  id        Int       @id @default(autoincrement())
+  name      String    @unique
+  accountId Int?
+  account   Account?  @relation(fields: [accountId], references: [id])
+  payments  Payment[]
+}
+
+model ItemMonthlyBalance {
+  itemId      Int
+  warehouseId Int
+  period      String
+  openingQty  Decimal   @db.Decimal(18, 4)
+  inQty       Decimal   @db.Decimal(18, 4)
+  outQty      Decimal   @db.Decimal(18, 4)
+  closingQty  Decimal   @db.Decimal(18, 4)
+  value       Decimal   @db.Decimal(18, 2)
+  item        Item      @relation(fields: [itemId], references: [id])
+  warehouse   Warehouse @relation(fields: [warehouseId], references: [id])
+
+  @@id([itemId, warehouseId, period])
+}
+
+// ---------- HPP FIFO ----------
+
+model StockLayer {
+  id           Int               @id @default(autoincrement())
+  itemId       Int
+  warehouseId  Int
+  date         DateTime // tanggal transaksi masuk
+  qtyIn        Decimal           @db.Decimal(18, 4) // satuan dasar
+  qtyRemaining Decimal           @db.Decimal(18, 4)
+  unitCost     Decimal           @db.Decimal(18, 6)
+  refType      String
+  refNo        String
+  item         Item              @relation(fields: [itemId], references: [id])
+  warehouse    Warehouse         @relation(fields: [warehouseId], references: [id])
+  usages       StockLayerUsage[]
+
+  @@index([itemId, warehouseId, date, id])
+}
+
+model StockLayerUsage {
+  id         Int           @id @default(autoincrement())
+  movementId Int
+  layerId    Int? // null = stok habis, memakai harga pokok master
+  qty        Decimal       @db.Decimal(18, 4)
+  unitCost   Decimal       @db.Decimal(18, 6)
+  movement   StockMovement @relation(fields: [movementId], references: [id])
+  layer      StockLayer?   @relation(fields: [layerId], references: [id])
+}
+
+model Branch {
+  id               Int               @id @default(autoincrement())
+  code             String            @unique
+  name             String
+  timezone         String            @default("Asia/Jakarta")
+  active           Boolean           @default(true)
+  users            UserBranch[]
+  warehouses       Warehouse[]
+  documents        Document[]
+  shifts           CashierShift[]
+  stockDocuments   StockDocument[]
+  payments         Payment[]
+  cashTransactions CashTransaction[]
+  journals         Journal[]
+  sequences        NumberSequence[]
+  accountMappings  AccountMapping[]
+}
+
+model UserBranch {
+  userId   Int
+  branchId Int
+  user     User   @relation(fields: [userId], references: [id])
+  branch   Branch @relation(fields: [branchId], references: [id])
+
+  @@id([userId, branchId])
+}
