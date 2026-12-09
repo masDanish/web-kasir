@@ -1,0 +1,33 @@
+import { redirect } from "next/navigation";
+import { prisma } from "./prisma";
+import { getSession } from "./session";
+
+export function can(permissions: string[], permission: string) {
+  return permissions.includes("*") || permissions.includes(permission);
+}
+
+export async function requireSession() {
+  const session = await getSession();
+  if (!session) redirect("/login");
+  return session;
+}
+
+export async function requireBranch() {
+  const session = await requireSession();
+  if (!session.branchId) redirect("/pilih-cabang");
+
+  // dicek setiap kali, karena akses bisa dicabut kapan saja
+  const link = await prisma.userBranch.findUnique({
+    where: { userId_branchId: { userId: session.userId, branchId: session.branchId } },
+    include: { branch: true },
+  });
+  if (!link || !link.branch.active) redirect("/pilih-cabang");
+
+  return { session, user: session.user, branch: link.branch };
+}
+
+export async function requirePermission(permission: string) {
+  const context = await requireBranch();
+  if (!can(context.user.role.permissions, permission)) redirect("/ditolak");
+  return context;
+}
