@@ -96,6 +96,9 @@ model User {
   shifts       CashierShift[]
   branches     UserBranch[]
   payments     Payment[]
+  sessions     Session[]
+  failedLogins Int            @default(0)
+  lockedUntil  DateTime?
 }
 
 model Setting {
@@ -107,7 +110,6 @@ model NumberSequence {
   id       Int    @id @default(autoincrement())
   code     String // jenis transaksi
   period   String // contoh "2026-12"
-  format   String
   lastNo   Int    @default(0)
   branchId Int
   branch   Branch @relation(fields: [branchId], references: [id])
@@ -718,6 +720,7 @@ model Branch {
   journals         Journal[]
   sequences        NumberSequence[]
   accountMappings  AccountMapping[]
+  formats          NumberFormat[]
 }
 
 model UserBranch {
@@ -727,4 +730,27 @@ model UserBranch {
   branch   Branch @relation(fields: [branchId], references: [id])
 
   @@id([userId, branchId])
+}
+
+// ---------- AKSES & NOMOR TRANSAKSI ----------
+
+model Session {
+  id        String   @id // hash dari token, bukan token asli
+  userId    Int
+  branchId  Int? // cabang yang sedang dipilih
+  expiresAt DateTime
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model NumberFormat {
+  branchId Int
+  code     String // contoh "KSR"
+  pattern  String // contoh "[CNT]/KSR/[DEPT]/[BLNTHN]"
+  digits   Int    @default(4)
+  reset    String @default("MONTHLY")
+  branch   Branch @relation(fields: [branchId], references: [id])
+
+  @@id([branchId, code])
 }
