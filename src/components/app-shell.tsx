@@ -1,8 +1,25 @@
 import Link from "next/link";
+import { Suspense } from "react";
 import { requireBranch } from "@/lib/auth";
 
 const navigation: { title: string; links: { label: string; href: string; icon: string; permission?: string }[] }[] = [
   { title: "UTAMA", links: [{ label: "Dashboard", href: "/", icon: "▦" }] },
+  { title: "MASTER DATA", links: [
+    { label: "Supplier", href: "/supplier", icon: "⇄", permission: "supplier.view" },
+    { label: "Pelanggan", href: "/pelanggan", icon: "♟", permission: "pelanggan.view" },
+    { label: "Sales", href: "/sales", icon: "☺", permission: "sales.view" },
+    { label: "Grup Pelanggan", href: "/grup", icon: "▤", permission: "grup.view" },
+    { label: "Wilayah", href: "/wilayah", icon: "◎", permission: "wilayah.view" },
+    { label: "Gudang", href: "/gudang", icon: "▭", permission: "gudang.view" },
+    { label: "Satuan", href: "/satuan", icon: "◫", permission: "satuan.view" },
+    { label: "Jenis", href: "/jenis", icon: "▥", permission: "jenis.view" },
+    { label: "Merek", href: "/merek", icon: "◈", permission: "merek.view" },
+    { label: "Bank", href: "/bank", icon: "▣", permission: "bank.view" },
+    { label: "E-Money", href: "/emoney", icon: "◉", permission: "emoney.view" },
+  ]},
+    { title: "AKUNTANSI", links: [
+    { label: "Daftar Akun", href: "/daftar-akun", icon: "≣", permission: "akun.view" },
+  ]},
   { title: "PENGATURAN", links: [
     { label: "Pengguna", href: "/pengguna", icon: "♙", permission: "user.view" },
     { label: "Role & Hak Akses", href: "/role", icon: "▤", permission: "role.view" },
@@ -11,19 +28,15 @@ const navigation: { title: string; links: { label: string; href: string; icon: s
   ]},
 ];
 
-export async function AppShell({
-  children,
-  active = "/",
-  title,
-  description,
-  actions,
-}: {
+type ShellProps = {
   children: React.ReactNode;
   active?: string;
   title?: string;
   description?: string;
   actions?: React.ReactNode;
-}) {
+};
+
+async function AppShellInner({ children, active = "/", title, description, actions }: ShellProps) {
   const { user, branch } = await requireBranch();
   const permissions = user.role.permissions;
   const canSee = (permission?: string) => !permission || permissions.includes("*") || permissions.includes(permission);
@@ -48,7 +61,6 @@ export async function AppShell({
               >
                 <span className="ipos-nav-icon">{link.icon}</span><span>{link.label}</span>
               </Link>)}
-
             </section>;
           })}
         </nav>
@@ -75,5 +87,14 @@ export async function AppShell({
         <footer className="ipos-footer">iPos Web · Sistem Informasi Penjualan & Persediaan</footer>
       </div>
     </div>
+  );
+}
+
+// pembungkus: pembacaan sesi login harus berada di dalam Suspense
+export function AppShell(props: ShellProps) {
+  return (
+    <Suspense fallback={<div className="p-6">Memuat...</div>}>
+      <AppShellInner {...props} />
+    </Suspense>
   );
 }

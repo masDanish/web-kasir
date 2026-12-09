@@ -1,0 +1,159 @@
+import Link from "next/link";
+import { Suspense, type ReactNode } from "react";
+import { ActionForm } from "@/components/action-form";
+import { AppShell } from "@/components/app-shell";
+import { DataTable } from "@/components/data-table";
+import { can, requirePermission } from "@/lib/auth";
+import { pageInfo, readParams, type SP } from "@/lib/paging";
+import { prisma } from "@/lib/prisma";
+import { submit } from "./actions";
+
+function Field({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <label className="flex flex-col gap-1 text-sm">
+      <span>{label}</span>
+      {children}
+    </label>
+  );
+}
+const input = "rounded border p-2";
+
+async function Isi({ searchParams }: { searchParams: SP }) {
+  const { user } = await requirePermission("supplier.view");
+  const perms = user.role.permissions;
+  const canCreate = can(perms, "supplier.create");
+  const canUpdate = can(perms, "supplier.update");
+  const canDelete = can(perms, "supplier.delete");
+
+  const { q, page, edit } = readParams(await searchParams);
+  const like = (v: string) => ({ contains: v, mode: "insensitive" as const });
+  const where = q
+    ? { OR: [{ code: like(q) }, { name: like(q) }, { phone: like(q) }, { city: like(q) }, { contactPerson: like(q) }] }
+    : {};
+
+  const total = await prisma.supplier.count({ where });
+  const info = pageInfo(total, page);
+  const rows = await prisma.supplier.findMany({
+    where,
+    orderBy: [{ name: "asc" }, { id: "asc" }],
+    skip: info.skip,
+    take: info.take,
+  });
+  const editing = edit && canUpdate ? await prisma.supplier.findUnique({ where: { id: edit } }) : null;
+
+  return (
+    <div className="flex flex-col gap-4">
+      {(canCreate || editing) && (
+        <section className="ipos-card ipos-card-body">
+          <h2 className="mb-2 font-bold">{editing ? `Ubah supplier ${editing.code}` : "Tambah supplier"}</h2>
+          <ActionForm action={submit} label={editing ? "Simpan perubahan" : "Tambah"}>
+            <div key={`${editing?.id ?? "baru"}-${total}`} className="grid gap-3 md:grid-cols-3">
+              <input type="hidden" name="intent" value="save" />
+              <input type="hidden" name="id" value={editing?.id ?? ""} />
+              <Field label="Kode *">
+                <input name="code" defaultValue={editing?.code ?? ""} readOnly={!!editing}
+                  maxLength={20} className={input} />
+              </Field>
+              <Field label="Nama *">
+                <input name="name" defaultValue={editing?.name ?? ""} maxLength={100} className={input} />
+              </Field>
+              <Field label="Kontak">
+                <input name="contactPerson" defaultValue={editing?.contactPerson ?? ""} maxLength={100} className={input} />
+              </Field>
+              <Field label="Telepon">
+                <input name="phone" defaultValue={editing?.phone ?? ""} maxLength={30} className={input} />
+              </Field>
+              <Field label="Email">
+                <input name="email" defaultValue={editing?.email ?? ""} maxLength={100} className={input} />
+              </Field>
+              <Field label="Fax">
+                <input name="fax" defaultValue={editing?.fax ?? ""} maxLength={30} className={input} />
+              </Field>
+              <Field label="Alamat">
+                <textarea name="address" defaultValue={editing?.address ?? ""} maxLength={300} rows={2} className={input} />
+              </Field>
+              <Field label="Kota">
+                <input name="city" defaultValue={editing?.city ?? ""} maxLength={60} className={input} />
+              </Field>
+              <Field label="Provinsi">
+                <input name="province" defaultValue={editing?.province ?? ""} maxLength={60} className={input} />
+              </Field>
+              <Field label="Kode pos">
+                <input name="postalCode" defaultValue={editing?.postalCode ?? ""} maxLength={10} className={input} />
+              </Field>
+              <Field label="Negara">
+                <input name="country" defaultValue={editing?.country ?? ""} maxLength={60} className={input} />
+              </Field>
+              <Field label="NPWP">
+                <input name="taxNumber" defaultValue={editing?.taxNumber ?? ""} maxLength={30} className={input} />
+              </Field>
+              <Field label="Termin kredit (hari)">
+                <input name="creditDays" type="number" min={0} max={3650}
+                  defaultValue={editing?.creditDays ?? 0} className={input} />
+              </Field>
+              <Field label="Nama bank">
+                <input name="bankName" defaultValue={editing?.bankName ?? ""} maxLength={60} className={input} />
+              </Field>
+              <Field label="No. rekening">
+                <input name="bankAccountNo" defaultValue={editing?.bankAccountNo ?? ""} maxLength={40} className={input} />
+              </Field>
+              <Field label="Atas nama">
+                <input name="bankAccountName" defaultValue={editing?.bankAccountName ?? ""} maxLength={100} className={input} />
+              </Field>
+              <Field label="Keterangan">
+                <textarea name="note" defaultValue={editing?.note ?? ""} maxLength={300} rows={2} className={input} />
+              </Field>
+            </div>
+          </ActionForm>
+          {editing && <Link href="/supplier" className="mt-2 inline-block underline">Batal ubah</Link>}
+        </section>
+      )}
+
+      <DataTable
+        basePath="/supplier"
+        q={q}
+        total={total}
+        current={info.current}
+        pages={info.pages}
+        rows={rows}
+        columns={[
+          { header: "Kode", cell: (r) => r.code },
+          { header: "Nama", cell: (r) => (r.active ? r.name : `${r.name} (nonaktif)`) },
+          { header: "Telepon", cell: (r) => r.phone ?? "-" },
+          { header: "Kota", cell: (r) => r.city ?? "-" },
+          { header: "Termin", cell: (r) => `${r.creditDays} hari` },
+          {
+            header: "Aksi",
+            cell: (r) => (
+              <div className="flex flex-wrap items-center gap-3">
+                {canUpdate && <Link href={`/supplier?edit=${r.id}`} className="underline">Ubah</Link>}
+                {canUpdate && (
+                  <ActionForm action={submit} label={r.active ? "Nonaktifkan" : "Aktifkan"}>
+                    <input type="hidden" name="intent" value="toggle" />
+                    <input type="hidden" name="id" value={r.id} />
+                  </ActionForm>
+                )}
+                {canDelete && (
+                  <ActionForm action={submit} label="Hapus">
+                    <input type="hidden" name="intent" value="delete" />
+                    <input type="hidden" name="id" value={r.id} />
+                  </ActionForm>
+                )}
+              </div>
+            ),
+          },
+        ]}
+      />
+    </div>
+  );
+}
+
+export default function Page({ searchParams }: { searchParams: SP }) {
+  return (
+    <AppShell active="/supplier" title="Supplier" description="Daftar pemasok barang.">
+      <Suspense fallback={<div className="ipos-card ipos-card-body">Memuat...</div>}>
+        <Isi searchParams={searchParams} />
+      </Suspense>
+    </AppShell>
+  );
+}

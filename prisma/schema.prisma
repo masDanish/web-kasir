@@ -125,7 +125,8 @@ model Category {
   items Item[]
 
   // --- Modul 2 ---
-  active Boolean @default(true)
+  active      Boolean @default(true)
+  description String?
 }
 
 model Unit {
@@ -134,7 +135,8 @@ model Unit {
   itemUnits ItemUnit[]
 
   // --- Modul 2 ---
-  active Boolean @default(true)
+  active      Boolean @default(true)
+  description String?
 }
 
 model Warehouse {
@@ -646,7 +648,8 @@ model Brand {
   items Item[]
 
   // --- Modul 2 ---
-  active Boolean @default(true)
+  active      Boolean @default(true)
+  description String?
 }
 
 model Region {

@@ -1,0 +1,107 @@
+import Link from "next/link";
+import { Suspense } from "react";
+import { ActionForm } from "@/components/action-form";
+import { AppShell } from "@/components/app-shell";
+import { DataTable } from "@/components/data-table";
+import { Field, inputClass } from "@/components/field";
+import { can, requirePermission } from "@/lib/auth";
+import { pageInfo, readParams, type SP } from "@/lib/paging";
+import { prisma } from "@/lib/prisma";
+import { submit } from "./actions";
+
+async function Isi({ searchParams }: { searchParams: SP }) {
+  const { user } = await requirePermission("wilayah.view");
+  const perms = user.role.permissions;
+  const canCreate = can(perms, "wilayah.create");
+  const canUpdate = can(perms, "wilayah.update");
+  const canDelete = can(perms, "wilayah.delete");
+
+  const { q, page, edit } = readParams(await searchParams);
+  const like = { contains: q, mode: "insensitive" as const };
+  const where = q ? { OR: [{ name: like }, { parent: { name: like } }] } : {};
+  const total = await prisma.region.count({ where });
+  const info = pageInfo(total, page);
+  const rows = await prisma.region.findMany({
+    where,
+    include: { parent: true },
+    orderBy: [{ name: "asc" }, { id: "asc" }],
+    skip: info.skip,
+    take: info.take,
+  });
+  const editing = edit && canUpdate ? await prisma.region.findUnique({ where: { id: edit } }) : null;
+  const parents = await prisma.region.findMany({
+    where: { parentId: null, active: true, id: { not: editing?.id ?? 0 } },
+    orderBy: { name: "asc" },
+  });
+
+  return (
+    <div className="flex flex-col gap-4">
+      {(canCreate || editing) && (
+        <section className="ipos-card ipos-card-body">
+          <h2 className="mb-2 font-bold">{editing ? "Ubah wilayah" : "Tambah wilayah"}</h2>
+          <ActionForm action={submit} label={editing ? "Simpan perubahan" : "Tambah"}>
+            <div key={`${editing?.id ?? "baru"}-${total}`} className="flex flex-wrap gap-3">
+              <input type="hidden" name="intent" value="save" />
+              <input type="hidden" name="id" value={editing?.id ?? ""} />
+              <Field label="Nama *">
+                <input name="name" defaultValue={editing?.name ?? ""} maxLength={60} className={inputClass} />
+              </Field>
+              <Field label="Induk (kosong = wilayah utama)">
+                <select name="parentId" defaultValue={editing?.parentId ?? ""} className={inputClass}>
+                  <option value="">(Wilayah utama)</option>
+                  {parents.map((p) => (
+                    <option key={p.id} value={p.id}>{p.name}</option>
+                  ))}
+                </select>
+              </Field>
+            </div>
+          </ActionForm>
+          {editing && <Link href="/wilayah" className="mt-2 inline-block underline">Batal ubah</Link>}
+        </section>
+      )}
+
+      <DataTable
+        basePath="/wilayah"
+        q={q}
+        total={total}
+        current={info.current}
+        pages={info.pages}
+        rows={rows}
+        columns={[
+          { header: "Nama", cell: (r) => (r.active ? r.name : `${r.name} (nonaktif)`) },
+          { header: "Induk", cell: (r) => r.parent?.name ?? "-" },
+          {
+            header: "Aksi",
+            cell: (r) => (
+              <div className="flex flex-wrap items-center gap-3">
+                {canUpdate && <Link href={`/wilayah?edit=${r.id}`} className="underline">Ubah</Link>}
+                {canUpdate && (
+                  <ActionForm action={submit} label={r.active ? "Nonaktifkan" : "Aktifkan"}>
+                    <input type="hidden" name="intent" value="toggle" />
+                    <input type="hidden" name="id" value={r.id} />
+                  </ActionForm>
+                )}
+                {canDelete && (
+                  <ActionForm action={submit} label="Hapus">
+                    <input type="hidden" name="intent" value="delete" />
+                    <input type="hidden" name="id" value={r.id} />
+                  </ActionForm>
+                )}
+              </div>
+            ),
+          },
+        ]}
+      />
+    </div>
+  );
+}
+
+export default function Page({ searchParams }: { searchParams: SP }) {
+  return (
+    <AppShell active="/wilayah" title="Wilayah" description="Wilayah dan sub wilayah pelanggan.">
+      <Suspense fallback={<div className="ipos-card ipos-card-body">Memuat...</div>}>
+        <Isi searchParams={searchParams} />
+      </Suspense>
+    </AppShell>
+  );
+}
