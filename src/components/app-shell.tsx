@@ -19,6 +19,7 @@ const navigation: { title: string; links: { label: string; href: string; icon: s
   ]},
     { title: "AKUNTANSI", links: [
     { label: "Daftar Akun", href: "/daftar-akun", icon: "≣", permission: "akun.view" },
+    { label: "Setting Perkiraan", href: "/perkiraan", icon: "⚙", permission: "perkiraan.view" },
   ]},
   { title: "PENGATURAN", links: [
     { label: "Pengguna", href: "/pengguna", icon: "♙", permission: "user.view" },
