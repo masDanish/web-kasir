@@ -23,6 +23,7 @@ export function DataTable<T extends { id: number }>({
     const qs = s.toString();
     return qs ? `${basePath}?${qs}` : basePath;
   };
+  const printHref = `/cetak${basePath}${q ? `?q=${encodeURIComponent(q)}` : ""}`;
   const from = total === 0 ? 0 : (current - 1) * PAGE_SIZE + 1;
   const to = Math.min(current * PAGE_SIZE, total);
 
@@ -35,6 +36,7 @@ export function DataTable<T extends { id: number }>({
           <button className="rounded border px-3">Cari</button>
           {q && <Link href={basePath} className="self-center underline">Reset</Link>}
         </form>
+        <Link href={printHref} target="_blank" className="rounded border px-3 py-2">Cetak daftar</Link>
         <div className="ml-auto">{toolbar}</div>
       </div>
 
