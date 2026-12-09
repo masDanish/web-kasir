@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { AppShell } from "@/components/app-shell";
 import { ActionForm } from "@/components/action-form";
 import { requirePermission } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -8,57 +9,32 @@ async function Isi() {
   const { user: actor } = await requirePermission("user.view");
   const all = actor.role.permissions.includes("*");
   const mine = { users: { some: { userId: actor.id } } };
-
   const [users, roles, branches] = await Promise.all([
-    prisma.user.findMany({
-      where: all ? {} : { branches: { some: { branch: mine } } },
-      include: { branches: true },
-      orderBy: { username: "asc" },
-    }),
+    prisma.user.findMany({ where: all ? {} : { branches: { some: { branch: mine } } }, include: { branches: true, role: true }, orderBy: { username: "asc" } }),
     prisma.role.findMany({ orderBy: { name: "asc" } }),
     prisma.branch.findMany({ where: all ? {} : mine }),
   ]);
-
   const fields = (u?: (typeof users)[number]) => (
-    <div key={JSON.stringify(u)} className="flex flex-wrap items-center gap-3">
+    <div key={JSON.stringify(u)} className="ipos-form-grid w-full">
       <input type="hidden" name="id" value={u?.id ?? 0} />
-      {u ? (
-        <strong className="w-32">{u.username}</strong>
-      ) : (
-        <input name="username" placeholder="Username" required className="rounded border p-2" />
-      )}
-      <input name="password" type="password" placeholder={u ? "Password baru (opsional)" : "Password"}
-        required={!u} className="rounded border p-2" />
-      <select name="roleId" defaultValue={u?.roleId} aria-label="Role" className="rounded border p-2">
-        {roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
-      </select>
-      {branches.map((b) => (
-        <label key={b.id}>
-          <input type="checkbox" name="branchId" value={b.id}
-            defaultChecked={u?.branches.some((x) => x.branchId === b.id)} /> {b.code}
-        </label>
-      ))}
-      {u && <label><input type="checkbox" name="active" defaultChecked={u.active} /> Aktif</label>}
+      <label className="ipos-field">Username<input name="username" defaultValue={u?.username} placeholder="Username" required={!u} /></label>
+      <label className="ipos-field">Password<input name="password" type="password" placeholder={u ? "Password baru (opsional)" : "Password"} required={!u} /></label>
+      <label className="ipos-field">Role<select name="roleId" defaultValue={u?.roleId ?? roles[0]?.id}>{roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select></label>
+      <div className="ipos-field"><span>Akses cabang</span><div className="flex flex-wrap gap-3">{branches.map((b) => <label key={b.id} className="flex items-center gap-1"><input type="checkbox" name="branchId" value={b.id} defaultChecked={u?.branches.some((x) => x.branchId === b.id)} />{b.code}</label>)}</div></div>
+      {u && <label className="flex items-center gap-2 text-xs"><input type="checkbox" name="active" defaultChecked={u.active} /> Akun aktif</label>}
     </div>
   );
-
-  return (
-    <div className="flex flex-col gap-3">
-      <h2 className="font-bold">Tambah user</h2>
-      <ActionForm action={saveUser} label="Tambah">{fields()}</ActionForm>
-      <h2 className="font-bold">Daftar user</h2>
-      {users.map((u) => (
-        <ActionForm key={u.id} action={saveUser} label="Simpan">{fields(u)}</ActionForm>
-      ))}
-    </div>
-  );
+  return <>
+    <section className="ipos-card mb-4"><div className="ipos-card-title">Tambah pengguna</div><div className="ipos-card-body"><ActionForm action={saveUser} label="Tambah pengguna">{fields()}</ActionForm></div></section>
+    <section className="ipos-card"><div className="ipos-card-title">Daftar pengguna</div><div className="ipos-card-body ipos-panel-list">
+      {users.map((u) => <div className="ipos-panel-row" key={u.id}>
+        <div className="flex justify-between items-center mb-3"><strong>{u.username}</strong><span className="ipos-muted text-xs">{u.role.name} · {u.active ? "Aktif" : "Nonaktif"}</span></div>
+        <ActionForm action={saveUser} label="Simpan perubahan">{fields(u)}</ActionForm>
+      </div>)}
+      {!users.length && <p className="ipos-muted">Belum ada pengguna pada cabang ini.</p>}
+    </div></section>
+  </>;
 }
-
 export default function Page() {
-  return (
-    <main className="p-6">
-      <h1 className="mb-4 text-2xl font-bold">Pengguna</h1>
-      <Suspense fallback={<p>Memuat...</p>}><Isi /></Suspense>
-    </main>
-  );
+  return <AppShell active="/pengguna" title="Pengguna" description="Kelola akun, peran, dan akses cabang."><Suspense fallback={<div className="ipos-card ipos-card-body">Memuat pengguna...</div>}><Isi /></Suspense></AppShell>;
 }

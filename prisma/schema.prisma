@@ -123,12 +123,18 @@ model Category {
   id    Int    @id @default(autoincrement())
   name  String @unique // "Jenis"
   items Item[]
+
+  // --- Modul 2 ---
+  active Boolean @default(true)
 }
 
 model Unit {
   id        Int        @id @default(autoincrement())
   name      String     @unique
   itemUnits ItemUnit[]
+
+  // --- Modul 2 ---
+  active Boolean @default(true)
 }
 
 model Warehouse {
@@ -145,6 +151,11 @@ model Warehouse {
   layers          StockLayer[]
   branchId        Int
   branch          Branch               @relation(fields: [branchId], references: [id])
+
+  // --- Modul 2 ---
+  active  Boolean @default(true)
+  address String?
+  phone   String?
 }
 
 model Bank {
@@ -155,6 +166,9 @@ model Bank {
   creditAccountId Int?
   debitAccount    Account?  @relation("BankDebit", fields: [debitAccountId], references: [id])
   creditAccount   Account?  @relation("BankCredit", fields: [creditAccountId], references: [id])
+
+  // --- Modul 2 ---
+  active Boolean @default(true)
 }
 
 model Supplier {
@@ -167,6 +181,20 @@ model Supplier {
   creditDays Int        @default(0)
   taxNumber  String?
   items      Item[]
+
+  // --- Modul 2 ---
+  active          Boolean @default(true)
+  email           String?
+  fax             String?
+  city            String?
+  province        String?
+  postalCode      String?
+  country         String?
+  contactPerson   String?
+  note            String?
+  bankName        String?
+  bankAccountNo   String?
+  bankAccountName String?
 }
 
 model CustomerGroup {
@@ -176,6 +204,9 @@ model CustomerGroup {
   customers     Customer[]
   discount      String?
   itemDiscounts GroupDiscount[]
+
+  // --- Modul 2 ---
+  active Boolean @default(true)
 }
 
 model Customer {
@@ -195,6 +226,22 @@ model Customer {
   region        Region?         @relation(fields: [regionId], references: [id])
   salespersonId Int?
   salesperson   Salesperson?    @relation(fields: [salespersonId], references: [id])
+
+  // --- Modul 2 ---
+  active          Boolean @default(true)
+  email           String?
+  fax             String?
+  city            String?
+  province        String?
+  postalCode      String?
+  country         String?
+  contactPerson   String?
+  note            String?
+  bankName        String?
+  bankAccountNo   String?
+  bankAccountName String?
+  nik             String?
+  birthDate       DateTime?
 }
 
 model Salesperson {
@@ -204,6 +251,23 @@ model Salesperson {
   commissionRate Decimal         @default(0) @db.Decimal(5, 2)
   documents      DocumentSales[]
   customers      Customer[]
+
+  // --- Modul 2 ---
+  active          Boolean @default(true)
+  email           String?
+  fax             String?
+  city            String?
+  province        String?
+  postalCode      String?
+  country         String?
+  contactPerson   String?
+  note            String?
+  bankName        String?
+  bankAccountNo   String?
+  bankAccountName String?
+  phone           String?
+  address         String?
+  commissionAmount Decimal @default(0) @db.Decimal(18, 2)
 }
 
 // ---------- ITEM ----------
@@ -507,6 +571,11 @@ model Account {
   bankDebit    Bank[]                @relation("BankDebit")
   bankCredit   Bank[]                @relation("BankCredit")
   eMoney       EMoneyProduct[]
+
+  // --- Modul 2 ---
+  active     Boolean @default(true)
+  isCashBank Boolean @default(false)
+  isGroup    Boolean @default(false)
 }
 
 model AccountMapping {
@@ -575,6 +644,9 @@ model Brand {
   id    Int    @id @default(autoincrement())
   name  String @unique // "Merek"
   items Item[]
+
+  // --- Modul 2 ---
+  active Boolean @default(true)
 }
 
 model Region {
@@ -584,6 +656,9 @@ model Region {
   parent    Region?    @relation("RegionTree", fields: [parentId], references: [id])
   children  Region[]   @relation("RegionTree")
   customers Customer[]
+
+  // --- Modul 2 ---
+  active Boolean @default(true)
 }
 
 model GroupDiscount {
@@ -658,6 +733,9 @@ model EMoneyProduct {
   accountId Int?
   account   Account?  @relation(fields: [accountId], references: [id])
   payments  Payment[]
+
+  // --- Modul 2 ---
+  active Boolean @default(true)
 }
 
 model ItemMonthlyBalance {

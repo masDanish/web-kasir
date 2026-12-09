@@ -5,31 +5,18 @@ import { selectBranch } from "./actions";
 
 async function Daftar() {
   const session = await requireSession();
-  const links = await prisma.userBranch.findMany({
-    where: { userId: session.userId, branch: { active: true } },
-    include: { branch: true },
-  });
-
-  if (links.length === 0) return <p>Anda belum diberi akses cabang.</p>;
-
-  return (
-    <form action={selectBranch} className="flex flex-col gap-2">
-      {links.map(({ branch }) => (
-        <button key={branch.id} name="branchId" value={branch.id} className="rounded border p-3 text-left">
-          {branch.code} - {branch.name}
-        </button>
-      ))}
-    </form>
-  );
+  const links = await prisma.userBranch.findMany({ where: { userId: session.userId, branch: { active: true } }, include: { branch: true } });
+  if (!links.length) return <p className="ipos-muted">Anda belum diberi akses cabang. Hubungi administrator.</p>;
+  return <form action={selectBranch} className="flex flex-col gap-2">
+    {links.map(({ branch }) => <button key={branch.id} name="branchId" value={branch.id} className="ipos-panel-row text-left hover:bg-slate-50">
+      <strong>{branch.code} — {branch.name}</strong><p className="ipos-muted text-xs mt-1">Pilih untuk melanjutkan ke dashboard</p>
+    </button>)}
+  </form>;
 }
-
 export default function Page() {
-  return (
-    <main className="m-auto w-full max-w-sm p-6">
-      <h1 className="mb-4 text-2xl font-bold">Pilih cabang</h1>
-      <Suspense fallback={<p>Memuat...</p>}>
-        <Daftar />
-      </Suspense>
-    </main>
-  );
+  return <main className="min-h-screen flex items-center justify-center p-5" style={{background:"#eef0f4"}}>
+    <section className="ipos-card w-full max-w-md"><div className="ipos-card-title">Pilih cabang</div><div className="ipos-card-body">
+      <p className="ipos-muted mb-4">Pilih cabang yang ingin kamu kelola.</p><Suspense fallback={<p>Memuat daftar cabang...</p>}><Daftar /></Suspense>
+    </div></section>
+  </main>;
 }

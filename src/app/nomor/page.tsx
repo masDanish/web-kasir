@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { AppShell } from "@/components/app-shell";
 import { ActionForm } from "@/components/action-form";
 import { requirePermission } from "@/lib/auth";
 import { defaultFormat, TYPES } from "@/lib/numbering";
@@ -8,39 +9,26 @@ import { saveFormat } from "./actions";
 async function Isi() {
   const { branch } = await requirePermission("nomor.view");
   const saved = await prisma.numberFormat.findMany({ where: { branchId: branch.id } });
-
-  return (
-    <div className="flex flex-col gap-3">
-      <p>Cabang: {branch.name}</p>
-      {TYPES.map(([code, label]) => {
+  return <section className="ipos-card">
+    <div className="ipos-card-title">Format nomor transaksi · {branch.name}</div>
+    <div className="ipos-card-body ipos-panel-list">
+      {TYPES.map(([code,label]) => {
         const f = saved.find((s) => s.code === code) ?? defaultFormat(code);
-        return (
-          <ActionForm key={code} action={saveFormat} label="Simpan">
-            <div key={JSON.stringify(f)} className="flex flex-wrap items-center gap-3">
-              <strong className="w-40">{label}</strong>
+        return <div className="ipos-panel-row" key={code}>
+          <ActionForm action={saveFormat} label="Simpan">
+            <div className="ipos-form-grid w-full">
               <input type="hidden" name="code" value={code} />
-              <input name="pattern" defaultValue={f.pattern} aria-label={`Pola ${label}`}
-                className="w-80 rounded border p-2 font-mono" />
-              <input name="digits" type="number" min={3} max={10} defaultValue={f.digits}
-                aria-label="Digit" className="w-20 rounded border p-2" />
-              <select name="reset" defaultValue={f.reset} aria-label="Ulang" className="rounded border p-2">
-                <option value="MONTHLY">Bulanan</option>
-                <option value="YEARLY">Tahunan</option>
-                <option value="NEVER">Tidak diulang</option>
-              </select>
+              <label className="ipos-field">Jenis transaksi<strong className="text-sm text-slate-800">{label}</strong></label>
+              <label className="ipos-field">Pola nomor<input name="pattern" defaultValue={f.pattern} aria-label={`Pola ${label}`} /></label>
+              <label className="ipos-field">Jumlah digit<input name="digits" type="number" min={3} max={10} defaultValue={f.digits} /></label>
+              <label className="ipos-field">Reset nomor<select name="reset" defaultValue={f.reset}><option value="MONTHLY">Bulanan</option><option value="YEARLY">Tahunan</option><option value="NEVER">Tidak diulang</option></select></label>
             </div>
           </ActionForm>
-        );
+        </div>;
       })}
     </div>
-  );
+  </section>;
 }
-
 export default function Page() {
-  return (
-    <main className="p-6">
-      <h1 className="mb-4 text-2xl font-bold">Nomor transaksi</h1>
-      <Suspense fallback={<p>Memuat...</p>}><Isi /></Suspense>
-    </main>
-  );
+  return <AppShell active="/nomor" title="Nomor Transaksi" description="Atur format penomoran dokumen untuk cabang aktif."><Suspense fallback={<div className="ipos-card ipos-card-body">Memuat format nomor...</div>}><Isi /></Suspense></AppShell>;
 }

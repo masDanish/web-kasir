@@ -1,28 +1,20 @@
 "use client";
-
 import { useActionState } from "react";
 import { login } from "./actions";
-
 export default function LoginPage() {
   const [state, action, pending] = useActionState(login, { error: "" });
-
-  return (
-    <main className="m-auto w-full max-w-sm p-6">
-      <h1 className="mb-6 text-2xl font-bold">Masuk</h1>
-      <form action={action} className="flex flex-col gap-4">
-        <label className="flex flex-col gap-1">
-          Username
-          <input name="username" required autoFocus className="rounded border p-2" />
-        </label>
-        <label className="flex flex-col gap-1">
-          Password
-          <input name="password" type="password" required className="rounded border p-2" />
-        </label>
-        {state.error && <p role="alert" className="text-red-600">{state.error}</p>}
-        <button disabled={pending} className="rounded bg-blue-700 p-2 text-white disabled:opacity-50">
-          {pending ? "Memeriksa..." : "Masuk"}
-        </button>
+  return <main className="min-h-screen flex items-center justify-center p-5" style={{background:"#eef0f4"}}>
+    <section className="ipos-card w-full max-w-sm shadow-sm">
+      <div className="p-6 text-center border-b" style={{borderColor:"var(--border)"}}>
+        <div className="ipos-brand-mark mx-auto mb-3">◆</div><h1 className="text-xl font-bold">iPos Web</h1><p className="ipos-muted mt-1 text-xs">Masuk ke sistem kasir</p>
+      </div>
+      <form action={action} className="p-6 flex flex-col gap-4">
+        <label className="ipos-field">Username<input name="username" required autoFocus autoComplete="username" placeholder="Masukkan username" /></label>
+        <label className="ipos-field">Password<input name="password" type="password" required autoComplete="current-password" placeholder="Masukkan password" /></label>
+        {state.error && <p role="alert" className="ipos-error">{state.error}</p>}
+        <button disabled={pending} className="ipos-btn ipos-btn-primary w-full">{pending ? "Memeriksa..." : "Masuk"}</button>
       </form>
-    </main>
-  );
+      <div className="text-center text-xs ipos-muted pb-5">© {new Date().getFullYear()} iPos Web</div>
+    </section>
+  </main>;
 }
