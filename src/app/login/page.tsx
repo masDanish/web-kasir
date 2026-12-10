@@ -14,7 +14,7 @@ export default function LoginPage() {
         {state.error && <p role="alert" className="ipos-error">{state.error}</p>}
         <button disabled={pending} className="ipos-btn ipos-btn-primary w-full">{pending ? "Memeriksa..." : "Masuk"}</button>
       </form>
-      <div className="text-center text-xs ipos-muted pb-5">© {new Date().getFullYear()} iPos Web</div>
+            <div className="text-center text-xs ipos-muted pb-5">© iPos Web</div>
     </section>
   </main>;
 }

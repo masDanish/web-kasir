@@ -9,7 +9,7 @@ import { pageInfo, readParams, type SP } from "@/lib/paging";
 import { prisma } from "@/lib/prisma";
 import { submit } from "./actions";
 
-async function Isi({ searchParams }: { searchParams: SP }) {
+export async function Isi({ searchParams, formOnly = false }: { searchParams: SP; formOnly?: boolean }) {
   const { user } = await requirePermission("grup.view");
   const perms = user.role.permissions;
   const canCreate = can(perms, "grup.create");
@@ -17,6 +17,7 @@ async function Isi({ searchParams }: { searchParams: SP }) {
   const canDelete = can(perms, "grup.delete");
 
   const { q, page, edit } = readParams(await searchParams);
+  if (formOnly) await requirePermission(edit ? "grup.update" : "grup.create");
   const where = q ? { name: { contains: q, mode: "insensitive" as const } } : {};
   const total = await prisma.customerGroup.count({ where });
   const info = pageInfo(total, page);
@@ -28,13 +29,14 @@ async function Isi({ searchParams }: { searchParams: SP }) {
     take: info.take,
   });
   const editing = edit && canUpdate ? await prisma.customerGroup.findUnique({ where: { id: edit } }) : null;
+  if (formOnly && edit && !editing) return <div className="ipos-card ipos-card-body">Data tidak ditemukan atau tidak dapat diubah. <Link href="/grup" className="text-blue-700 underline">Kembali ke daftar</Link></div>;
 
   return (
     <div className="flex flex-col gap-4">
-      {(canCreate || editing) && (
+      {formOnly && (canCreate || editing) && (
         <section className="ipos-card ipos-card-body">
           <h2 className="mb-2 font-bold">{editing ? "Ubah grup pelanggan" : "Tambah grup pelanggan"}</h2>
-          <ActionForm action={submit} label={editing ? "Simpan perubahan" : "Tambah"}>
+          <ActionForm action={submit} successHref="/grup" label={editing ? "Simpan perubahan" : "Tambah"}>
             <div key={`${editing?.id ?? "baru"}-${total}`} className="flex flex-wrap gap-3">
               <input type="hidden" name="intent" value="save" />
               <input type="hidden" name="id" value={editing?.id ?? ""} />
@@ -50,10 +52,10 @@ async function Isi({ searchParams }: { searchParams: SP }) {
               </Field>
             </div>
           </ActionForm>
-          {editing && <Link href="/grup" className="mt-2 inline-block underline">Batal ubah</Link>}
         </section>
       )}
 
+      {!formOnly && (
       <DataTable
         basePath="/grup"
         q={q}
@@ -61,6 +63,7 @@ async function Isi({ searchParams }: { searchParams: SP }) {
         current={info.current}
         pages={info.pages}
         rows={rows}
+        toolbar={canCreate ? <Link href="/grup/tambah" className="ipos-btn ipos-btn-primary">+ Tambah data</Link> : null}
         columns={[
           { header: "Nama", cell: (r) => (r.active ? r.name : `${r.name} (nonaktif)`) },
           { header: "Level harga", cell: (r) => r.priceLevel },
@@ -70,7 +73,7 @@ async function Isi({ searchParams }: { searchParams: SP }) {
             header: "Aksi",
             cell: (r) => (
               <div className="flex flex-wrap items-center gap-3">
-                {canUpdate && <Link href={`/grup?edit=${r.id}`} className="underline">Ubah</Link>}
+                {canUpdate && <Link href={`/grup/${r.id}/edit`} className="underline">Ubah</Link>}
                 {canUpdate && (
                   <ActionForm action={submit} label={r.active ? "Nonaktifkan" : "Aktifkan"}>
                     <input type="hidden" name="intent" value="toggle" />
@@ -88,6 +91,7 @@ async function Isi({ searchParams }: { searchParams: SP }) {
           },
         ]}
       />
+      )}
     </div>
   );
 }

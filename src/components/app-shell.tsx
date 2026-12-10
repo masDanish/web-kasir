@@ -1,6 +1,9 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { requireBranch } from "@/lib/auth";
+import { LayoutDashboard, Truck, Users, UserRound, UsersRound, MapPin, Warehouse, Ruler, Tags, CreditCard, Wallet, BookOpen, Settings, UserCog, Building2, Hash, type LucideIcon } from "lucide-react";
+
+const iconMap: Record<string, LucideIcon> = { "▦": LayoutDashboard, "⇄": Truck, "♟": Users, "☺": UserRound, "▤": UsersRound, "◎": MapPin, "▭": Warehouse, "◫": Ruler, "▥": Tags, "◈": Tags, "▣": CreditCard, "◉": Wallet, "≣": BookOpen, "⚙": Settings, "♙": UserCog, "№": Hash };
 
 const navigation: { title: string; links: { label: string; href: string; icon: string; permission?: string }[] }[] = [
   { title: "UTAMA", links: [{ label: "Dashboard", href: "/", icon: "▦" }] },
@@ -46,7 +49,7 @@ async function AppShellInner({ children, active = "/", title, description, actio
     <div className="ipos-shell">
       <aside className="ipos-sidebar">
         <Link href="/" className="ipos-brand">
-          <span className="ipos-brand-mark">◆</span>
+          <span className="ipos-brand-mark"><Building2 size={18} strokeWidth={2.2} /></span>
           <span>iPos <b>Web</b></span>
         </Link>
         <nav className="ipos-nav">
@@ -60,7 +63,7 @@ async function AppShellInner({ children, active = "/", title, description, actio
                 href={link.href}
                 className={`ipos-nav-link ${active === link.href ? "active" : ""}`}
               >
-                <span className="ipos-nav-icon">{link.icon}</span><span>{link.label}</span>
+                <span className="ipos-nav-icon">{(() => { const Icon = iconMap[link.icon] ?? LayoutDashboard; return <Icon size={16} strokeWidth={1.9} />; })()}</span><span>{link.label}</span>
               </Link>)}
             </section>;
           })}
@@ -74,7 +77,7 @@ async function AppShellInner({ children, active = "/", title, description, actio
         <header className="ipos-topbar">
           <div className="ipos-breadcrumb">iPos Web <span>/</span> {branch.name}</div>
           <div className="ipos-topbar-right">
-            <span className="ipos-branch-pill">▣ {branch.name}</span>
+            <span className="ipos-branch-pill"><Building2 size={13} style={{display:"inline",verticalAlign:"-2px",marginRight:6}} />{branch.name}</span>
             <span className="ipos-online"><i /> Online</span>
           </div>
         </header>
