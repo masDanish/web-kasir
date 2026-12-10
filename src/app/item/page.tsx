@@ -59,6 +59,8 @@ async function Isi({ searchParams }: { searchParams: SP }) {
               <div className="flex flex-wrap items-center gap-3">
                 {canUpdate && <Link href={`/item/${r.id}/ubah`} className="underline">Ubah</Link>}
                 <Link href={`/item/${r.id}/satuan`} className="underline">Satuan</Link>
+                <Link href={`/item/${r.id}/harga`} className="underline">Harga</Link>
+                <Link href={`/item/${r.id}/diskon`} className="underline">Diskon</Link>
                 {canUpdate && (
                   <ActionForm action={submit} label={r.active ? "Nonaktifkan" : "Aktifkan"}>
                     <input type="hidden" name="intent" value="toggle" />

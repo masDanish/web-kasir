@@ -1,5 +1,5 @@
 // Jalankan: npx tsx prisma/test-harga.ts   (tidak butuh database)
-import { applyDiscount, computeLine, parseDiscount, pickDiscount, pickUnitPrice, roundMoney, toBaseQty, type PriceRow } from "../src/lib/pricing";
+import { applyDiscount, computeLine, parseDiscount, pickDiscount, pickGroupItemDiscount, pickUnitPrice, roundMoney, scalePrices, toBaseQty, type PriceRow } from "../src/lib/pricing";
 import { checkDiscount } from "../src/lib/discount";
 
 let gagal = 0;
@@ -64,6 +64,21 @@ cek("baris: bersih", r.net.toFixed(2), "167580.00");
 cek("baris: potongan", r.discountAmount.toFixed(2), "32420.00");
 cek("baris: stok dasar", r.baseQty.toFixed(4), "48.0000");
 cekError("jumlah 0", () => computeLine({ qty: "0", conversion: "1", priceMode: "SINGLE", level: 1, prices: lvl, discounts: [] }));
+
+// 9. mode SINGLE: satuan lain mengikuti harga dasar x konversi
+const dus = scalePrices([{ level: 1, minQty: "1", price: "5000" }], "12");
+cek("dus = 12 x 5000", pickUnitPrice(dus, "SINGLE", 1, "1").toFixed(2), "60000.00");
+
+// 10. diskon grup per item (tingkat jumlah)
+const gd = [
+  { groupId: 1, minQty: "1", discount: "5" },
+  { groupId: 1, minQty: "10", discount: "10+5" },
+];
+cek("grup 1 jumlah 5", String(pickGroupItemDiscount(gd, 1, "5")), "5");
+cek("grup 1 jumlah 10", String(pickGroupItemDiscount(gd, 1, "10")), "10+5");
+cek("grup 2 tanpa diskon", String(pickGroupItemDiscount(gd, 2, "10")), "null");
+cek("tanpa grup", String(pickGroupItemDiscount(gd, null, "10")), "null");
+cek("jumlah di bawah tingkat", String(pickGroupItemDiscount(gd, 1, "0.5")), "null");
 
 console.log(gagal === 0 ? "\nSEMUA LULUS" : `\n${gagal} UJI GAGAL`);
 process.exit(gagal === 0 ? 0 : 1);

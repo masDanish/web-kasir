@@ -41,6 +41,11 @@ export function toBaseQty(qty: Num, conversion: Num): Dec {
   return new D(qty).mul(new D(conversion));
 }
 
+/** Mode SINGLE: harga satuan lain = harga satuan dasar x konversi, dibulatkan 2 desimal. */
+export function scalePrices(rows: PriceRow[], conversion: Num): PriceRow[] {
+  return rows.map((r) => ({ ...r, price: roundMoney(new D(r.price).mul(new D(conversion))) }));
+}
+
 /** Pilih harga satuan sesuai mode harga item, level pelanggan, dan jumlah beli. */
 export function pickUnitPrice(rows: PriceRow[], mode: PriceMode, level: number, qty: Num): Dec {
   if (rows.length === 0) throw new Error("Harga jual belum diatur.");
@@ -60,6 +65,22 @@ export function pickUnitPrice(rows: PriceRow[], mode: PriceMode, level: number, 
   let chosen = sorted[0]; // jumlah di bawah tingkat terkecil memakai tingkat terkecil
   for (const r of sorted) if (new D(r.minQty).lte(q)) chosen = r;
   return new D(chosen.price);
+}
+
+export type GroupItemDiscountRow = { groupId: number; minQty: Num; discount: string };
+
+/** Diskon grup per item: tingkat dengan minQty terbesar yang tidak melebihi jumlah beli; tidak ada -> null. */
+export function pickGroupItemDiscount(rows: GroupItemDiscountRow[], groupId: number | null, qty: Num): string | null {
+  if (groupId === null) return null;
+  const q = new D(qty);
+  let best: GroupItemDiscountRow | null = null;
+  for (const r of rows) {
+    if (r.groupId !== groupId) continue;
+    const m = new D(r.minQty);
+    if (m.gt(q)) continue;
+    if (!best || m.gt(new D(best.minQty))) best = r;
+  }
+  return best ? best.discount : null;
 }
 
 /** Pilih satu sumber diskon (tidak ditumpuk) menurut SOURCE_ORDER. */
