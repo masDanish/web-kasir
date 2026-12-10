@@ -1,0 +1,24 @@
+import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { AppShell } from "@/components/app-shell";
+import { requirePermission } from "@/lib/auth";
+import { loadItem } from "@/lib/item";
+import { UnitForm } from "../form";
+
+async function Isi({ params }: { params: Promise<{ id: string }> }) {
+  await requirePermission("item.update");
+  const n = Number((await params).id);
+  const item = Number.isInteger(n) && n > 0 ? await loadItem(n) : null;
+  if (!item) notFound();
+  return <UnitForm item={item} editing={null} />;
+}
+
+export default function Page({ params }: { params: Promise<{ id: string }> }) {
+  return (
+    <AppShell active="/item" title="Tambah Satuan" description="Satuan konversi baru untuk item ini.">
+      <Suspense fallback={<div className="ipos-card ipos-card-body">Memuat...</div>}>
+        <Isi params={params} />
+      </Suspense>
+    </AppShell>
+  );
+}
