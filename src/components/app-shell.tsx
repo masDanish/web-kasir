@@ -13,6 +13,7 @@ const navigation: NavSection[] = [
   { title: "Utama", flat: true, links: [{ label: "Dashboard", href: "/", icon: "dashboard" }] },
   { title: "Master data", links: [
     { label: "Item", href: "/item", icon: "▦", permission: "item.view" },
+    { label: "Promo", href: "/promo", icon: "%", permission: "promo.view" },
     { label: "Supplier", href: "/supplier", icon: "supplier", permission: "supplier.view" },
     { label: "Pelanggan", href: "/pelanggan", icon: "customer", permission: "pelanggan.view" },
     { label: "Sales", href: "/sales", icon: "sales", permission: "sales.view" },
