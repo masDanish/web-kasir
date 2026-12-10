@@ -1,245 +1,138 @@
-<div align="center">
-
 ![iPos Web](docs/images/banner.png)
 
 # iPos Web
 
-**Sistem kasir (POS) dan manajemen toko multi-cabang berbasis web.**
-Cepat, aman, dan dirancang untuk toko dengan banyak cabang, gudang, dan pengguna.
+Aplikasi kasir (POS) dan manajemen toko berbasis web untuk usaha dengan beberapa cabang dan gudang. Dibangun dengan Next.js, Prisma, dan PostgreSQL.
 
-![Next.js](https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs&logoColor=white)
-![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
-![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white)
-![Prisma](https://img.shields.io/badge/Prisma-7-2D3748?logo=prisma&logoColor=white)
-![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white)
-![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4-06B6D4?logo=tailwindcss&logoColor=white)
+## Fitur
 
-[Fitur](#-fitur-utama) · [Tampilan](#-tampilan) · [Arsitektur](#-arsitektur) · [Instalasi](#-instalasi-cepat) · [Struktur](#-struktur-proyek) · [Roadmap](#-status--roadmap)
+- **Multi-cabang.** Satu pengguna bisa punya akses ke beberapa cabang. Akses cabang diperiksa ulang pada setiap request.
+- **Autentikasi.** Password di-hash dengan bcrypt. Sesi memakai token acak yang disimpan sebagai hash SHA-256, berlaku 8 jam, dan dikirim lewat cookie `httpOnly`.
+- **Role dan hak akses.** Permission per modul (misalnya `supplier.view`, `bank.create`), atau `*` untuk akses penuh. Menu menyesuaikan hak pengguna.
+- **Master data.** Supplier, Pelanggan, Sales, Grup Pelanggan, Wilayah, Gudang, Satuan, Jenis, Merek, Bank, dan E-Money.
+- **Akuntansi dasar.** Daftar akun berbentuk pohon dan Setting Perkiraan per cabang.
+- **Nomor transaksi.** Format bisa diatur, misalnya `[CNT]/KSR/[DEPT]/[BLNTHN]`, dengan reset bulanan.
+- **Cetak.** Daftar master bisa dicetak dari halamannya.
 
-</div>
+Skema database juga sudah menyiapkan HPP metode FIFO, harga bertingkat, serial number, dan promo. Halaman untuk fitur-fitur itu belum ada (lihat [Status](#status)).
 
----
+## Tampilan
 
-## ✨ Fitur Utama
+Gambar di bawah adalah pratinjau ilustrasi yang mengikuti desain aplikasi, dengan data contoh. Bukan tangkapan layar asli.
 
-| | Fitur | Keterangan |
-|---|---|---|
-| 🏢 | **Multi-cabang** | Satu akun bisa punya akses ke beberapa cabang; akses diperiksa ulang pada setiap request. |
-| 🔐 | **Autentikasi aman** | Password di-hash bcrypt, sesi memakai token acak (disimpan sebagai hash SHA-256) dengan masa berlaku 8 jam, dan cookie `httpOnly`. |
-| 🛡️ | **Role & hak akses** | Permission per modul (`supplier.view`, `bank.create`, …) atau `*` untuk akses penuh. Menu otomatis menyesuaikan hak pengguna. |
-| 🗂️ | **Master data lengkap** | Supplier, Pelanggan, Sales, Grup Pelanggan, Wilayah, Gudang, Satuan, Jenis, Merek, Bank, E-Money. |
-| 📒 | **Akuntansi** | Daftar akun berbentuk pohon dan *Setting Perkiraan* per cabang (pembelian, penjualan, kasir, item). |
-| 🔢 | **Nomor transaksi fleksibel** | Format dapat diatur, contoh `[CNT]/KSR/[DEPT]/[BLNTHN]`, dengan reset bulanan. |
-| 🖨️ | **Cetak laporan** | Cetak daftar master langsung dari halaman daftar. |
-| 📦 | **Skema siap HPP FIFO** | Lapisan stok FIFO, stok boleh minus, harga bertingkat, serial number, dan promo. |
-| 📱 | **Antarmuka responsif** | Tabel dengan pencarian, pagination, *empty state*; form tambah/edit dipisah di route sendiri. |
-
----
-
-## 🖼️ Tampilan
-
-> Gambar di bawah adalah **pratinjau ilustrasi** yang dibuat mengikuti desain aplikasi (warna, tata letak, dan menu), dengan data contoh. Ganti dengan tangkapan layar asli aplikasi Anda bila sudah dijalankan.
-
-### Halaman Masuk
-<div align="center">
-<img src="docs/images/login.png" alt="Halaman login iPos Web" width="520">
-</div>
-
-### Dashboard
-Ringkasan penjualan hari ini, item di bawah stok minimum, jumlah pengguna cabang, serta piutang jatuh tempo.
+![Halaman login](docs/images/login.png)
 
 ![Dashboard](docs/images/dashboard.png)
 
-### Daftar Master Data
-Setiap modul memiliki pola yang sama: toolbar pencarian, tabel, pagination, dan tombol **Tambah** yang membuka halaman form tersendiri.
+![Daftar supplier](docs/images/master.png)
 
-![Daftar Supplier](docs/images/master.png)
+Setiap modul master memakai pola yang sama:
 
----
+```text
+/modul              daftar, dengan pencarian dan pagination
+/modul/tambah       form tambah
+/modul/[id]/edit    form ubah
+```
 
-## 🧭 Peta Modul
-
-![Peta modul](docs/images/modules.png)
-
-| Grup menu | Halaman |
-|---|---|
-| **Utama** | Dashboard |
-| **Master Data** | Supplier · Pelanggan · Sales · Grup Pelanggan · Wilayah · Gudang · Satuan · Jenis · Merek · Bank · E-Money |
-| **Akuntansi** | Daftar Akun · Setting Perkiraan |
-| **Pengaturan** | Pengguna · Role & Hak Akses · Data Perusahaan · Nomor Transaksi |
-
----
-
-## 🏗️ Arsitektur
+## Arsitektur
 
 ![Arsitektur](docs/images/arch.png)
 
-- **Next.js App Router** — halaman dirender di server (*Server Components*), perubahan data memakai *Server Actions*; tidak ada REST API terpisah.
-- **Prisma 7 + `@prisma/adapter-pg`** — akses database bertipe aman dengan migrasi terversi.
-- **PostgreSQL** — nilai uang memakai `Decimal(18,2)` dan kuantitas `Decimal(18,4)`; stok selalu disimpan dalam satuan dasar.
-- **Guard di setiap halaman** — `requirePermission()` memastikan pengguna login, memiliki cabang aktif, dan punya hak akses; jika tidak, diarahkan ke `/login`, `/pilih-cabang`, atau `/ditolak`.
+- Halaman dirender di server dengan Server Components, dan perubahan data memakai Server Actions. Tidak ada REST API terpisah.
+- Prisma 7 dengan `@prisma/adapter-pg` mengakses PostgreSQL.
+- Uang disimpan sebagai `Decimal(18,2)` dan kuantitas sebagai `Decimal(18,4)`. Stok disimpan dalam satuan dasar.
+- `requirePermission()` memeriksa login, cabang aktif, dan hak akses di setiap halaman. Jika gagal, pengguna diarahkan ke `/login`, `/pilih-cabang`, atau `/ditolak`.
 
 ### Model data
 
 ![Model data](docs/images/erd.png)
 
-### Perhitungan HPP (FIFO)
+Diagram ini ringkasan. Skema lengkap ada di `prisma/schema.prisma`.
+
+### HPP FIFO
 
 ![HPP FIFO](docs/images/fifo.png)
 
----
+Stok keluar memakai lapisan masuk tertua lebih dulu. Stok boleh minus; jika lapisan habis, dipakai harga pokok master item. Angka pada diagram hanya contoh.
 
-## 🚀 Instalasi Cepat
+## Menjalankan
 
-### Prasyarat
+Prasyarat: Node.js 20 atau lebih baru, npm, dan PostgreSQL.
 
-- Node.js 20 atau lebih baru
-- PostgreSQL (lokal atau layanan cloud)
-- npm
+1. Pasang dependency.
 
-### 1. Pasang dependency
+   ```bash
+   npm install
+   ```
 
-```bash
-npm install
-```
+2. Buat file `.env` di root proyek.
 
-### 2. Buat file `.env`
+   ```env
+   DATABASE_URL="postgresql://USER:PASSWORD@localhost:5432/webkasir"
+   SEED_ADMIN_PASSWORD="isi-password-admin"
+   ```
 
-```env
-DATABASE_URL="postgresql://USER:PASSWORD@localhost:5432/webkasir"
-SEED_ADMIN_PASSWORD="ganti-dengan-password-kuat"
-```
+3. Siapkan database. Berkas konfigurasi Prisma di proyek ini bernama `prisma7.config.ts`, jadi perintah Prisma memakai opsi `--config`.
 
-> `.env*` sudah masuk `.gitignore`, jangan di-commit.
+   ```bash
+   npx prisma generate --config prisma7.config.ts
+   npx prisma migrate deploy --config prisma7.config.ts
+   npx tsx prisma/seed.ts
+   ```
 
-### 3. Siapkan database
+   Jika berkas diganti namanya menjadi `prisma.config.ts`, opsi `--config` tidak perlu lagi.
 
-File konfigurasi Prisma proyek ini bernama `prisma7.config.ts`, jadi tambahkan opsi `--config` pada perintah Prisma:
+4. Jalankan server pengembangan.
 
-```bash
-# generate Prisma Client (hasil ke src/generated/prisma)
-npx prisma generate --config prisma7.config.ts
+   ```bash
+   npm run dev
+   ```
 
-# terapkan migrasi
-npx prisma migrate deploy --config prisma7.config.ts
+Buka <http://localhost:3000> dan masuk dengan username `admin` dan password sesuai `SEED_ADMIN_PASSWORD`.
 
-# isi data awal: cabang UTM, gudang GD, role Admin, dan user admin
-npx tsx prisma/seed.ts
-```
+Skrip lain: `npm run build`, `npm run start`, `npm run lint`.
 
-> 💡 Jika Anda mengganti nama `prisma7.config.ts` menjadi `prisma.config.ts`, opsi `--config` tidak diperlukan lagi.
+### Data awal
 
-### 4. Jalankan
+`prisma/seed.ts` aman dijalankan berulang. Skrip ini membuat cabang `UTM` (Cabang Utama), gudang `GD`, role `Admin` dengan permission `*`, dan pengguna `admin`.
 
-```bash
-npm run dev
-```
+### Skrip uji
 
-Buka <http://localhost:3000> lalu masuk dengan:
-
-| Username | Password |
-|---|---|
-| `admin` | nilai `SEED_ADMIN_PASSWORD` pada `.env` |
-
-### Skrip npm
-
-| Perintah | Fungsi |
-|---|---|
-| `npm run dev` | Mode pengembangan |
-| `npm run build` | Build produksi |
-| `npm run start` | Jalankan hasil build |
-| `npm run lint` | Periksa kode dengan ESLint |
-
----
-
-## 🗃️ Data awal (seed)
-
-Skrip `prisma/seed.ts` bersifat *idempotent* (aman dijalankan berulang) dan membuat:
-
-- Cabang **Cabang Utama** (kode `UTM`)
-- Gudang **Gudang Utama** (kode `GD`)
-- Role **Admin** dengan permission `*`
-- Pengguna **admin** yang terhubung ke cabang utama
-
----
-
-## 🧪 Skrip uji data
-
-Folder `prisma/` berisi skrip uji manual yang dijalankan dengan `tsx` terhadap database pengembangan, misalnya:
+Folder `prisma/` berisi skrip uji manual (`test-*.ts`) yang dijalankan dengan `tsx`, misalnya:
 
 ```bash
 npx tsx prisma/test-master.ts
-npx tsx prisma/test-seribu.ts isi     # isi 1.000 satuan uji
-npx tsx prisma/test-seribu.ts hapus   # bersihkan data uji
+npx tsx prisma/test-seribu.ts isi
+npx tsx prisma/test-seribu.ts hapus
 ```
 
-Skrip lain: `test-akun`, `test-bank`, `test-cabang2`, `test-gudang`, `test-nomor`, `test-pelanggan`, `test-supplier`, `test-tugas5`.
+Jalankan hanya pada database pengembangan.
 
-> ⚠️ Jalankan hanya pada database pengembangan, bukan produksi.
-
----
-
-## 📁 Struktur Proyek
+## Struktur proyek
 
 ```text
-web-kasir/
-├── prisma/
-│   ├── schema.prisma        # skema database (HPP FIFO, multi-cabang)
-│   ├── migrations/          # riwayat migrasi
-│   ├── seed.ts              # data awal
-│   └── test-*.ts            # skrip uji data
-├── src/
-│   ├── app/
-│   │   ├── login/           # autentikasi
-│   │   ├── pilih-cabang/    # pemilihan cabang aktif
-│   │   ├── supplier/ pelanggan/ sales/ grup/ wilayah/
-│   │   ├── gudang/ satuan/ jenis/ merek/ bank/ emoney/
-│   │   ├── daftar-akun/ perkiraan/   # akuntansi
-│   │   ├── pengguna/ role/ perusahaan/ nomor/   # pengaturan
-│   │   └── cetak/[master]/  # cetak daftar master
-│   ├── components/          # app-shell, data-table, form, komponen UI
-│   └── lib/                 # auth, session, permissions, numbering, prisma
-├── prisma7.config.ts        # konfigurasi Prisma 7
-└── package.json
+prisma/
+  schema.prisma       skema database
+  migrations/         riwayat migrasi
+  seed.ts             data awal
+  test-*.ts           skrip uji
+src/
+  app/                halaman dan server actions per modul
+    login/ pilih-cabang/
+    supplier/ pelanggan/ sales/ grup/ wilayah/
+    gudang/ satuan/ jenis/ merek/ bank/ emoney/
+    daftar-akun/ perkiraan/
+    pengguna/ role/ perusahaan/ nomor/
+    cetak/[master]/
+  components/         app shell, tabel, form, komponen UI
+  lib/                auth, session, permissions, numbering, prisma
+prisma7.config.ts     konfigurasi Prisma
 ```
 
-Setiap modul master mengikuti pola route yang sama:
+## Status
 
-```text
-/modul              → daftar (cari, pagination)
-/modul/tambah       → form tambah
-/modul/[id]/edit    → form ubah
-```
+![Peta modul](docs/images/modules.png)
 
----
+Sudah ada di antarmuka: login dan pilih cabang, role dan hak akses, 11 modul master data, daftar akun dan setting perkiraan, pengaturan pengguna, data perusahaan, nomor transaksi, dan cetak daftar master.
 
-## 🗺️ Status & Roadmap
-
-- [x] Autentikasi, sesi, dan pemilihan cabang
-- [x] Role & hak akses per modul
-- [x] Master data (11 modul) dengan form tambah/edit terpisah
-- [x] Daftar akun & setting perkiraan
-- [x] Nomor transaksi dengan format kustom
-- [x] Cetak daftar master
-- [ ] Modul Item (harga bertingkat, satuan konversi, gambar)
-- [ ] Pembelian, penjualan, dan retur
-- [ ] Kasir POS, shift, dan pembayaran
-- [ ] Stok: opname, transfer, laporan FIFO
-- [ ] Jurnal otomatis dan laporan keuangan
-
-Skema database untuk modul-modul yang belum dikerjakan sudah tersedia di `prisma/schema.prisma`.
-
----
-
-## 🤝 Kontribusi
-
-1. Fork repositori ini
-2. Buat branch fitur: `git checkout -b fitur/nama-fitur`
-3. Commit perubahan: `git commit -m "Tambah fitur ..."`
-4. Push dan buka Pull Request
-
-<div align="center">
-
-Dibuat dengan ❤️ menggunakan Next.js, Prisma, dan PostgreSQL.
-
-</div>
+Baru ada di skema database, belum ada halamannya: Item (harga bertingkat, satuan konversi), pembelian dan penjualan, kasir POS dan shift, pembayaran, stok (opname, transfer, FIFO), serta jurnal.
