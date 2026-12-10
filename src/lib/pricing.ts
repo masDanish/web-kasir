@@ -1,0 +1,110 @@
+// SATU-SATUNYA tempat aturan harga dan diskon. Semua transaksi wajib memanggil computeLine.
+// Aturan sementara (belum terverifikasi di iPOS), semuanya ada di berkas ini:
+//  1. Harga: tingkat jumlah = minQty terbesar yang <= jumlah beli; level tidak ada -> level 1.
+//  2. Diskon: HANYA satu sumber dipakai, urutan: promo > diskon grup per item > diskon grup > diskon item.
+//  3. Diskon bertingkat dihitung berurutan; pembulatan 2 desimal (half up) hanya di akhir baris.
+import { Prisma } from "../generated/prisma/client";
+import { checkDiscount } from "./discount";
+
+const D = Prisma.Decimal;
+type Dec = Prisma.Decimal;
+// uang dan jumlah tidak boleh float: hanya Decimal atau string
+export type Num = Dec | string;
+
+export type PriceMode = "SINGLE" | "BY_QUANTITY" | "BY_LEVEL" | "BY_UNIT";
+export type PriceRow = { level: number; minQty: Num; price: Num };
+export type DiscountSource = "PROMO" | "GROUP_ITEM" | "GROUP" | "ITEM";
+export type DiscountInput = { source: DiscountSource; discount: string | null | undefined };
+
+export const SOURCE_ORDER: DiscountSource[] = ["PROMO", "GROUP_ITEM", "GROUP", "ITEM"];
+
+export const roundMoney = (v: Dec) => v.toDecimalPlaces(2, D.ROUND_HALF_UP);
+
+/** "10+5+2" -> ["10","5","2"]; lempar error bila format salah. */
+export function parseDiscount(value: string | null | undefined): string[] {
+  const text = (value ?? "").replace(/\s+/g, "");
+  if (!text) return [];
+  const bad = checkDiscount(text);
+  if (bad) throw new Error(bad);
+  return text.split("+");
+}
+
+/** Terapkan diskon berurutan (bukan dijumlahkan), tanpa pembulatan. */
+export function applyDiscount(base: Num, tiers: string[]): Dec {
+  let v = new D(base);
+  for (const t of tiers) v = v.mul(new D(100).minus(new D(t)).div(100));
+  return v;
+}
+
+/** Jumlah dalam satuan dasar = jumlah transaksi x konversi satuan. */
+export function toBaseQty(qty: Num, conversion: Num): Dec {
+  return new D(qty).mul(new D(conversion));
+}
+
+/** Pilih harga satuan sesuai mode harga item, level pelanggan, dan jumlah beli. */
+export function pickUnitPrice(rows: PriceRow[], mode: PriceMode, level: number, qty: Num): Dec {
+  if (rows.length === 0) throw new Error("Harga jual belum diatur.");
+  const byLevel = mode === "BY_LEVEL";
+  const byQty = mode === "BY_QUANTITY";
+
+  // level yang dipakai: hanya mode BY_LEVEL yang membedakan level; level kosong -> level 1
+  const wanted = byLevel ? level : 1;
+  let pool = rows.filter((r) => r.level === wanted);
+  if (pool.length === 0) pool = rows.filter((r) => r.level === 1);
+  if (pool.length === 0) throw new Error("Harga jual belum diatur untuk level ini.");
+
+  const sorted = [...pool].sort((a, b) => new D(a.minQty).cmp(new D(b.minQty)));
+  if (!byQty) return new D(sorted[0].price);
+
+  const q = new D(qty);
+  let chosen = sorted[0]; // jumlah di bawah tingkat terkecil memakai tingkat terkecil
+  for (const r of sorted) if (new D(r.minQty).lte(q)) chosen = r;
+  return new D(chosen.price);
+}
+
+/** Pilih satu sumber diskon (tidak ditumpuk) menurut SOURCE_ORDER. */
+export function pickDiscount(inputs: DiscountInput[]): { source: DiscountSource | null; tiers: string[] } {
+  for (const source of SOURCE_ORDER) {
+    const found = inputs.find((i) => i.source === source);
+    const tiers = parseDiscount(found?.discount);
+    if (tiers.length > 0) return { source, tiers };
+  }
+  return { source: null, tiers: [] };
+}
+
+export type LineInput = {
+  qty: Num;
+  conversion: Num; // konversi satuan transaksi ke satuan dasar
+  priceMode: PriceMode;
+  prices: PriceRow[]; // harga milik satuan yang dijual
+  level: number; // level harga grup pelanggan (default 1)
+  discounts: DiscountInput[];
+};
+
+export type LineResult = {
+  unitPrice: Dec;
+  gross: Dec;
+  discountSource: DiscountSource | null;
+  discountTiers: string[];
+  discountAmount: Dec;
+  net: Dec;
+  baseQty: Dec;
+};
+
+export function computeLine(input: LineInput): LineResult {
+  const qty = new D(input.qty);
+  if (qty.lte(0)) throw new Error("Jumlah harus lebih dari 0.");
+  const unitPrice = pickUnitPrice(input.prices, input.priceMode, input.level, qty);
+  const gross = roundMoney(unitPrice.mul(qty));
+  const { source, tiers } = pickDiscount(input.discounts);
+  const net = roundMoney(applyDiscount(gross, tiers));
+  return {
+    unitPrice,
+    gross,
+    discountSource: source,
+    discountTiers: tiers,
+    discountAmount: gross.minus(net),
+    net,
+    baseQty: toBaseQty(qty, input.conversion),
+  };
+}

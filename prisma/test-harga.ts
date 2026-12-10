@@ -1,0 +1,69 @@
+// Jalankan: npx tsx prisma/test-harga.ts   (tidak butuh database)
+import { applyDiscount, computeLine, parseDiscount, pickDiscount, pickUnitPrice, roundMoney, toBaseQty, type PriceRow } from "../src/lib/pricing";
+import { checkDiscount } from "../src/lib/discount";
+
+let gagal = 0;
+function cek(nama: string, hasil: string, harapan: string) {
+  const ok = hasil === harapan;
+  if (!ok) gagal++;
+  console.log(`${ok ? "OK   " : "GAGAL"} ${nama}: ${hasil}${ok ? "" : ` (seharusnya ${harapan})`}`);
+}
+function cekError(nama: string, fn: () => unknown) {
+  try { fn(); gagal++; console.log(`GAGAL ${nama}: tidak error`); } catch (e) { console.log(`OK    ${nama}: ${(e as Error).message}`); }
+}
+
+// 1. contoh wajib modul: 100.000 diskon 10+5+2 = 83.790
+cek("100000 diskon 10+5+2", roundMoney(applyDiscount("100000", parseDiscount("10+5+2"))).toFixed(2), "83790.00");
+// 2. pembulatan hanya di akhir
+cek("333 diskon 10+5+2", roundMoney(applyDiscount("333", ["10", "5", "2"])).toFixed(2), "279.02");
+// 3. validasi diskon
+cek("diskon 5 tingkat ditolak", String(checkDiscount("1+1+1+1+1")), "Diskon maksimal 4 tingkat.");
+cek("diskon 4 tingkat diterima", String(checkDiscount("1+1+1+1")), "null");
+cek("diskon huruf ditolak", String(checkDiscount("a+5") !== null), "true");
+// 4. satuan konversi: 1 dus isi 24, jual 2 dus = 48 satuan dasar
+cek("2 dus x 24", toBaseQty("2", "24").toFixed(4), "48.0000");
+
+// 5. harga bertingkat jumlah
+const tier: PriceRow[] = [
+  { level: 1, minQty: "1", price: "5000" },
+  { level: 1, minQty: "11", price: "4500" },
+  { level: 1, minQty: "51", price: "4000" },
+];
+for (const [q, h] of [["1", "5000"], ["10", "5000"], ["11", "4500"], ["50", "4500"], ["51", "4000"], ["500", "4000"], ["0.5", "5000"]]) {
+  cek(`jumlah ${q}`, pickUnitPrice(tier, "BY_QUANTITY", 1, q).toFixed(0), h);
+}
+cek("mode SINGLE abaikan jumlah", pickUnitPrice(tier, "SINGLE", 1, "100").toFixed(0), "5000");
+
+// 6. level pelanggan
+const lvl: PriceRow[] = [
+  { level: 1, minQty: "1", price: "10000" },
+  { level: 2, minQty: "1", price: "9000" },
+];
+cek("level 2", pickUnitPrice(lvl, "BY_LEVEL", 2, "1").toFixed(0), "9000");
+cek("level 3 kosong -> level 1", pickUnitPrice(lvl, "BY_LEVEL", 3, "1").toFixed(0), "10000");
+cekError("tanpa harga", () => pickUnitPrice([], "SINGLE", 1, "1"));
+
+// 7. prioritas sumber diskon (satu saja, tidak ditumpuk)
+const p = pickDiscount([
+  { source: "ITEM", discount: "5" },
+  { source: "GROUP", discount: "3" },
+  { source: "PROMO", discount: "20" },
+]);
+cek("promo menang", `${p.source}:${p.tiers.join("+")}`, "PROMO:20");
+const p2 = pickDiscount([{ source: "ITEM", discount: "5" }, { source: "GROUP", discount: "" }]);
+cek("kosong dilewati", `${p2.source}:${p2.tiers.join("+")}`, "ITEM:5");
+
+// 8. satu baris lengkap: 2 dus isi 24, harga dus 100000, diskon 10+5+2
+const r = computeLine({
+  qty: "2", conversion: "24", priceMode: "SINGLE", level: 1,
+  prices: [{ level: 1, minQty: "1", price: "100000" }],
+  discounts: [{ source: "ITEM", discount: "10+5+2" }],
+});
+cek("baris: kotor", r.gross.toFixed(2), "200000.00");
+cek("baris: bersih", r.net.toFixed(2), "167580.00");
+cek("baris: potongan", r.discountAmount.toFixed(2), "32420.00");
+cek("baris: stok dasar", r.baseQty.toFixed(4), "48.0000");
+cekError("jumlah 0", () => computeLine({ qty: "0", conversion: "1", priceMode: "SINGLE", level: 1, prices: lvl, discounts: [] }));
+
+console.log(gagal === 0 ? "\nSEMUA LULUS" : `\n${gagal} UJI GAGAL`);
+process.exit(gagal === 0 ? 0 : 1);
