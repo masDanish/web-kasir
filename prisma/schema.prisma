@@ -308,6 +308,29 @@ model Item {
   monthlyBalances ItemMonthlyBalance[]
   usedAsComponent DocumentLineComponent[]
   layers          StockLayer[]
+
+  // --- Modul 3 ---
+  description           String?
+  inventoryAccountId    Int? // kosong = pakai Setting Perkiraan (ITEM_PERS)
+  cogsAccountId         Int? // ITEM_HPP
+  revenueAccountId      Int? // ITEM_JUAL
+  serviceAccountId      Int? // ITEM_JASA
+  nonInventoryAccountId Int? // ITEM_NONINVENTORY
+  inventoryAccount      Account?   @relation("ItemInventoryAccount", fields: [inventoryAccountId], references: [id])
+  cogsAccount           Account?   @relation("ItemCogsAccount", fields: [cogsAccountId], references: [id])
+  revenueAccount        Account?   @relation("ItemRevenueAccount", fields: [revenueAccountId], references: [id])
+  serviceAccount        Account?   @relation("ItemServiceAccount", fields: [serviceAccountId], references: [id])
+  nonInventoryAccount   Account?   @relation("ItemNonInventoryAccount", fields: [nonInventoryAccountId], references: [id])
+  image                 ItemImage?
+}
+
+// gambar item disimpan terpisah agar daftar item tidak ikut menarik data gambar
+model ItemImage {
+  itemId    Int      @id
+  mime      String
+  data      Bytes
+  updatedAt DateTime @updatedAt
+  item      Item     @relation(fields: [itemId], references: [id], onDelete: Cascade)
 }
 
 model ItemUnit {
@@ -573,6 +596,11 @@ model Account {
   bankDebit    Bank[]                @relation("BankDebit")
   bankCredit   Bank[]                @relation("BankCredit")
   eMoney       EMoneyProduct[]
+  itemInventory    Item[] @relation("ItemInventoryAccount")
+  itemCogs         Item[] @relation("ItemCogsAccount")
+  itemRevenue      Item[] @relation("ItemRevenueAccount")
+  itemService      Item[] @relation("ItemServiceAccount")
+  itemNonInventory Item[] @relation("ItemNonInventoryAccount")
 
   // --- Modul 2 ---
   active     Boolean @default(true)
