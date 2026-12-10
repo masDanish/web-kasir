@@ -187,3 +187,25 @@ body { font-family:var(--font-geist-sans),Inter,ui-sans-serif,system-ui,sans-ser
 .ipos-table td .ipos-btn{min-height:30px;padding:6px 10px;font-size:10px}
 .ipos-form-grid input:not([type=checkbox]),.ipos-form-grid select,.ipos-form-grid textarea{width:100%;min-height:40px;border:1px solid #d8dee7;border-radius:8px;padding:9px 11px;background:#fff;outline:none}
 .ipos-form-grid input:focus,.ipos-form-grid select:focus,.ipos-form-grid textarea:focus{border-color:#6e9bc9;box-shadow:0 0 0 3px #dceafa}
+/* === Sidebar: grup menu bisa dilipat. Tempel di PALING BAWAH globals.css === */
+.ipos-nav-group { margin-bottom: 6px; }
+
+.ipos-nav-heading {
+  display: flex; align-items: center; justify-content: space-between;
+  width: 100%; border: 0; background: transparent; cursor: pointer;
+  text-align: left; font-family: inherit; border-radius: 8px;
+}
+.ipos-nav-heading:hover { background: #f4f7fb; color: #5b6678; }
+.ipos-nav-heading:focus-visible { outline: 2px solid #2c62ae; outline-offset: -2px; }
+
+.ipos-nav-chevron { flex: 0 0 auto; transition: transform .18s ease; }
+.ipos-nav-heading[aria-expanded="true"] .ipos-nav-chevron { transform: rotate(180deg); }
+
+.ipos-nav-items[data-open="false"] { display: none; }
+
+/* layar sempit: sidebar jadi strip horizontal, semua menu selalu tampil, judul grup disembunyikan */
+@media (max-width: 680px) {
+  .ipos-nav-heading { display: none; }
+  .ipos-nav-items,
+  .ipos-nav-items[data-open="false"] { display: flex; gap: 4px; }
+}

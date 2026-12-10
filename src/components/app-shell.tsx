@@ -1,12 +1,14 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { Building2 } from "lucide-react";
 import { requireBranch } from "@/lib/auth";
-import { LayoutDashboard, Truck, Users, UserRound, UsersRound, MapPin, Warehouse, Ruler, Tags, CreditCard, Wallet, BookOpen, Settings, UserCog, Building2, Hash, type LucideIcon } from "lucide-react";
+import { SidebarNav, type NavGroup } from "@/components/sidebar-nav";
 
-const iconMap: Record<string, LucideIcon> = { "▦": LayoutDashboard, "⇄": Truck, "♟": Users, "☺": UserRound, "▤": UsersRound, "◎": MapPin, "▭": Warehouse, "◫": Ruler, "▥": Tags, "◈": Tags, "▣": CreditCard, "◉": Wallet, "≣": BookOpen, "⚙": Settings, "♙": UserCog, "№": Hash };
+type NavEntry = { label: string; href: string; icon: string; permission?: string };
+type NavSection = { title: string; flat?: boolean; links: NavEntry[] };
 
-const navigation: { title: string; links: { label: string; href: string; icon: string; permission?: string }[] }[] = [
-  { title: "UTAMA", links: [{ label: "Dashboard", href: "/", icon: "▦" }] },
+const navigation: NavSection[] = [
+  { title: "UTAMA", flat: true, links: [{ label: "Dashboard", href: "/", icon: "▦" }] },
   { title: "MASTER DATA", links: [
     { label: "Supplier", href: "/supplier", icon: "⇄", permission: "supplier.view" },
     { label: "Pelanggan", href: "/pelanggan", icon: "♟", permission: "pelanggan.view" },
@@ -20,7 +22,7 @@ const navigation: { title: string; links: { label: string; href: string; icon: s
     { label: "Bank", href: "/bank", icon: "▣", permission: "bank.view" },
     { label: "E-Money", href: "/emoney", icon: "◉", permission: "emoney.view" },
   ]},
-    { title: "AKUNTANSI", links: [
+  { title: "AKUNTANSI", links: [
     { label: "Daftar Akun", href: "/daftar-akun", icon: "≣", permission: "akun.view" },
     { label: "Setting Perkiraan", href: "/perkiraan", icon: "⚙", permission: "perkiraan.view" },
   ]},
@@ -45,6 +47,17 @@ async function AppShellInner({ children, active = "/", title, description, actio
   const permissions = user.role.permissions;
   const canSee = (permission?: string) => !permission || permissions.includes("*") || permissions.includes(permission);
 
+  // izin diperiksa di server; ke komponen client hanya dikirim menu yang boleh dilihat
+  const groups: NavGroup[] = navigation
+    .map((group) => ({
+      title: group.title,
+      flat: group.flat,
+      links: group.links
+        .filter((link) => canSee(link.permission))
+        .map(({ label, href, icon }) => ({ label, href, icon })),
+    }))
+    .filter((group) => group.links.length > 0);
+
   return (
     <div className="ipos-shell">
       <aside className="ipos-sidebar">
@@ -53,20 +66,7 @@ async function AppShellInner({ children, active = "/", title, description, actio
           <span>iPos <b>Web</b></span>
         </Link>
         <nav className="ipos-nav">
-          {navigation.map((group) => {
-            const links = group.links.filter((link) => canSee(link.permission));
-            if (!links.length) return null;
-            return <section className="ipos-nav-group" key={group.title}>
-              <div className="ipos-nav-heading">{group.title}</div>
-              {links.map((link) => <Link
-                key={link.href}
-                href={link.href}
-                className={`ipos-nav-link ${active === link.href ? "active" : ""}`}
-              >
-                <span className="ipos-nav-icon">{(() => { const Icon = iconMap[link.icon] ?? LayoutDashboard; return <Icon size={16} strokeWidth={1.9} />; })()}</span><span>{link.label}</span>
-              </Link>)}
-            </section>;
-          })}
+          <SidebarNav groups={groups} active={active} />
         </nav>
         <div className="ipos-sidebar-footer">
           <div className="ipos-avatar">{user.username.slice(0, 1).toUpperCase()}</div>
