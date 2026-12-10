@@ -1,3 +1,4 @@
+import { Skeleton } from "@/components/skeleton";
 import Link from "next/link";
 import { Suspense } from "react";
 import { ActionForm } from "@/components/action-form";
@@ -24,7 +25,7 @@ export async function Isi({ formOnly = false }: { formOnly?: boolean }) {
       <h2 className="mb-3 font-bold text-slate-800">{g}</h2>
       <div className="ipos-table-wrap"><table className="ipos-table"><thead><tr><th>Pengaturan</th><th>Kode</th><th>Akun terpilih</th></tr></thead><tbody>
         {ACCOUNT_KEYS.filter((k) => k.group === g).map((k) => { const acc = current.get(k.key); return <tr key={k.key}>
-          <td>{k.label}</td><td className="font-mono text-xs">{k.key}</td><td>{editable ? <input name={`k_${k.key}`} list="daftar-akun-detail" defaultValue={acc?.code ?? ""} aria-label={`${g} ${k.label}`} placeholder="Cari kode akun" className="w-full max-w-xs rounded-lg border border-slate-200 px-3 py-2" /> : acc ? <span><strong>{acc.code}</strong> · {acc.name}</span> : <span className="text-slate-400">Belum diatur</span>}</td>
+          <td>{k.label}</td><td className="font-mono text-xs">{k.key}</td><td>{editable ? <input name={`k_${k.key}`} list="daftar-akun-detail" defaultValue={acc?.code ?? ""} aria-label={`${g} ${k.label}`} placeholder="Cari kode akun" className="w-full max-w-xs rounded-lg border border-slate-200 px-3 py-2" /> : acc ? <span><strong>{acc.code}</strong> · {acc.name}</span> : <span className="text-slate-500">Belum diatur</span>}</td>
         </tr>; })}
       </tbody></table></div>
     </section>)}
@@ -32,4 +33,4 @@ export async function Isi({ formOnly = false }: { formOnly?: boolean }) {
   if (formOnly) return <div className="flex flex-col gap-3"><p className="text-sm text-slate-500">Cabang: {branch.name}. Terisi {filled} dari {ACCOUNT_KEYS.length} pengaturan.</p><ActionForm action={save} successHref="/perkiraan" label="Simpan seluruh pengaturan"><div key={mappings.map((m) => `${m.key}:${m.accountId}`).join("|")}>{table(true)}</div></ActionForm><Link href="/perkiraan" className="ipos-btn w-fit">Kembali ke daftar</Link></div>;
   return <div className="flex flex-col gap-4"><div className="flex flex-wrap items-center justify-between gap-3"><p className="text-sm text-slate-500">Cabang: {branch.name}. Terisi {filled} dari {ACCOUNT_KEYS.length} pengaturan.</p>{canUpdate && <Link href="/perkiraan/edit" className="ipos-btn ipos-btn-primary">Ubah pengaturan</Link>}</div>{table(false)}</div>;
 }
-export default function Page() { return <AppShell active="/perkiraan" title="Setting Perkiraan" description="Akun yang dipakai transaksi, diatur per cabang."><Suspense fallback={<div className="ipos-card ipos-card-body">Memuat pengaturan...</div>}><Isi /></Suspense></AppShell>; }
+export default function Page() { return <AppShell active="/perkiraan" title="Setting Perkiraan" description="Akun yang dipakai transaksi, diatur per cabang."><Suspense fallback={<Skeleton />}><Isi /></Suspense></AppShell>; }

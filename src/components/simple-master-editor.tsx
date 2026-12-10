@@ -23,7 +23,7 @@ export async function SimpleMasterEditor({model, id, action}:{model:SimpleModel;
      </div>
     </ActionForm></div>
    </section>
-   <p className="mt-3 text-xs text-slate-400">Data akan tersimpan pada cabang yang sedang aktif.</p>
+   <p className="mt-3 text-xs text-slate-500">Data akan tersimpan pada cabang yang sedang aktif.</p>
   </div>
  </AppShell>;
 }

@@ -1,8 +1,8 @@
 import Link from "next/link";
 export default function Page() {
-  return <main className="min-h-screen flex items-center justify-center p-5" style={{background:"#eef0f4"}}>
+  return <main className="min-h-screen flex items-center justify-center p-5" style={{background:"var(--background)"}}>
     <section className="ipos-card max-w-md w-full p-7 text-center">
-      <div className="text-4xl mb-3" style={{color:"#b33b36"}}>!</div>
+      <div className="text-4xl mb-3" style={{color:"var(--danger)"}}>!</div>
       <h1 className="text-xl font-bold mb-2">Akses ditolak</h1>
       <p className="ipos-muted mb-5">Akun kamu tidak memiliki izin untuk membuka halaman ini. Hubungi administrator jika membutuhkan akses.</p>
       <Link href="/" className="ipos-btn ipos-btn-primary">Kembali ke Dashboard</Link>

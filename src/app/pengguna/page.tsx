@@ -1,4 +1,6 @@
+import { Skeleton } from "@/components/skeleton";
 import Link from "next/link";
+import { Pencil } from "lucide-react";
 import { Suspense } from "react";
 import { AppShell } from "@/components/app-shell";
 import { ActionForm } from "@/components/action-form";
@@ -38,10 +40,10 @@ export async function Isi({ formOnly = false, userId }: { formOnly?: boolean; us
     { header: "Username", cell: (u) => <strong>{u.username}</strong> },
     { header: "Role", cell: (u) => u.role.name },
     { header: "Cabang", cell: (u) => u.branches.map((b) => b.branchId).length + " cabang" },
-    { header: "Status", cell: (u) => <span className={u.active ? "ipos-status-active" : "ipos-status-inactive"}>{u.active ? "Aktif" : "Nonaktif"}</span> },
-    { header: "Aksi", cell: (u) => <Link href={`/pengguna/${u.id}/edit`} className="ipos-btn">Ubah</Link> },
+    { header: "Status", className: "ipos-status-column", cell: (u) => <div className="ipos-status-cell ipos-status-inline"><span className={u.active ? "ipos-status-active" : "ipos-status-inactive"}>{u.active ? "Aktif" : "Nonaktif"}</span><ActionForm action={saveUser} label={u.active ? "Nonaktifkan" : "Aktifkan"} switchToggle active={u.active}><input type="hidden" name="intent" value="toggle"/><input type="hidden" name="id" value={u.id}/></ActionForm></div> },
+    { header: "Aksi", cell: (u) => <Link href={`/pengguna/${u.id}/edit`} className="ipos-icon-btn ipos-table-action-button" aria-label="Ubah pengguna" title="Ubah"><Pencil size={16}/></Link> },
   ]} />;
 }
 export default function Page() {
-  return <AppShell active="/pengguna" title="Pengguna" description="Kelola akun, peran, dan akses cabang."><Suspense fallback={<div className="ipos-card ipos-card-body">Memuat pengguna...</div>}><Isi /></Suspense></AppShell>;
+  return <AppShell active="/pengguna" title="Pengguna" description="Kelola akun, peran, dan akses cabang."><Suspense fallback={<Skeleton />}><Isi /></Suspense></AppShell>;
 }

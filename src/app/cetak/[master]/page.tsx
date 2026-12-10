@@ -1,3 +1,4 @@
+import { Skeleton } from "@/components/skeleton";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { AppShell } from "@/components/app-shell";
@@ -53,7 +54,7 @@ export default function Page({
 }) {
   return (
     <AppShell active="">
-      <Suspense fallback={<div className="ipos-card ipos-card-body">Memuat...</div>}>
+      <Suspense fallback={<Skeleton />}>
         <Isi params={params} searchParams={searchParams} />
       </Suspense>
     </AppShell>

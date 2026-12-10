@@ -1,21 +1,46 @@
 "use client";
-import { useActionState, useEffect } from "react";
+import { useActionState, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { Check, LoaderCircle, Power, Trash2 } from "lucide-react";
+import { ErrorOverlay } from "@/components/error-overlay";
 export type Result = { ok: boolean; message: string };
-export function ActionForm({ action, label, children, successHref }: {
+export function ActionForm({ action, label, children, successHref, iconOnly = false, switchToggle = false, active = false }: {
   action: (prev: Result, data: FormData) => Promise<Result>;
   label: string;
   children: React.ReactNode;
   successHref?: string;
+  iconOnly?: boolean;
+  switchToggle?: boolean;
+  active?: boolean;
 }) {
   const [state, formAction, pending] = useActionState(action, { ok: true, message: "" });
   const router = useRouter();
-  useEffect(() => { if (state.ok && state.message && successHref) router.push(successHref); }, [state, successHref, router]);
+  const [errorDismissed, setErrorDismissed] = useState(false);
+  useEffect(() => { setErrorDismissed(false); }, [state.message, state.ok]);
+  useEffect(() => {
+    if (!state.ok || !state.message) return;
+    sessionStorage.setItem("ipos_success_toast", state.message);
+    window.dispatchEvent(new CustomEvent("ipos:success", { detail: state.message }));
+    if (successHref) router.push(successHref);
+  }, [state.message, state.ok, successHref, router]);
   return <form action={formAction} className="ipos-form w-full">
     {children}
-    <div className="ipos-form-actions">
-      <button disabled={pending} className="ipos-btn ipos-btn-primary">{pending ? "Menyimpan..." : label}</button>
+    <div className={switchToggle ? "ipos-form-actions ipos-form-actions-switch" : iconOnly ? "ipos-form-actions ipos-form-actions-compact" : "ipos-form-actions"}>
+      <button
+        type="submit"
+        disabled={pending}
+        role={switchToggle ? "switch" : undefined}
+        aria-checked={switchToggle ? active : undefined}
+        className={switchToggle ? `ipos-toggle ${active ? "is-active" : "is-inactive"}` : iconOnly ? `ipos-icon-btn ipos-table-action-button ${label === "Hapus" ? "ipos-icon-danger" : label === "Nonaktifkan" ? "ipos-icon-neutral" : "ipos-icon-success"}` : "ipos-btn ipos-btn-primary"}
+        aria-label={pending ? `${label}, sedang diproses` : label}
+        title={label}
+      >
+        {switchToggle
+          ? <><span className="ipos-toggle-thumb">{pending && <LoaderCircle size={11} className="ipos-spin" />}</span><span className="sr-only">{label}</span></>
+          : pending ? <LoaderCircle size={16} className="ipos-spin" /> : label === "Hapus" ? <Trash2 size={16} /> : label === "Nonaktifkan" ? <Power size={16} /> : iconOnly ? <Check size={16} /> : null}
+        {!iconOnly && !switchToggle && (pending ? "Menyimpan..." : label)}
+      </button>
     </div>
-    {state.message && <p role="status" className={state.ok ? "ipos-success" : "ipos-error"}>{state.message}</p>}
+    {!state.ok && state.message && !errorDismissed && <ErrorOverlay message={state.message} onClose={() => setErrorDismissed(true)} />}
   </form>;
 }

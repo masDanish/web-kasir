@@ -12,6 +12,20 @@ const badPassword = (p: string) => p.length < 8 || Buffer.byteLength(p) > 72;
 
 export async function saveUser(_prev: Result, form: FormData): Promise<Result> {
   const id = Number(form.get("id") ?? 0);
+  if (form.get("intent") === "toggle") {
+    const { user: actor } = await requirePermission("user.update");
+    if (!id || id === actor.id) return fail("Akun sendiri tidak bisa dinonaktifkan dari sini.");
+    const target = await prisma.user.findUnique({ where: { id }, include: { role: true, branches: true } });
+    const allowed = (await prisma.branch.findMany({ where: actor.role.permissions.includes("*") ? {} : { users: { some: { userId: actor.id } } }, select: { id: true } })).map((b) => b.id);
+    if (!target || !within(actor.role.permissions, target.role.permissions) || !target.branches.every((b) => allowed.includes(b.branchId))) return fail("Anda tidak boleh mengubah user ini.");
+    const active = !target.active;
+    await prisma.$transaction([
+      prisma.user.update({ where: { id }, data: { active } }),
+      ...(!active ? [prisma.session.deleteMany({ where: { userId: id } })] : []),
+    ]);
+    revalidatePath("/pengguna");
+    return { ok: true, message: active ? "Pengguna diaktifkan." : "Pengguna dinonaktifkan." };
+  }
   const { user: actor } = await requirePermission(id ? "user.update" : "user.create");
   const mine = actor.role.permissions;
 

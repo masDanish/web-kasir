@@ -1,3 +1,4 @@
+import { Skeleton } from "@/components/skeleton";
 import Link from "next/link";
 import { Suspense } from "react";
 import { AppShell } from "@/components/app-shell";
@@ -16,4 +17,4 @@ async function Isi() {
     </tbody></table></div>
   </section>;
 }
-export default function Page() { return <AppShell active="/nomor" title="Nomor Transaksi" description="Atur format penomoran dokumen untuk cabang aktif."><Suspense fallback={<div className="ipos-card ipos-card-body">Memuat format nomor...</div>}><Isi /></Suspense></AppShell>; }
+export default function Page() { return <AppShell active="/nomor" title="Nomor Transaksi" description="Atur format penomoran dokumen untuk cabang aktif."><Suspense fallback={<Skeleton />}><Isi /></Suspense></AppShell>; }

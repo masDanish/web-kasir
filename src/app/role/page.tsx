@@ -1,4 +1,6 @@
+import { Skeleton } from "@/components/skeleton";
 import Link from "next/link";
+import { Settings2 } from "lucide-react";
 import { Suspense } from "react";
 import { AppShell } from "@/components/app-shell";
 import { ActionForm } from "@/components/action-form";
@@ -27,7 +29,7 @@ export async function Isi({ formOnly = false, roleId }: { formOnly?: boolean; ro
   return <DataTable basePath="/role" q="" total={rows.length} current={1} pages={1} rows={rows} searchable={false} printable={false} paginated={false} toolbar={<Link href="/role/tambah" className="ipos-btn ipos-btn-primary">+ Tambah role</Link>} columns={[
     { header: "Nama role", cell: (r) => <strong>{r.name}</strong> },
     { header: "Jumlah izin", cell: (r) => r.permissions.length },
-    { header: "Aksi", cell: (r) => <Link href={`/role/${r.id}/edit`} className="ipos-btn">Atur hak akses</Link> },
+    { header: "Aksi", cell: (r) => <Link href={`/role/${r.id}/edit`} className="ipos-icon-btn ipos-table-action-button" aria-label="Atur hak akses" title="Atur hak akses"><Settings2 size={16}/></Link> },
   ]} />;
 }
-export default function Page() { return <AppShell active="/role" title="Role & Hak Akses" description="Tentukan izin lihat, tambah, ubah, dan hapus per modul."><Suspense fallback={<div className="ipos-card ipos-card-body">Memuat role...</div>}><Isi /></Suspense></AppShell>; }
+export default function Page() { return <AppShell active="/role" title="Role & Hak Akses" description="Tentukan izin lihat, tambah, ubah, dan hapus per modul."><Suspense fallback={<Skeleton />}><Isi /></Suspense></AppShell>; }

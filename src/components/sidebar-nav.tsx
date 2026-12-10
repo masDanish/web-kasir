@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import {
   BookOpen,
+  Building2,
   ChevronDown,
   CreditCard,
   Hash,
@@ -26,9 +27,11 @@ export type NavLink = { label: string; href: string; icon: string };
 export type NavGroup = { title: string; flat?: boolean; links: NavLink[] };
 
 const iconMap: Record<string, LucideIcon> = {
-  "▦": LayoutDashboard, "⇄": Truck, "♟": Users, "☺": UserRound, "▤": UsersRound,
-  "◎": MapPin, "▭": Warehouse, "◫": Ruler, "▥": Tags, "◈": Tags, "▣": CreditCard,
-  "◉": Wallet, "≣": BookOpen, "⚙": Settings, "♙": UserCog, "№": Hash,
+  dashboard: LayoutDashboard, supplier: Truck, customer: Users, sales: UserRound,
+  customerGroup: UsersRound, region: MapPin, warehouse: Warehouse, unit: Ruler,
+  category: Tags, brand: Tags, bank: CreditCard, emoney: Wallet,
+  account: BookOpen, settings: Settings, user: UserCog, role: UsersRound,
+  company: Building2, transactionNumber: Hash,
 };
 
 function NavItem({ link, active }: { link: NavLink; active: string }) {

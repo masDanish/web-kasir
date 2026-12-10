@@ -1,12 +1,15 @@
+import { Skeleton } from "@/components/skeleton";
 import { Suspense } from "react";
 import { AppShell } from "@/components/app-shell";
 import { Isi } from "../../page";
 
-export default async function Page({ params }: { params: Promise<{ id: string }> }) {
+async function EditContent({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  return <><Isi searchParams={Promise.resolve({ edit: id })} formOnly /></>;
+}
+
+export default function Page({ params }: { params: Promise<{ id: string }> }) {
   return <AppShell active="/supplier" title="Ubah Supplier" description="Perbarui informasi data yang dipilih.">
-    <Suspense fallback={<div className="ipos-card ipos-card-body">Memuat formulir...</div>}>
-      <Isi searchParams={Promise.resolve({ edit: id })} formOnly />
-    </Suspense>
+    {/* Dynamic route content is streamed inside Suspense. */}<Suspense fallback={<Skeleton />}><EditContent params={params} /></Suspense>
   </AppShell>;
 }

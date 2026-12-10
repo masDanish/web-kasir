@@ -16,13 +16,12 @@ export async function SimpleMaster({ model, action, searchParams }: { model: Sim
    {canCreate&&<Link href={`${cfg.path}/tambah`} className="ipos-btn ipos-btn-primary"><Plus size={16}/> Tambah {cfg.label}</Link>}
   </div>
   <DataTable basePath={cfg.path} q={q} total={total} current={info.current} pages={info.pages} rows={rows} toolbar={<span className="text-xs font-medium text-slate-500">{total.toLocaleString("id-ID")} data</span>} columns={[
-   {header:"Nama",cell:r=><div className="font-semibold text-slate-800">{r.name}{!r.active&&<span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-500">Nonaktif</span>}</div>},
+   {header:"Nama",cell:r=><div className="font-semibold text-slate-800">{r.name}</div>},
    {header:"Keterangan",cell:r=><span className="text-slate-500">{r.description||"—"}</span>},
-   {header:"Status",cell:r=><span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold ${r.active?"bg-emerald-50 text-emerald-700":"bg-slate-100 text-slate-500"}`}><i className={`h-1.5 w-1.5 rounded-full ${r.active?"bg-emerald-500":"bg-slate-400"}`}/>{r.active?"Aktif":"Nonaktif"}</span>},
+   {header:"Status",className:"ipos-status-column",cell:r=><div className="ipos-status-cell ipos-status-inline"><span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${r.active?"bg-emerald-50 text-emerald-700":"bg-slate-100 text-slate-500"}`}><i className={`h-1.5 w-1.5 rounded-full ${r.active?"bg-emerald-500":"bg-slate-400"}`}/>{r.active?"Aktif":"Nonaktif"}</span>{canUpdate&&<ActionForm action={action} label={r.active?"Nonaktifkan":"Aktifkan"} switchToggle active={r.active}><input type="hidden" name="intent" value="toggle"/><input type="hidden" name="id" value={r.id}/></ActionForm>}</div>},
    {header:"Aksi",className:"text-right",cell:r=><div className="flex items-center justify-end gap-1.5">
-    {canUpdate&&<Link aria-label={`Edit ${r.name}`} title="Edit" href={`${cfg.path}/${r.id}/edit`} className="ipos-icon-btn"><Pencil size={14}/></Link>}
-    {canUpdate&&<ActionForm action={action} label={r.active?"Nonaktifkan":"Aktifkan"}><input type="hidden" name="intent" value="toggle"/><input type="hidden" name="id" value={r.id}/></ActionForm>}
-    {canDelete&&<ActionForm action={action} label="Hapus"><input type="hidden" name="intent" value="delete"/><input type="hidden" name="id" value={r.id}/></ActionForm>}
+    {canUpdate&&<Link aria-label={`Edit ${r.name}`} title="Edit" href={`${cfg.path}/${r.id}/edit`} className="ipos-icon-btn ipos-table-action-button"><Pencil size={14}/></Link>}
+    {canDelete&&<ActionForm action={action} label="Hapus" iconOnly><input type="hidden" name="intent" value="delete"/><input type="hidden" name="id" value={r.id}/></ActionForm>}
    </div>}
   ]}/>
  </div>;

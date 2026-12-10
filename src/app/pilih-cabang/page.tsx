@@ -1,3 +1,4 @@
+import { Skeleton } from "@/components/skeleton";
 import { Suspense } from "react";
 import { requireSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -14,9 +15,9 @@ async function Daftar() {
   </form>;
 }
 export default function Page() {
-  return <main className="min-h-screen flex items-center justify-center p-5" style={{background:"#eef0f4"}}>
+  return <main className="min-h-screen flex items-center justify-center p-5" style={{background:"var(--background)"}}>
     <section className="ipos-card w-full max-w-md"><div className="ipos-card-title">Pilih cabang</div><div className="ipos-card-body">
-      <p className="ipos-muted mb-4">Pilih cabang yang ingin kamu kelola.</p><Suspense fallback={<p>Memuat daftar cabang...</p>}><Daftar /></Suspense>
+      <p className="ipos-muted mb-4">Pilih cabang yang ingin kamu kelola.</p><Suspense fallback={<Skeleton />}><Daftar /></Suspense>
     </div></section>
   </main>;
 }

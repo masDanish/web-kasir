@@ -46,9 +46,9 @@ export function DataTable<T extends { id: number }>({
         <div className="ml-auto">{toolbar}</div>
       </div>
 
-      <div className="ipos-table-wrap">
+      <div className="ipos-table-wrap ipos-table-scroll">
         <table className="ipos-table" aria-label="Daftar data">
-          <thead><tr>{columns.map((c) => <th key={c.header} className={c.className ?? ""}>{c.header}</th>)}</tr></thead>
+          <thead><tr>{columns.map((c) => <th key={c.header} className={`${c.className ?? ""} ${c.header === "Aksi" ? "ipos-table-action-heading" : ""}`}>{c.header}</th>)}</tr></thead>
           <tbody>
             {rows.length === 0 ? (
               <tr><td colSpan={columns.length}>
@@ -59,7 +59,7 @@ export function DataTable<T extends { id: number }>({
                 </div>
               </td></tr>
             ) : rows.map((r) => (
-              <tr key={r.id}>{columns.map((c) => <td key={c.header} className={c.className ?? ""}>{c.cell(r)}</td>)}</tr>
+              <tr key={r.id}>{columns.map((c) => <td key={c.header} className={`${c.className ?? ""} ${c.header === "Aksi" ? "ipos-table-action-cell" : ""}`}>{c.cell(r)}</td>)}</tr>
             ))}
           </tbody>
         </table>

@@ -1,3 +1,4 @@
+import { Skeleton } from "@/components/skeleton";
 import { Suspense } from "react";
 import { ActionForm } from "@/components/action-form";
 import { requireSession } from "@/lib/auth";
@@ -26,7 +27,7 @@ export default function Page() {
   return (
     <main className="p-6">
       <h1 className="mb-4 text-2xl font-bold">Akun saya</h1>
-      <Suspense fallback={<p>Memuat...</p>}><Isi /></Suspense>
+      <Suspense fallback={<Skeleton />}><Isi /></Suspense>
     </main>
   );
 }

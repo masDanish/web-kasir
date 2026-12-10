@@ -1,36 +1,38 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { Building2 } from "lucide-react";
+import { Building2, LogOut } from "lucide-react";
+import { logout } from "@/app/login/actions";
 import { requireBranch } from "@/lib/auth";
 import { SidebarNav, type NavGroup } from "@/components/sidebar-nav";
+import { Skeleton } from "@/components/skeleton";
 
 type NavEntry = { label: string; href: string; icon: string; permission?: string };
 type NavSection = { title: string; flat?: boolean; links: NavEntry[] };
 
 const navigation: NavSection[] = [
-  { title: "UTAMA", flat: true, links: [{ label: "Dashboard", href: "/", icon: "▦" }] },
-  { title: "MASTER DATA", links: [
-    { label: "Supplier", href: "/supplier", icon: "⇄", permission: "supplier.view" },
-    { label: "Pelanggan", href: "/pelanggan", icon: "♟", permission: "pelanggan.view" },
-    { label: "Sales", href: "/sales", icon: "☺", permission: "sales.view" },
-    { label: "Grup Pelanggan", href: "/grup", icon: "▤", permission: "grup.view" },
-    { label: "Wilayah", href: "/wilayah", icon: "◎", permission: "wilayah.view" },
-    { label: "Gudang", href: "/gudang", icon: "▭", permission: "gudang.view" },
-    { label: "Satuan", href: "/satuan", icon: "◫", permission: "satuan.view" },
-    { label: "Jenis", href: "/jenis", icon: "▥", permission: "jenis.view" },
-    { label: "Merek", href: "/merek", icon: "◈", permission: "merek.view" },
-    { label: "Bank", href: "/bank", icon: "▣", permission: "bank.view" },
-    { label: "E-Money", href: "/emoney", icon: "◉", permission: "emoney.view" },
+  { title: "Utama", flat: true, links: [{ label: "Dashboard", href: "/", icon: "dashboard" }] },
+  { title: "Master data", links: [
+    { label: "Supplier", href: "/supplier", icon: "supplier", permission: "supplier.view" },
+    { label: "Pelanggan", href: "/pelanggan", icon: "customer", permission: "pelanggan.view" },
+    { label: "Sales", href: "/sales", icon: "sales", permission: "sales.view" },
+    { label: "Grup Pelanggan", href: "/grup", icon: "customerGroup", permission: "grup.view" },
+    { label: "Wilayah", href: "/wilayah", icon: "region", permission: "wilayah.view" },
+    { label: "Gudang", href: "/gudang", icon: "warehouse", permission: "gudang.view" },
+    { label: "Satuan", href: "/satuan", icon: "unit", permission: "satuan.view" },
+    { label: "Jenis", href: "/jenis", icon: "category", permission: "jenis.view" },
+    { label: "Merek", href: "/merek", icon: "brand", permission: "merek.view" },
+    { label: "Bank", href: "/bank", icon: "bank", permission: "bank.view" },
+    { label: "E-Money", href: "/emoney", icon: "emoney", permission: "emoney.view" },
   ]},
-  { title: "AKUNTANSI", links: [
-    { label: "Daftar Akun", href: "/daftar-akun", icon: "≣", permission: "akun.view" },
-    { label: "Setting Perkiraan", href: "/perkiraan", icon: "⚙", permission: "perkiraan.view" },
+  { title: "Akuntansi", links: [
+    { label: "Daftar Akun", href: "/daftar-akun", icon: "account", permission: "akun.view" },
+    { label: "Setting Perkiraan", href: "/perkiraan", icon: "settings", permission: "perkiraan.view" },
   ]},
-  { title: "PENGATURAN", links: [
-    { label: "Pengguna", href: "/pengguna", icon: "♙", permission: "user.view" },
-    { label: "Role & Hak Akses", href: "/role", icon: "▤", permission: "role.view" },
-    { label: "Data Perusahaan", href: "/perusahaan", icon: "▣", permission: "perusahaan.view" },
-    { label: "Nomor Transaksi", href: "/nomor", icon: "№", permission: "nomor.view" },
+  { title: "Pengaturan", links: [
+    { label: "Pengguna", href: "/pengguna", icon: "user", permission: "user.view" },
+    { label: "Role & Hak Akses", href: "/role", icon: "role", permission: "role.view" },
+    { label: "Data Perusahaan", href: "/perusahaan", icon: "company", permission: "perusahaan.view" },
+    { label: "Nomor Transaksi", href: "/nomor", icon: "transactionNumber", permission: "nomor.view" },
   ]},
 ];
 
@@ -71,6 +73,7 @@ async function AppShellInner({ children, active = "/", title, description, actio
         <div className="ipos-sidebar-footer">
           <div className="ipos-avatar">{user.username.slice(0, 1).toUpperCase()}</div>
           <div className="ipos-user-meta"><strong>{user.username}</strong><span>{user.role.name}</span></div>
+          <form action={logout}><button type="submit" className="ipos-icon-btn" aria-label="Keluar" title="Keluar"><LogOut size={17} /></button></form>
         </div>
       </aside>
       <div className="ipos-main">
@@ -78,7 +81,7 @@ async function AppShellInner({ children, active = "/", title, description, actio
           <div className="ipos-breadcrumb">iPos Web <span>/</span> {branch.name}</div>
           <div className="ipos-topbar-right">
             <span className="ipos-branch-pill"><Building2 size={13} style={{display:"inline",verticalAlign:"-2px",marginRight:6}} />{branch.name}</span>
-            <span className="ipos-online"><i /> Online</span>
+
           </div>
         </header>
         <main className="ipos-content">
@@ -97,7 +100,7 @@ async function AppShellInner({ children, active = "/", title, description, actio
 // pembungkus: pembacaan sesi login harus berada di dalam Suspense
 export function AppShell(props: ShellProps) {
   return (
-    <Suspense fallback={<div className="p-6">Memuat...</div>}>
+    <Suspense fallback={<Skeleton />}>
       <AppShellInner {...props} />
     </Suspense>
   );

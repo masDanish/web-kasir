@@ -1,3 +1,4 @@
+import { Skeleton } from "@/components/skeleton";
 import { Suspense } from "react";
 import { AppShell } from "@/components/app-shell";
 import { ActionForm } from "@/components/action-form";
@@ -13,7 +14,7 @@ async function Isi() {
   return <div className="flex flex-col gap-4"><p className="text-sm text-slate-500">Perbarui format nomor untuk cabang <strong>{branch.name}</strong>. Simpan setiap jenis transaksi setelah selesai mengubahnya.</p>
     {TYPES.map(([code,label]) => { const f = saved.find((s) => s.code === code) ?? defaultFormat(code); return <section className="ipos-card ipos-card-body" key={code}>
       <ActionForm action={saveFormat} label="Simpan perubahan">
-        <div className="mb-4"><h2 className="font-bold text-slate-800">{label}</h2><p className="mt-1 text-xs text-slate-400">Kode transaksi: {code}</p></div>
+        <div className="mb-4"><h2 className="font-bold text-slate-800">{label}</h2><p className="mt-1 text-xs text-slate-500">Kode transaksi: {code}</p></div>
         <div className="ipos-form-grid w-full">
           <input type="hidden" name="code" value={code} />
           <label className="ipos-field">Pola nomor<input name="pattern" defaultValue={f.pattern} aria-label={`Pola ${label}`} /></label>
@@ -25,4 +26,4 @@ async function Isi() {
     <Link href="/nomor" className="ipos-btn w-fit">Kembali ke daftar</Link>
   </div>;
 }
-export default function Page() { return <AppShell active="/nomor" title="Ubah Nomor Transaksi" description="Sesuaikan pola, digit, dan periode reset nomor transaksi."><Suspense fallback={<div className="ipos-card ipos-card-body">Memuat formulir...</div>}><Isi /></Suspense></AppShell>; }
+export default function Page() { return <AppShell active="/nomor" title="Ubah Nomor Transaksi" description="Sesuaikan pola, digit, dan periode reset nomor transaksi."><Suspense fallback={<Skeleton />}><Isi /></Suspense></AppShell>; }

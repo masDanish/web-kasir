@@ -1,4 +1,6 @@
+import { Skeleton } from "@/components/skeleton";
 import Link from "next/link";
+import { Pencil } from "lucide-react";
 import { Suspense } from "react";
 import { ActionForm } from "@/components/action-form";
 import { AppShell } from "@/components/app-shell";
@@ -98,24 +100,35 @@ export async function Isi({ searchParams, formOnly = false }: { searchParams: SP
         toolbar={canCreate ? <Link href="/daftar-akun/tambah" className="ipos-btn ipos-btn-primary">+ Tambah data</Link> : null}
         columns={[
           { header: "Kode", cell: (r) => r.code },
-          { header: "Nama", cell: (r) => (r.active ? r.name : `${r.name} (nonaktif)`) },
+          { header: "Nama", cell: (r) => r.name },
           { header: "Tipe", cell: (r) => ACCOUNT_TYPE_LABEL[r.type] },
           { header: "Induk", cell: (r) => (r.parent ? `${r.parent.code} ${r.parent.name}` : "-") },
           { header: "Jenis", cell: (r) => (r.isGroup ? "Induk" : "Detail") },
           { header: "Kas/Bank", cell: (r) => (r.isCashBank ? "Ya" : "-") },
           {
-            header: "Aksi",
+            header: "Status",
+            className: "ipos-status-column",
             cell: (r) => (
-              <div className="flex flex-wrap items-center gap-3">
-                {canUpdate && <Link href={`/daftar-akun/${r.id}/edit`} className="underline">Ubah</Link>}
+              <div className="ipos-status-cell ipos-status-inline">
+                <span className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold ${r.active ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600"}`}>
+                  {r.active ? "Aktif" : "Nonaktif"}
+                </span>
                 {canUpdate && (
-                  <ActionForm action={submit} label={r.active ? "Nonaktifkan" : "Aktifkan"}>
+                  <ActionForm action={submit} label={r.active ? "Nonaktifkan" : "Aktifkan"} switchToggle active={r.active}>
                     <input type="hidden" name="intent" value="toggle" />
                     <input type="hidden" name="id" value={r.id} />
                   </ActionForm>
                 )}
+              </div>
+            ),
+          },
+          {
+            header: "Aksi",
+            cell: (r) => (
+              <div className="flex flex-wrap items-center gap-3">
+                {canUpdate && <Link href={`/daftar-akun/${r.id}/edit`} className="ipos-icon-btn ipos-table-action-button" aria-label="Ubah" title="Ubah"><Pencil size={16}/></Link>}
                 {canDelete && (
-                  <ActionForm action={submit} label="Hapus">
+                  <ActionForm action={submit} label="Hapus" iconOnly>
                     <input type="hidden" name="intent" value="delete" />
                     <input type="hidden" name="id" value={r.id} />
                   </ActionForm>
@@ -133,7 +146,7 @@ export async function Isi({ searchParams, formOnly = false }: { searchParams: SP
 export default function Page({ searchParams }: { searchParams: SP }) {
   return (
     <AppShell active="/daftar-akun" title="Daftar Akun Perkiraan" description="Akun bertingkat untuk pencatatan keuangan.">
-      <Suspense fallback={<div className="ipos-card ipos-card-body">Memuat...</div>}>
+      <Suspense fallback={<Skeleton />}>
         <Isi searchParams={searchParams} />
       </Suspense>
     </AppShell>

@@ -1,4 +1,5 @@
+import { Skeleton } from "@/components/skeleton";
 import { Suspense } from "react";
 import { AppShell } from "@/components/app-shell";
 import { Isi } from "../page";
-export default function Page() { return <AppShell active="/role" title="Tambah Role" description="Buat role baru dan atur hak aksesnya."><Suspense fallback={<div className="ipos-card ipos-card-body">Memuat formulir...</div>}><Isi formOnly /></Suspense></AppShell>; }
+export default function Page() { return <AppShell active="/role" title="Tambah Role" description="Buat role baru dan atur hak aksesnya."><Suspense fallback={<Skeleton />}><Isi formOnly /></Suspense></AppShell>; }
