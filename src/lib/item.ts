@@ -1,7 +1,6 @@
 import { prisma } from "./prisma";
 
-// ASSEMBLY (rakitan) ditambahkan pada tugas rakitan
-export const ITEM_TYPES = ["GOODS", "SERVICE", "NON_INVENTORY"] as const;
+export const ITEM_TYPES = ["GOODS", "SERVICE", "ASSEMBLY", "NON_INVENTORY"] as const;
 export type BasicType = (typeof ITEM_TYPES)[number];
 
 export const TYPE_LABEL: Record<string, string> = {
@@ -14,8 +13,8 @@ export const TYPE_LABEL: Record<string, string> = {
 // akun per item; kosong = memakai Setting Perkiraan cabang
 export const ACCOUNT_FIELDS = [
   { field: "inventoryAccountId", label: "Akun persediaan", key: "ITEM_PERS", types: ["GOODS"] },
-  { field: "cogsAccountId", label: "Akun HPP", key: "ITEM_HPP", types: ["GOODS"] },
-  { field: "revenueAccountId", label: "Akun pendapatan", key: "ITEM_JUAL", types: ["GOODS"] },
+  { field: "cogsAccountId", label: "Akun HPP", key: "ITEM_HPP", types: ["GOODS", "ASSEMBLY"] },
+  { field: "revenueAccountId", label: "Akun pendapatan", key: "ITEM_JUAL", types: ["GOODS", "ASSEMBLY"] },
   { field: "serviceAccountId", label: "Akun jasa", key: "ITEM_JASA", types: ["SERVICE"] },
   { field: "nonInventoryAccountId", label: "Akun non inventory", key: "ITEM_NONINVENTORY", types: ["NON_INVENTORY"] },
 ] as const;

@@ -6,6 +6,7 @@ import type { Result } from "@/components/action-form";
 import { checkPostableAccount } from "@/lib/account-check";
 import { requirePermission } from "@/lib/auth";
 import { ACCOUNT_FIELDS, checkItemCode, idOrNull, ITEM_TYPES, type BasicType } from "@/lib/item";
+import { detectImage, MAX_IMAGE_BYTES } from "@/lib/item-image";
 import { prisma } from "@/lib/prisma";
 
 const fail = (message: string): Result => ({ ok: false, message });
@@ -33,6 +34,19 @@ export async function submit(_prev: Result, form: FormData): Promise<Result> {
     if (!/^\d{1,14}(\.\d{1,4})?$/.test(minStockText)) return fail("Stok minimum harus angka 0 atau lebih (maks. 4 desimal).");
     if (!/^\d{1,16}(\.\d{1,2})?$/.test(costText)) return fail("Harga pokok harus angka 0 atau lebih (maks. 2 desimal).");
 
+    // gambar (opsional): dicek sebelum ada yang disimpan
+    const imageFile = form.get("image");
+    let image: { mime: string; data: Uint8Array<ArrayBuffer> } | null = null;
+    if (imageFile instanceof File && imageFile.size > 0) {
+      if (imageFile.size > MAX_IMAGE_BYTES) {
+        return fail(`Ukuran gambar maksimal 300 KB (file Anda ${Math.ceil(imageFile.size / 1024)} KB).`);
+      }
+      const bytes = new Uint8Array(await imageFile.arrayBuffer());
+      const mime = detectImage(bytes);
+      if (!mime) return fail("Format gambar harus JPEG, PNG, atau WebP.");
+      image = { mime, data: bytes };
+    }
+
     const isGoods = type === "GOODS";
     const categoryId = idOrNull(form.get("categoryId"));
     const brandId = idOrNull(form.get("brandId"));
@@ -43,9 +57,6 @@ export async function submit(_prev: Result, form: FormData): Promise<Result> {
 
     const existing = id ? await prisma.item.findUnique({ where: { id } }) : null;
     if (id && !existing) return fail("Data tidak ditemukan.");
-    if (existing && !(ITEM_TYPES as readonly string[]).includes(existing.type)) {
-      return fail("Item rakitan diubah lewat menu rakitan.");
-    }
 
     // akun per item: hanya yang relevan untuk jenisnya, harus akun detail
     const accounts: Record<string, number | null> = {};
@@ -78,14 +89,26 @@ export async function submit(_prev: Result, form: FormData): Promise<Result> {
       if (existing.type !== type) {
         const used = await prisma.item.findUnique({
           where: { id },
-          select: { _count: { select: { docLines: true, stockLines: true, movements: true, balances: true } } },
+          select: {
+            _count: { select: { docLines: true, stockLines: true, movements: true, balances: true, components: true, usedIn: true } },
+          },
         });
         const c = used?._count;
         if (c && c.docLines + c.stockLines + c.movements + c.balances > 0) {
           return fail("Jenis item tidak bisa diubah karena sudah dipakai transaksi atau punya stok.");
         }
+        if (c && c.components > 0) return fail("Jenis item tidak bisa diubah: item ini punya komponen rakitan. Hapus komponennya dulu.");
+        if (c && c.usedIn > 0) return fail("Jenis item tidak bisa diubah: item ini dipakai sebagai komponen rakitan lain.");
       }
-      await prisma.item.update({ where: { id }, data: { ...data, active: form.get("active") === "on" } });
+      const update = prisma.item.update({ where: { id }, data: { ...data, active: form.get("active") === "on" } });
+      if (image) {
+        await prisma.$transaction([
+          update,
+          prisma.itemImage.upsert({ where: { itemId: id }, create: { itemId: id, ...image }, update: image }),
+        ]);
+      } else {
+        await update;
+      }
     } else {
       const code = String(form.get("code") ?? "").trim();
       const bad = checkItemCode(code);
@@ -98,7 +121,14 @@ export async function submit(_prev: Result, form: FormData): Promise<Result> {
       if (dup) return fail(`Kode "${code}" sudah dipakai.`);
       try {
         // item dan satuan dasar (konversi 1) dibuat dalam satu transaksi
-        await prisma.item.create({ data: { code, ...data, units: { create: { unitId, conversion: "1" } } } });
+        await prisma.item.create({
+          data: {
+            code,
+            ...data,
+            units: { create: { unitId, conversion: "1" } },
+            ...(image ? { image: { create: image } } : {}),
+          },
+        });
       } catch (e) {
         if (errCode(e) === "P2002") return fail(`Kode "${code}" sudah dipakai.`);
         throw e;

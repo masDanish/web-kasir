@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ActionForm } from "@/components/action-form";
+import { ItemImage } from "@/components/item-image";
 import { prisma } from "@/lib/prisma";
 import { ACCOUNT_FIELDS, baseUnitOf, ITEM_TYPES, TYPE_LABEL, type LoadedItem } from "@/lib/item";
 import { submit } from "./actions";
@@ -19,6 +20,7 @@ export async function ItemForm({ editing }: { editing: LoadedItem | null }) {
     }),
   ]);
   const base = editing ? baseUnitOf(editing.units) : null;
+  const image = editing ? await prisma.itemImage.findUnique({ where: { itemId: editing.id }, select: { updatedAt: true } }) : null;
 
   return (
     <section className="ipos-card max-w-5xl">
@@ -81,6 +83,14 @@ export async function ItemForm({ editing }: { editing: LoadedItem | null }) {
               <label className="ipos-field md:col-span-2">Keterangan
                 <textarea name="description" rows={2} maxLength={500} defaultValue={editing?.description ?? ""} />
               </label>
+              <div className="ipos-field md:col-span-2">
+                <span>Gambar item (JPEG, PNG, atau WebP, maksimal 300 KB)</span>
+                <div className="flex flex-wrap items-center gap-4">
+                  {editing && <ItemImage itemId={editing.id} version={image ? image.updatedAt.getTime() : null} name={editing.name} size={64} />}
+                  <input name="image" type="file" accept="image/jpeg,image/png,image/webp" />
+                </div>
+                {editing && <span className="ipos-muted text-xs">{image ? "Pilih file baru untuk mengganti gambar. Untuk menghapus, buka menu Gambar di daftar item." : "Item ini belum bergambar."}</span>}
+              </div>
             </div>
 
             <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm">

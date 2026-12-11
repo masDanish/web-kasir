@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { ActionForm } from "@/components/action-form";
 import { AppShell } from "@/components/app-shell";
 import { DataTable } from "@/components/data-table";
+import { ItemImage } from "@/components/item-image";
 import { can, requirePermission } from "@/lib/auth";
 import { baseUnitOf, TYPE_LABEL } from "@/lib/item";
 import { pageInfo, readParams } from "@/lib/paging";
@@ -30,7 +31,7 @@ async function Isi({ searchParams }: { searchParams: SP }) {
   const info = pageInfo(total, page);
   const rows = await prisma.item.findMany({
     where,
-    include: { category: true, units: { include: { unit: true } } },
+    include: { category: true, units: { include: { unit: true } }, image: { select: { updatedAt: true } } },
     orderBy: [{ name: "asc" }, { id: "asc" }],
     skip: info.skip,
     take: info.take,
@@ -47,6 +48,7 @@ async function Isi({ searchParams }: { searchParams: SP }) {
         pages={info.pages}
         rows={rows}
         columns={[
+          { header: "Gambar", cell: (r) => <ItemImage itemId={r.id} version={r.image?.updatedAt.getTime() ?? null} name={r.name} size={36} /> },
           { header: "Kode", cell: (r) => r.code },
           { header: "Nama", cell: (r) => (r.active ? r.name : `${r.name} (nonaktif)`) },
           { header: "Jenis item", cell: (r) => TYPE_LABEL[r.type] ?? r.type },
@@ -61,6 +63,8 @@ async function Isi({ searchParams }: { searchParams: SP }) {
                 <Link href={`/item/${r.id}/satuan`} className="underline">Satuan</Link>
                 <Link href={`/item/${r.id}/harga`} className="underline">Harga</Link>
                 <Link href={`/item/${r.id}/diskon`} className="underline">Diskon</Link>
+                <Link href={`/item/${r.id}/foto`} className="underline">Gambar</Link>
+                {r.type === "ASSEMBLY" && <Link href={`/item/${r.id}/rakitan`} className="underline">Komponen</Link>}
                 {canUpdate && (
                   <ActionForm action={submit} label={r.active ? "Nonaktifkan" : "Aktifkan"}>
                     <input type="hidden" name="intent" value="toggle" />
