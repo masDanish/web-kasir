@@ -31,7 +31,6 @@ export async function Isi({ formOnly = false, roleId }: { formOnly?: boolean; ro
     <DataTable
       basePath="/role" q="" total={rows.length} current={1} pages={1} rows={rows}
       searchable={false} printable={false} paginated={false}
-      title="Kelola Role" note="Tentukan izin lihat, tambah, ubah, dan hapus per modul."
       action={<AddLink href="/role/tambah" label="Tambah Role" />}
       columns={[
         { header: "Nama role", cell: (r) => r.name },

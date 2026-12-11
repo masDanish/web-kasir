@@ -51,8 +51,6 @@ async function Isi({ searchParams }: { searchParams: SP }) {
         current={info.current}
         pages={info.pages}
         rows={rows}
-        title="Kelola Item"
-        note="Cari berdasarkan kode, nama, atau barcode."
         action={canCreate ? <AddLink href="/item/baru" label="Tambah Item" /> : null}
         columns={[
           { header: "Gambar", cell: (r) => <ItemImage itemId={r.id} version={r.image?.updatedAt.getTime() ?? null} name={r.name} size={36} /> },
@@ -96,7 +94,7 @@ async function Isi({ searchParams }: { searchParams: SP }) {
               <RowActions>
                 {canUpdate && <EditLink href={`/item/${r.id}/ubah`} label={`Ubah ${r.name}`} />}
                 {canDelete && (
-                  <ActionForm action={submit} label="Hapus" iconOnly>
+                  <ActionForm action={submit} label="Hapus" iconOnly itemKind="Item" itemName={r.name}>
                     <input type="hidden" name="intent" value="delete" />
                     <input type="hidden" name="id" value={r.id} />
                   </ActionForm>

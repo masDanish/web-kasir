@@ -1,27 +1,16 @@
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Check, LoaderCircle, Power, Trash2 } from "lucide-react";
+import { AlertCircle, Check, LoaderCircle, Power, Trash2, X } from "lucide-react";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ErrorOverlay } from "@/components/error-overlay";
 
 export type Result = {
   ok: boolean;
   message: string;
 };
-
-function DismissibleError({ message }: { message: string }) {
-  const [dismissed, setDismissed] = useState(false);
-
-  if (dismissed) return null;
-
-  return (
-    <ErrorOverlay
-      message={message}
-      onClose={() => setDismissed(true)}
-    />
-  );
-}
 
 export function ActionForm({
   action,
@@ -31,6 +20,12 @@ export function ActionForm({
   iconOnly = false,
   switchToggle = false,
   active = false,
+  itemName,
+  itemKind,
+  confirmMessage,
+  sticky = false,
+  cancelHref,
+  cancelLabel = "Batal",
 }: {
   action: (prev: Result, data: FormData) => Promise<Result>;
   label: string;
@@ -39,6 +34,17 @@ export function ActionForm({
   iconOnly?: boolean;
   switchToggle?: boolean;
   active?: boolean;
+  /** nama data yang dihapus, dipakai pada dialog konfirmasi: Hapus Merek "X"? */
+  itemName?: string;
+  /** jenis data (Merek, Gudang, ...), dipakai pada dialog konfirmasi */
+  itemKind?: string;
+  /** ganti kalimat penjelasan pada dialog konfirmasi */
+  confirmMessage?: string;
+  /** tombol simpan menempel di bawah layar (untuk form panjang) */
+  sticky?: boolean;
+  /** bila diisi, tombol "Batal" tampil di samping tombol simpan */
+  cancelHref?: string;
+  cancelLabel?: string;
 }) {
   const [state, formAction, pending] = useActionState(action, {
     ok: true,
@@ -46,8 +52,18 @@ export function ActionForm({
   });
 
   const router = useRouter();
-  // aksi yang menghapus/mengeluarkan data tampil merah dengan ikon tempat sampah
+  const formRef = useRef<HTMLFormElement>(null);
+  const bannerRef = useRef<HTMLDivElement>(null);
+  const [confirming, setConfirming] = useState(false);
+  // hasil error yang sudah ditutup; hasil baru (objek baru) selalu tampil lagi
+  const [dismissed, setDismissed] = useState<Result | null>(null);
+
+  // aksi yang menghapus/mengeluarkan data tampil merah dengan ikon tempat sampah, dan minta konfirmasi
   const danger = label === "Hapus" || label === "Keluarkan";
+  // form isian: kesalahan tampil sebagai banner di atas form.
+  // aksi di baris tabel (hapus, toggle): kesalahan tetap modal, karena biasanya serius (mis. data sedang dipakai).
+  const inlineError = !iconOnly && !switchToggle;
+  const showError = !state.ok && !!state.message && dismissed !== state;
 
   useEffect(() => {
     if (!state.ok || !state.message) return;
@@ -63,10 +79,36 @@ export function ActionForm({
     if (successHref) {
       router.push(successHref);
     }
-  }, [state.message, state.ok, successHref, router]);
+  }, [state, successHref, router]);
+
+  useEffect(() => {
+    if (showError && inlineError) {
+      bannerRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+    }
+  }, [showError, inlineError, state]);
+
+  const kindText = itemKind ? `${itemKind} ` : "";
+  const confirmTitle = itemName
+    ? `${label} ${kindText}“${itemName}”?`
+    : itemKind
+      ? `${label} ${itemKind} ini?`
+      : `${label} data ini?`;
+  const confirmBody =
+    confirmMessage ??
+    (label === "Keluarkan" ? "Data akan dikeluarkan dari daftar ini." : "Data yang dihapus tidak dapat dikembalikan.");
 
   return (
-    <form action={formAction} className="ipos-form w-full">
+    <form ref={formRef} action={formAction} className="ipos-form w-full">
+      {inlineError && showError && (
+        <div ref={bannerRef} className="ipos-banner" role="alert">
+          <AlertCircle size={17} />
+          <span>{state.message}</span>
+          <button type="button" aria-label="Tutup pesan kesalahan" onClick={() => setDismissed(state)}>
+            <X size={16} />
+          </button>
+        </div>
+      )}
+
       {children}
 
       <div
@@ -75,11 +117,15 @@ export function ActionForm({
             ? "ipos-form-actions ipos-form-actions-switch"
             : iconOnly
               ? "ipos-form-actions ipos-form-actions-compact"
-              : "ipos-form-actions"
+              : `ipos-form-actions${sticky ? " ipos-form-actions-sticky" : ""}`
         }
       >
+        {cancelHref && !iconOnly && !switchToggle && (
+          <Link href={cancelHref} className="ipos-btn ipos-form-cancel">{cancelLabel}</Link>
+        )}
         <button
-          type="submit"
+          type={danger ? "button" : "submit"}
+          onClick={danger ? () => setConfirming(true) : undefined}
           disabled={pending}
           role={switchToggle ? "switch" : undefined}
           aria-checked={switchToggle ? active : undefined}
@@ -97,6 +143,7 @@ export function ActionForm({
                 : "ipos-btn ipos-btn-primary"
           }
           aria-label={pending ? `${label}, sedang diproses` : label}
+          aria-haspopup={danger ? "dialog" : undefined}
           title={label}
         >
           {switchToggle ? (
@@ -124,11 +171,21 @@ export function ActionForm({
         </button>
       </div>
 
-      {!state.ok && state.message && (
-        <DismissibleError
-          key={state.message}
-          message={state.message}
+      {confirming && (
+        <ConfirmDialog
+          title={confirmTitle}
+          message={confirmBody}
+          confirmLabel={label}
+          onCancel={() => setConfirming(false)}
+          onConfirm={() => {
+            setConfirming(false);
+            formRef.current?.requestSubmit();
+          }}
         />
+      )}
+
+      {!inlineError && showError && (
+        <ErrorOverlay message={state.message} onClose={() => setDismissed(state)} />
       )}
     </form>
   );

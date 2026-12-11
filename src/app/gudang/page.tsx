@@ -76,8 +76,6 @@ export async function Isi({ searchParams, formOnly = false }: { searchParams: SP
         current={info.current}
         pages={info.pages}
         rows={rows}
-        title="Kelola Gudang"
-        note="Atur data gudang untuk menjaga konsistensi transaksi."
         action={canCreate ? <AddLink href="/gudang/tambah" label="Tambah Gudang" /> : null}
         columns={[
           { header: "Kode", cell: (r) => r.code },
@@ -106,7 +104,7 @@ export async function Isi({ searchParams, formOnly = false }: { searchParams: SP
               <RowActions>
                 {canUpdate && <EditLink href={`/gudang/${r.id}/edit`} />}
                 {canDelete && (
-                  <ActionForm action={submit} label="Hapus" iconOnly>
+                  <ActionForm action={submit} label="Hapus" iconOnly itemKind="Gudang" itemName={r.name}>
                     <input type="hidden" name="intent" value="delete" />
                     <input type="hidden" name="id" value={r.id} />
                   </ActionForm>

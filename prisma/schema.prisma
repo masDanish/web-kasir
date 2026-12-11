@@ -569,12 +569,17 @@ model StockMovement {
   warehouseId Int
   date        DateTime          @default(now())
   qty         Decimal           @db.Decimal(18, 4) // + masuk, - keluar
-  cost        Decimal           @db.Decimal(18, 2)
+  cost        Decimal           @db.Decimal(18, 6) // Modul 4: per satuan dasar, selalu positif (rata-rata tertimbang dari usages)
   refType     String
   refNo       String
   item        Item              @relation(fields: [itemId], references: [id])
   warehouse   Warehouse         @relation(fields: [warehouseId], references: [id])
   usages      StockLayerUsage[]
+
+  // --- Modul 4 ---
+  value       Decimal           @default(0) @db.Decimal(18, 2) // total bertanda (+ masuk, - keluar), angka yang dijurnal
+  docLineId   Int? // DocumentLine asal (tanpa relasi Prisma, dijaga layanan)
+  stockLineId Int? // StockDocumentLine asal (tanpa relasi Prisma)
 
   @@index([itemId, warehouseId, date])
 }
@@ -651,6 +656,13 @@ model Journal {
   lines    JournalLine[]
   branchId Int
   branch   Branch        @relation(fields: [branchId], references: [id])
+
+  // --- Modul 4 ---
+  reversesId Int?     @unique // jurnal pembalik menunjuk jurnal asal
+  reverses   Journal? @relation("JournalReversal", fields: [reversesId], references: [id])
+  reversedBy Journal? @relation("JournalReversal")
+
+  @@unique([refType, refNo]) // refNo null (jurnal manual) tidak bentrok
 }
 
 model JournalLine {
@@ -807,10 +819,24 @@ model StockLayerUsage {
   id         Int           @id @default(autoincrement())
   movementId Int
   layerId    Int? // null = stok habis, memakai harga pokok master
-  qty        Decimal       @db.Decimal(18, 4)
+  qty        Decimal       @db.Decimal(18, 4) // negatif = pengembalian ke lapisan (void/retur)
   unitCost   Decimal       @db.Decimal(18, 6)
   movement   StockMovement @relation(fields: [movementId], references: [id])
   layer      StockLayer?   @relation(fields: [layerId], references: [id])
+
+  // --- Modul 4 ---
+  coveredQty  Decimal @default(0) @db.Decimal(18, 4) // bagian layerId=null yang sudah ditutup barang masuk
+  coveredCost Decimal @default(0) @db.Decimal(18, 2) // biaya nyata penutupnya
+}
+
+// kunci idempotensi + kunci pengaman posting per dokumen
+model StockPosting {
+  refType  String
+  refNo    String
+  postedAt DateTime  @default(now())
+  voidedAt DateTime?
+
+  @@id([refType, refNo])
 }
 
 model Branch {

@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { AlertTriangle, Calculator, Receipt, TrendingUp } from "lucide-react";
+import { AlertTriangle, ArrowDownRight, ArrowUpRight, Calculator, Minus, Receipt, TrendingUp } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { TableCard } from "@/components/data-table";
 import { Skeleton } from "@/components/skeleton";
@@ -39,9 +39,8 @@ async function DashboardData() {
   const todayTotal = Number(sales._sum.total ?? 0);
   const yesterdayTotal = Number(yesterdaySales._sum.total ?? 0);
   const transactionCount = sales._count._all;
-  const comparison = yesterdayTotal === 0
-    ? "—"
-    : `${todayTotal >= yesterdayTotal ? "+" : ""}${(((todayTotal - yesterdayTotal) / yesterdayTotal) * 100).toFixed(1).replace(".", ",")}% dibanding kemarin`;
+  // selisih terhadap kemarin dalam persen; null bila kemarin tidak ada penjualan (tidak bisa dibandingkan)
+  const delta = yesterdayTotal === 0 ? null : ((todayTotal - yesterdayTotal) / yesterdayTotal) * 100;
 
   const lowStock = items.map((item) => {
     const stock = item.balances.reduce((sum, balance) => sum + Number(balance.qty), 0);
@@ -60,24 +59,49 @@ async function DashboardData() {
   return (
     <div className="flex flex-col gap-5">
       <div className="ipos-grid ipos-grid-stats">
-        <div className="ipos-stat">
-          <div className="ipos-stat-label"><TrendingUp size={16} /> Penjualan hari ini</div>
+        {/* hanya angka terpenting yang dibuat menonjol; sisanya tenang */}
+        <div className="ipos-stat ipos-stat-featured">
+          <div className="ipos-stat-top">
+            <div className="ipos-stat-label">Penjualan hari ini</div>
+            <span className="ipos-stat-chip ipos-stat-chip-primary"><TrendingUp size={17} /></span>
+          </div>
           <div className="ipos-stat-value">{rupiah(todayTotal)}</div>
-          <div className="ipos-stat-note">{comparison}</div>
+          <div className="ipos-stat-note flex flex-wrap items-center gap-2">
+            {delta === null ? (
+              <span>Belum ada penjualan kemarin sebagai pembanding</span>
+            ) : (
+              <>
+                <span className={`ipos-stat-delta ${delta > 0 ? "ipos-stat-delta-up" : delta < 0 ? "ipos-stat-delta-down" : "ipos-stat-delta-flat"}`}>
+                  {delta > 0 ? <ArrowUpRight size={13} /> : delta < 0 ? <ArrowDownRight size={13} /> : <Minus size={13} />}
+                  {delta > 0 ? "+" : ""}{delta.toFixed(1).replace(".", ",")}%
+                </span>
+                <span>dibanding kemarin</span>
+              </>
+            )}
+          </div>
         </div>
         <div className="ipos-stat">
-          <div className="ipos-stat-label"><Receipt size={16} /> Jumlah transaksi hari ini</div>
-          <div className="ipos-stat-value">{transactionCount.toLocaleString("id-ID")}</div>
+          <div className="ipos-stat-top">
+            <div className="ipos-stat-label">Transaksi hari ini</div>
+            <span className="ipos-stat-chip ipos-stat-chip-success"><Receipt size={16} /></span>
+          </div>
+          <div className="ipos-stat-value ipos-stat-value-calm">{transactionCount.toLocaleString("id-ID")}</div>
           <div className="ipos-stat-note">Transaksi berhasil tercatat</div>
         </div>
         <div className="ipos-stat">
-          <div className="ipos-stat-label"><Calculator size={16} /> Rata-rata nilai per transaksi</div>
-          <div className="ipos-stat-value">{average}</div>
+          <div className="ipos-stat-top">
+            <div className="ipos-stat-label">Rata-rata per transaksi</div>
+            <span className="ipos-stat-chip"><Calculator size={16} /></span>
+          </div>
+          <div className="ipos-stat-value ipos-stat-value-calm">{average}</div>
           <div className="ipos-stat-note">Berdasarkan transaksi hari ini</div>
         </div>
         <div className="ipos-stat">
-          <div className="ipos-stat-label"><AlertTriangle size={16} /> Item di bawah stok minimum</div>
-          <div className={`ipos-stat-value ${lowStock.length ? "ipos-danger-text" : ""}`}>{lowStock.length}</div>
+          <div className="ipos-stat-top">
+            <div className="ipos-stat-label">Di bawah stok minimum</div>
+            <span className={`ipos-stat-chip ${lowStock.length ? "ipos-stat-chip-danger" : "ipos-stat-chip-success"}`}><AlertTriangle size={16} /></span>
+          </div>
+          <div className={`ipos-stat-value ipos-stat-value-calm ${lowStock.length ? "ipos-danger-text" : ""}`}>{lowStock.length}</div>
           <div className="ipos-stat-note">Dari {itemCount.toLocaleString("id-ID")} item aktif</div>
         </div>
       </div>

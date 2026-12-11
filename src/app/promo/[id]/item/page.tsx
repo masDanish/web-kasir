@@ -53,7 +53,7 @@ async function Isi({ params, searchParams }: { params: P; searchParams: Promise<
             className: "text-right",
             cell: (r) => canUpdate && (
               <RowActions>
-                <ActionForm action={submit} label="Keluarkan" iconOnly>
+                <ActionForm action={submit} label="Keluarkan" iconOnly itemKind="item dari promo" confirmMessage="Item ini tidak lagi mendapat diskon dari promo ini.">
                   <input type="hidden" name="intent" value="delete" />
                   <input type="hidden" name="id" value={r.id} />
                   <input type="hidden" name="promoId" value={promo.id} />

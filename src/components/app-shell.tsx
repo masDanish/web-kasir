@@ -3,7 +3,10 @@ import { Suspense } from "react";
 import { Building2, LogOut } from "lucide-react";
 import { logout } from "@/app/login/actions";
 import { requireBranch } from "@/lib/auth";
+import { MobileNavButton } from "@/components/mobile-nav";
+import { QuickFind } from "@/components/quick-find";
 import { SidebarNav, type NavGroup } from "@/components/sidebar-nav";
+import { UserMenu } from "@/components/user-menu";
 import { Skeleton } from "@/components/skeleton";
 
 type NavEntry = { label: string; href: string; icon: string; permission?: string };
@@ -64,7 +67,7 @@ async function AppShellInner({ children, active = "/", title, description, actio
 
   return (
     <div className="ipos-shell">
-      <aside className="ipos-sidebar">
+      <aside className="ipos-sidebar" id="ipos-sidebar">
         <Link href="/" className="ipos-brand">
           <span className="ipos-brand-mark"><Building2 size={18} strokeWidth={2.2} /></span>
           <span>iPos <b>Web</b></span>
@@ -72,18 +75,21 @@ async function AppShellInner({ children, active = "/", title, description, actio
         <nav className="ipos-nav">
           <SidebarNav groups={groups} active={active} />
         </nav>
-        <div className="ipos-sidebar-footer">
-          <div className="ipos-avatar">{user.username.slice(0, 1).toUpperCase()}</div>
-          <div className="ipos-user-meta"><strong>{user.username}</strong><span>{user.role.name}</span></div>
-          <form action={logout}><button type="submit" className="ipos-icon-btn" aria-label="Keluar" title="Keluar"><LogOut size={17} /></button></form>
-        </div>
       </aside>
       <div className="ipos-main">
         <header className="ipos-topbar">
-          <div className="ipos-breadcrumb">iPos Web <span>/</span> {title ?? "Dashboard"}</div>
+          <div className="ipos-topbar-left">
+            <MobileNavButton />
+            <div className="ipos-breadcrumb">iPos Web <span>/</span> {title ?? "Dashboard"}</div>
+          </div>
           <div className="ipos-topbar-right">
+            {canSee("item.view") && <QuickFind />}
             <span className="ipos-branch-pill"><Building2 size={13} />{branch.name}</span>
-
+            <UserMenu username={user.username} role={user.role.name}>
+              <form action={logout}>
+                <button type="submit" className="ipos-menu-item ipos-menu-item-danger" role="menuitem"><LogOut size={16} /> Keluar</button>
+              </form>
+            </UserMenu>
           </div>
         </header>
         <main className="ipos-content">

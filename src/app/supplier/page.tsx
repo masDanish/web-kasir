@@ -1,26 +1,19 @@
 import { Skeleton } from "@/components/skeleton";
 import Link from "next/link";
-import { Suspense, type ReactNode } from "react";
+import { Suspense } from "react";
 import { ActionForm } from "@/components/action-form";
 import { AppShell } from "@/components/app-shell";
 import { DataTable } from "@/components/data-table";
 import { AddLink } from "@/components/page-intro";
 import { EditLink, RowActions } from "@/components/row-actions";
+import { Field, inputClass } from "@/components/field";
 import { StatusBadge } from "@/components/status-badge";
 import { can, requirePermission } from "@/lib/auth";
 import { pageInfo, readParams, type SP } from "@/lib/paging";
 import { prisma } from "@/lib/prisma";
 import { submit } from "./actions";
 
-function Field({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <label className="flex flex-col gap-1 text-sm">
-      <span>{label}</span>
-      {children}
-    </label>
-  );
-}
-const input = "rounded border p-2";
+const input = inputClass;
 
 export async function Isi({ searchParams, formOnly = false }: { searchParams: SP; formOnly?: boolean }) {
   const { user } = await requirePermission("supplier.view");
@@ -50,68 +43,101 @@ export async function Isi({ searchParams, formOnly = false }: { searchParams: SP
   return (
     <div className="flex flex-col gap-4">
       {formOnly && (canCreate || editing) && (
-        <section className="ipos-card ipos-card-body">
-          <h2 className="ipos-section-title">{editing ? `Ubah supplier ${editing.code}` : "Tambah supplier"}</h2>
-          <ActionForm action={submit} successHref="/supplier" label={editing ? "Simpan perubahan" : "Tambah"}>
-            <div key={`${editing?.id ?? "baru"}-${total}`} className="grid gap-3 md:grid-cols-3">
-              <input type="hidden" name="intent" value="save" />
-              <input type="hidden" name="id" value={editing?.id ?? ""} />
-              <Field label="Kode *">
-                <input name="code" defaultValue={editing?.code ?? ""} readOnly={!!editing}
-                  maxLength={20} className={input} />
-              </Field>
-              <Field label="Nama *">
-                <input name="name" defaultValue={editing?.name ?? ""} maxLength={100} className={input} />
-              </Field>
-              <Field label="Kontak">
-                <input name="contactPerson" defaultValue={editing?.contactPerson ?? ""} maxLength={100} className={input} />
-              </Field>
-              <Field label="Telepon">
-                <input name="phone" defaultValue={editing?.phone ?? ""} maxLength={30} className={input} />
-              </Field>
-              <Field label="Email">
-                <input name="email" defaultValue={editing?.email ?? ""} maxLength={100} className={input} />
-              </Field>
-              <Field label="Fax">
-                <input name="fax" defaultValue={editing?.fax ?? ""} maxLength={30} className={input} />
-              </Field>
-              <Field label="Alamat">
-                <textarea name="address" defaultValue={editing?.address ?? ""} maxLength={300} rows={2} className={input} />
-              </Field>
-              <Field label="Kota">
-                <input name="city" defaultValue={editing?.city ?? ""} maxLength={60} className={input} />
-              </Field>
-              <Field label="Provinsi">
-                <input name="province" defaultValue={editing?.province ?? ""} maxLength={60} className={input} />
-              </Field>
-              <Field label="Kode pos">
-                <input name="postalCode" defaultValue={editing?.postalCode ?? ""} maxLength={10} className={input} />
-              </Field>
-              <Field label="Negara">
-                <input name="country" defaultValue={editing?.country ?? ""} maxLength={60} className={input} />
-              </Field>
-              <Field label="NPWP">
-                <input name="taxNumber" defaultValue={editing?.taxNumber ?? ""} maxLength={30} className={input} />
-              </Field>
-              <Field label="Termin kredit (hari)">
-                <input name="creditDays" type="number" min={0} max={3650}
-                  defaultValue={editing?.creditDays ?? 0} className={input} />
-              </Field>
-              <Field label="Nama bank">
-                <input name="bankName" defaultValue={editing?.bankName ?? ""} maxLength={60} className={input} />
-              </Field>
-              <Field label="No. rekening">
-                <input name="bankAccountNo" defaultValue={editing?.bankAccountNo ?? ""} maxLength={40} className={input} />
-              </Field>
-              <Field label="Atas nama">
-                <input name="bankAccountName" defaultValue={editing?.bankAccountName ?? ""} maxLength={100} className={input} />
-              </Field>
-              <Field label="Keterangan">
-                <textarea name="note" defaultValue={editing?.note ?? ""} maxLength={300} rows={2} className={input} />
-              </Field>
-            </div>
-          </ActionForm>
-        </section>
+        <ActionForm action={submit} successHref="/supplier" label={editing ? "Simpan perubahan" : "Simpan supplier"} sticky cancelHref="/supplier">
+          <div key={`${editing?.id ?? "baru"}-${total}`} className="ipos-form-sections">
+            <input type="hidden" name="intent" value="save" />
+            <input type="hidden" name="id" value={editing?.id ?? ""} />
+            <section className="ipos-card ipos-section">
+              <div className="ipos-card-title">Umum</div>
+              <div className="ipos-card-body">
+                {editing ? <p className="ipos-section-note">Mengubah supplier {editing.code}.</p> : null}
+                <div className="grid gap-3 md:grid-cols-3">
+                  <Field label="Kode *">
+                    <input name="code" defaultValue={editing?.code ?? ""} readOnly={!!editing}
+                      maxLength={20} className={input} />
+                  </Field>
+                  <Field label="Nama *">
+                    <input name="name" defaultValue={editing?.name ?? ""} maxLength={100} className={input} />
+                  </Field>
+                  <Field label="Kontak">
+                    <input name="contactPerson" defaultValue={editing?.contactPerson ?? ""} maxLength={100} className={input} />
+                  </Field>
+                </div>
+              </div>
+            </section>
+            <section className="ipos-card ipos-section">
+              <div className="ipos-card-title">Kontak dan alamat</div>
+              <div className="ipos-card-body">
+                <div className="grid gap-3 md:grid-cols-3">
+                  <Field label="Telepon">
+                    <input name="phone" defaultValue={editing?.phone ?? ""} maxLength={30} className={input} />
+                  </Field>
+                  <Field label="Email">
+                    <input name="email" defaultValue={editing?.email ?? ""} maxLength={100} className={input} />
+                  </Field>
+                  <Field label="Fax">
+                    <input name="fax" defaultValue={editing?.fax ?? ""} maxLength={30} className={input} />
+                  </Field>
+                  <Field label="Alamat">
+                    <textarea name="address" defaultValue={editing?.address ?? ""} maxLength={300} rows={2} className={input} />
+                  </Field>
+                  <Field label="Kota">
+                    <input name="city" defaultValue={editing?.city ?? ""} maxLength={60} className={input} />
+                  </Field>
+                  <Field label="Provinsi">
+                    <input name="province" defaultValue={editing?.province ?? ""} maxLength={60} className={input} />
+                  </Field>
+                  <Field label="Kode pos">
+                    <input name="postalCode" defaultValue={editing?.postalCode ?? ""} maxLength={10} className={input} />
+                  </Field>
+                  <Field label="Negara">
+                    <input name="country" defaultValue={editing?.country ?? ""} maxLength={60} className={input} />
+                  </Field>
+                </div>
+              </div>
+            </section>
+            <section className="ipos-card ipos-section">
+              <div className="ipos-card-title">Pajak dan kredit</div>
+              <div className="ipos-card-body">
+                <div className="grid gap-3 md:grid-cols-3">
+                  <Field label="NPWP">
+                    <input name="taxNumber" defaultValue={editing?.taxNumber ?? ""} maxLength={30} className={input} />
+                  </Field>
+                  <Field label="Termin kredit (hari)">
+                    <input name="creditDays" type="number" min={0} max={3650}
+                      defaultValue={editing?.creditDays ?? 0} className={input} />
+                  </Field>
+                </div>
+              </div>
+            </section>
+            <section className="ipos-card ipos-section">
+              <div className="ipos-card-title">Rekening bank</div>
+              <div className="ipos-card-body">
+                <div className="grid gap-3 md:grid-cols-3">
+                  <Field label="Nama bank">
+                    <input name="bankName" defaultValue={editing?.bankName ?? ""} maxLength={60} className={input} />
+                  </Field>
+                  <Field label="No. rekening">
+                    <input name="bankAccountNo" defaultValue={editing?.bankAccountNo ?? ""} maxLength={40} className={input} />
+                  </Field>
+                  <Field label="Atas nama">
+                    <input name="bankAccountName" defaultValue={editing?.bankAccountName ?? ""} maxLength={100} className={input} />
+                  </Field>
+                </div>
+              </div>
+            </section>
+            <section className="ipos-card ipos-section">
+              <div className="ipos-card-title">Catatan</div>
+              <div className="ipos-card-body">
+                <div className="grid gap-3 md:grid-cols-3">
+                  <Field label="Keterangan">
+                    <textarea name="note" defaultValue={editing?.note ?? ""} maxLength={300} rows={2} className={input} />
+                  </Field>
+                </div>
+              </div>
+            </section>
+          </div>
+        </ActionForm>
       )}
 
       {!formOnly && (
@@ -122,8 +148,6 @@ export async function Isi({ searchParams, formOnly = false }: { searchParams: SP
         current={info.current}
         pages={info.pages}
         rows={rows}
-        title="Kelola Supplier"
-        note="Atur data supplier untuk menjaga konsistensi transaksi."
         action={canCreate ? <AddLink href="/supplier/tambah" label="Tambah Supplier" /> : null}
         columns={[
           { header: "Kode", cell: (r) => r.code },
@@ -153,7 +177,7 @@ export async function Isi({ searchParams, formOnly = false }: { searchParams: SP
               <RowActions>
                 {canUpdate && <EditLink href={`/supplier/${r.id}/edit`} />}
                 {canDelete && (
-                  <ActionForm action={submit} label="Hapus" iconOnly>
+                  <ActionForm action={submit} label="Hapus" iconOnly itemKind="Supplier" itemName={r.name}>
                     <input type="hidden" name="intent" value="delete" />
                     <input type="hidden" name="id" value={r.id} />
                   </ActionForm>

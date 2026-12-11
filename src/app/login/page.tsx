@@ -1,15 +1,12 @@
 "use client";
-import { useActionState, useEffect, useState } from "react";
-import { Eye, EyeOff, Building2 } from "lucide-react";
+import { useActionState, useState } from "react";
+import { AlertCircle, Eye, EyeOff, Building2 } from "lucide-react";
 import { login } from "./actions";
-import { ErrorOverlay } from "@/components/error-overlay";
 
 export default function LoginPage() {
   const [state, action, pending] = useActionState(login, { error: "" });
   const [showPassword, setShowPassword] = useState(false);
   const [capsLock, setCapsLock] = useState(false);
-  const [errorDismissed, setErrorDismissed] = useState(false);
-  useEffect(() => { setErrorDismissed(false); }, [state.error]);
 
   return (
     <main className="ipos-login min-h-screen">
@@ -46,7 +43,7 @@ export default function LoginPage() {
               </span>
             </label>
             {capsLock && <p className="ipos-caps-lock" role="status">Caps Lock aktif</p>}
-            {state.error && !errorDismissed && <ErrorOverlay message={state.error} onClose={() => setErrorDismissed(true)} />}
+            {state.error && <div className="ipos-banner" role="alert"><AlertCircle size={17} /><span>{state.error}</span></div>}
             <button disabled={pending} className="ipos-btn ipos-btn-primary w-full">{pending ? "Memeriksa..." : "Masuk"}</button>
           </form>
           <div className="text-center text-xs ipos-muted pb-5">© iPos Web</div>

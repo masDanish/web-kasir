@@ -67,8 +67,6 @@ export async function Isi({ searchParams, formOnly = false }: { searchParams: SP
         current={info.current}
         pages={info.pages}
         rows={rows}
-        title="Kelola Grup Pelanggan"
-        note="Atur data grup pelanggan untuk menjaga konsistensi transaksi."
         action={canCreate ? <AddLink href="/grup/tambah" label="Tambah Grup Pelanggan" /> : null}
         columns={[
           { header: "Nama", cell: (r) => r.name },
@@ -97,7 +95,7 @@ export async function Isi({ searchParams, formOnly = false }: { searchParams: SP
               <RowActions>
                 {canUpdate && <EditLink href={`/grup/${r.id}/edit`} />}
                 {canDelete && (
-                  <ActionForm action={submit} label="Hapus" iconOnly>
+                  <ActionForm action={submit} label="Hapus" iconOnly itemKind="Grup pelanggan" itemName={r.name}>
                     <input type="hidden" name="intent" value="delete" />
                     <input type="hidden" name="id" value={r.id} />
                   </ActionForm>

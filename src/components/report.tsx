@@ -2,7 +2,7 @@ import Link from "next/link";
 import { PrintButton } from "@/components/print-button";
 
 const css = `
-.report { color: #111; }
+.report { color: var(--text, #111); }
 .report-head { margin-bottom: 12px; }
 .report-table { width: 100%; border-collapse: collapse; font-size: 12px; }
 .report-table th, .report-table td { border: 1px solid #999; padding: 4px 6px; text-align: left; vertical-align: top; }
@@ -13,6 +13,7 @@ const css = `
   .ipos-shell { display: block !important; }
   .ipos-main, .ipos-content { margin: 0 !important; padding: 0 !important; }
   body { background: #fff !important; color: #000 !important; }
+  .report { color: #000 !important; }
   @page { size: A4; margin: 12mm; }
 }
 `;

@@ -29,8 +29,6 @@ export async function SimpleMaster({ model, action, searchParams }: { model: Sim
       current={info.current}
       pages={info.pages}
       rows={rows}
-      title={`Kelola ${cfg.label}`}
-      note={`Atur data ${cfg.label.toLowerCase()} untuk menjaga konsistensi transaksi.`}
       action={canCreate ? <AddLink href={`${cfg.path}/tambah`} label={`Tambah ${cfg.label}`} /> : null}
       columns={[
         { header: "Nama", cell: (r) => r.name },
@@ -57,7 +55,7 @@ export async function SimpleMaster({ model, action, searchParams }: { model: Sim
             <RowActions>
               {canUpdate && <EditLink href={`${cfg.path}/${r.id}/edit`} label={`Ubah ${r.name}`} />}
               {canDelete && (
-                <ActionForm action={action} label="Hapus" iconOnly>
+                <ActionForm action={action} label="Hapus" iconOnly itemKind={cfg.label} itemName={r.name}>
                   <input type="hidden" name="intent" value="delete" />
                   <input type="hidden" name="id" value={r.id} />
                 </ActionForm>

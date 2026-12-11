@@ -42,7 +42,6 @@ export async function Isi({ formOnly = false, userId }: { formOnly?: boolean; us
     <DataTable
       basePath="/pengguna" q="" total={rows.length} current={1} pages={1} rows={rows}
       searchable={false} printable={false} paginated={false}
-      title="Kelola Pengguna" note="Atur akun, peran, dan akses cabang pengguna."
       action={<AddLink href="/pengguna/tambah" label="Tambah Pengguna" />}
       columns={[
         { header: "Username", cell: (u) => u.username },

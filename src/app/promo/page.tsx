@@ -48,8 +48,6 @@ async function Isi({ searchParams }: { searchParams: SP }) {
         current={info.current}
         pages={info.pages}
         rows={rows}
-        title="Kelola Promo"
-        note="Atur periode, jam, hari, dan prioritas diskon untuk item."
         action={canCreate ? <AddLink href="/promo/baru" label="Tambah Promo" /> : null}
         columns={[
           { header: "Nama", cell: (r) => r.name },
@@ -87,7 +85,7 @@ async function Isi({ searchParams }: { searchParams: SP }) {
               <RowActions>
                 {canUpdate && <EditLink href={`/promo/${r.id}/ubah`} label={`Ubah ${r.name}`} />}
                 {canDelete && (
-                  <ActionForm action={submit} label="Hapus" iconOnly>
+                  <ActionForm action={submit} label="Hapus" iconOnly itemKind="Promo" itemName={r.name}>
                     <input type="hidden" name="intent" value="delete" />
                     <input type="hidden" name="id" value={r.id} />
                   </ActionForm>

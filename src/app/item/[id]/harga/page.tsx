@@ -90,7 +90,7 @@ async function Isi({ params, searchParams }: { params: P; searchParams: Promise<
           cell: (p) => p.real && canUpdate && (
             <RowActions>
               <EditLink href={`/item/${item.id}/harga/${p.real.id}/ubah`} />
-              <ActionForm action={submit} label="Hapus" iconOnly>
+              <ActionForm action={submit} label="Hapus" iconOnly itemKind="harga">
                 <input type="hidden" name="intent" value="delete" />
                 <input type="hidden" name="id" value={p.real.id} />
                 <input type="hidden" name="itemId" value={item.id} />

@@ -8,11 +8,13 @@ export type Column<T> = { header: string; cell: (row: T) => ReactNode; className
 
 type Row = { id: number };
 
-function Grid<T extends Row>({ columns, rows, empty, resetHref }: {
+function Grid<T extends Row>({ columns, rows, empty, resetHref, emptyAction }: {
   columns: Column<T>[];
   rows: T[];
   empty: string;
   resetHref?: string;
+  /** tombol di tengah empty state, mis. "Tambah Merek" */
+  emptyAction?: ReactNode;
 }) {
   return (
     <div className="ipos-table-wrap ipos-table-scroll">
@@ -29,9 +31,11 @@ function Grid<T extends Row>({ columns, rows, empty, resetHref }: {
             <tr>
               <td colSpan={columns.length}>
                 <div className="ipos-empty">
-                  <ClipboardList size={25} />
-                  <span>{empty}</span>
+                  <ClipboardList size={28} />
+                  <strong>{resetHref ? "Tidak ada hasil" : "Belum ada data"}</strong>
+                  <span className="ipos-empty-note">{resetHref ? "Tidak ada data yang cocok dengan pencarian Anda." : empty}</span>
                   {resetHref && <Link href={resetHref} className="ipos-link">Hapus pencarian</Link>}
+                  {!resetHref && emptyAction}
                 </div>
               </td>
             </tr>
@@ -49,7 +53,7 @@ function Grid<T extends Row>({ columns, rows, empty, resetHref }: {
 }
 
 /** Tabel tanpa pencarian dan halaman, untuk daftar kecil di halaman turunan (satuan, harga, komponen, dst.). */
-export function TableCard<T extends Row>({ title, note, action, notice, columns, rows, empty = "Belum ada data yang dapat ditampilkan." }: {
+export function TableCard<T extends Row>({ title, note, action, notice, columns, rows, empty = "Belum ada data yang dapat ditampilkan.", emptyAction }: {
   title?: string;
   note?: ReactNode;
   action?: ReactNode;
@@ -57,6 +61,7 @@ export function TableCard<T extends Row>({ title, note, action, notice, columns,
   columns: Column<T>[];
   rows: T[];
   empty?: string;
+  emptyAction?: ReactNode;
 }) {
   return (
     <section className="ipos-card ipos-card-body flex flex-col gap-4">
@@ -70,7 +75,7 @@ export function TableCard<T extends Row>({ title, note, action, notice, columns,
         </div>
       )}
       {notice}
-      <Grid columns={columns} rows={rows} empty={empty} />
+      <Grid columns={columns} rows={rows} empty={empty} emptyAction={emptyAction ?? action} />
     </section>
   );
 }
@@ -87,9 +92,13 @@ export function DataTable<T extends Row>({
   basePath: string;
   /** isi bagian kanan toolbar; bila kosong tampil jumlah data */
   toolbar?: ReactNode;
-  /** kartu pembuka di atas tabel (judul, keterangan, aksi utama) */
+  /**
+   * Judul sudah ada di kepala halaman, jadi tidak diulang di sini.
+   * `note` hanya untuk keterangan penting; bila diisi, tampil sebagai kartu pembuka.
+   */
   title?: string;
   note?: ReactNode;
+  /** aksi utama (mis. Tambah): tampil di ujung kanan toolbar dan di tengah empty state */
   action?: ReactNode;
   searchable?: boolean;
   printable?: boolean;
@@ -105,11 +114,11 @@ export function DataTable<T extends Row>({
   const printHref = `/cetak${basePath}${q ? `?q=${encodeURIComponent(q)}` : ""}`;
   const from = total === 0 ? 0 : (current - 1) * PAGE_SIZE + 1;
   const to = Math.min(current * PAGE_SIZE, total);
-  const hasToolbar = searchable || printable || toolbar !== undefined || paginated;
+  const hasToolbar = searchable || printable || toolbar !== undefined || paginated || !!action;
 
   return (
     <div className="flex flex-col gap-5">
-      {(title || action) && <PageIntro title={title ?? ""} note={note} action={action} />}
+      {note && <PageIntro title={title ?? ""} note={note} />}
       <section className="ipos-card ipos-card-body flex flex-col gap-4">
         {hasToolbar && (
           <div className="ipos-table-toolbar">
@@ -124,13 +133,14 @@ export function DataTable<T extends Row>({
               </form>
             )}
             {printable && <Link href={printHref} target="_blank" className="ipos-btn"><Printer size={14} /> Cetak daftar</Link>}
-            <div className="ml-auto">
+            <div className="ipos-table-toolbar-end">
               {toolbar ?? <span className="ipos-table-count">{total.toLocaleString("id-ID")} data</span>}
+              {action}
             </div>
           </div>
         )}
 
-        <Grid columns={columns} rows={rows} empty="Belum ada data yang dapat ditampilkan." resetHref={q ? basePath : undefined} />
+        <Grid columns={columns} rows={rows} empty="Data yang Anda tambahkan akan muncul di sini." resetHref={q ? basePath : undefined} emptyAction={action} />
 
         {paginated && (
           <div className="ipos-table-pagination">
