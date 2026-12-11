@@ -3,6 +3,9 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ActionForm } from "@/components/action-form";
 import { AppShell } from "@/components/app-shell";
+import { TableCard, type Column } from "@/components/data-table";
+import { EditLink, RowActions } from "@/components/row-actions";
+import { Skeleton } from "@/components/skeleton";
 import { can, requirePermission } from "@/lib/auth";
 import { applyDiscount, parseDiscount, roundMoney } from "@/lib/pricing";
 import { prisma } from "@/lib/prisma";
@@ -35,36 +38,31 @@ async function Isi({ params, searchParams }: { params: P; searchParams: Promise<
   return (
     <div className="flex flex-col gap-4">
       {saved && <p role="status" className="ipos-success">Item ditambahkan ke promo.</p>}
-      <section className="ipos-card">
-        <div className="ipos-card-title">Item pada promo {promo.name}</div>
-        <div className="ipos-table-wrap">
-          <table className="ipos-table">
-            <thead><tr><th>KODE</th><th>ITEM</th><th>SATUAN</th><th>DISKON</th><th className="num">CONTOH Rp100.000</th><th>AKSI</th></tr></thead>
-            <tbody>
-              {promo.items.length === 0 ? (
-                <tr><td colSpan={6} className="ipos-muted">Belum ada item pada promo ini.</td></tr>
-              ) : promo.items.map((r) => (
-                <tr key={r.id}>
-                  <td className="font-mono">{r.item.code}</td>
-                  <td>{r.item.name}</td>
-                  <td>{r.itemUnit ? r.itemUnit.unit.name : "Semua satuan"}</td>
-                  <td className="font-mono">{r.discount}</td>
-                  <td className="num">{preview(r.discount)}</td>
-                  <td>
-                    {canUpdate && (
-                      <ActionForm action={submit} label="Keluarkan">
-                        <input type="hidden" name="intent" value="delete" />
-                        <input type="hidden" name="id" value={r.id} />
-                        <input type="hidden" name="promoId" value={promo.id} />
-                      </ActionForm>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
+      <TableCard
+        title={`Item pada promo ${promo.name}`}
+        rows={promo.items}
+        empty="Belum ada item pada promo ini."
+        columns={[
+          { header: "Kode", cell: (r) => <span className="font-mono">{r.item.code}</span> },
+          { header: "Item", cell: (r) => r.item.name },
+          { header: "Satuan", cell: (r) => (r.itemUnit ? r.itemUnit.unit.name : "Semua satuan") },
+          { header: "Diskon", cell: (r) => <span className="font-mono">{r.discount}</span> },
+          { header: "Contoh Rp100.000", className: "num", cell: (r) => preview(r.discount) },
+          {
+            header: "Aksi",
+            className: "text-right",
+            cell: (r) => canUpdate && (
+              <RowActions>
+                <ActionForm action={submit} label="Keluarkan" iconOnly>
+                  <input type="hidden" name="intent" value="delete" />
+                  <input type="hidden" name="id" value={r.id} />
+                  <input type="hidden" name="promoId" value={promo.id} />
+                </ActionForm>
+              </RowActions>
+            ),
+          },
+        ]}
+      />
       <p className="ipos-muted text-xs">Promo yang aktif mengalahkan diskon grup dan diskon item. Bila beberapa promo cocok, prioritas terbesar dipakai.</p>
     </div>
   );
@@ -89,7 +87,7 @@ export default function Page({ params, searchParams }: { params: P; searchParams
       description="Item yang ikut promo beserta diskonnya."
       actions={<Suspense fallback={null}><Heading params={params} /></Suspense>}
     >
-      <Suspense fallback={<div className="ipos-card ipos-card-body">Memuat...</div>}>
+      <Suspense fallback={<Skeleton />}>
         <Isi params={params} searchParams={searchParams} />
       </Suspense>
     </AppShell>

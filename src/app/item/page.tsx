@@ -1,9 +1,12 @@
-import Link from "next/link";
 import { Suspense } from "react";
 import { ActionForm } from "@/components/action-form";
 import { AppShell } from "@/components/app-shell";
 import { DataTable } from "@/components/data-table";
 import { ItemImage } from "@/components/item-image";
+import { AddLink } from "@/components/page-intro";
+import { ChipLink, EditLink, RowActions } from "@/components/row-actions";
+import { Skeleton } from "@/components/skeleton";
+import { StatusBadge } from "@/components/status-badge";
 import { can, requirePermission } from "@/lib/auth";
 import { baseUnitOf, TYPE_LABEL } from "@/lib/item";
 import { pageInfo, readParams } from "@/lib/paging";
@@ -16,6 +19,7 @@ type SP = Promise<{ q?: Raw; page?: Raw; saved?: Raw }>;
 async function Isi({ searchParams }: { searchParams: SP }) {
   const { user } = await requirePermission("item.view");
   const perms = user.role.permissions;
+  const canCreate = can(perms, "item.create");
   const canUpdate = can(perms, "item.update");
   const canDelete = can(perms, "item.delete");
 
@@ -38,7 +42,7 @@ async function Isi({ searchParams }: { searchParams: SP }) {
   });
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-5">
       {saved && <p role="status" className="ipos-success">Item tersimpan.</p>}
       <DataTable
         basePath="/item"
@@ -47,37 +51,57 @@ async function Isi({ searchParams }: { searchParams: SP }) {
         current={info.current}
         pages={info.pages}
         rows={rows}
+        title="Kelola Item"
+        note="Cari berdasarkan kode, nama, atau barcode."
+        action={canCreate ? <AddLink href="/item/baru" label="Tambah Item" /> : null}
         columns={[
           { header: "Gambar", cell: (r) => <ItemImage itemId={r.id} version={r.image?.updatedAt.getTime() ?? null} name={r.name} size={36} /> },
-          { header: "Kode", cell: (r) => r.code },
-          { header: "Nama", cell: (r) => (r.active ? r.name : `${r.name} (nonaktif)`) },
+          { header: "Kode", cell: (r) => <span className="font-mono">{r.code}</span> },
+          { header: "Nama", cell: (r) => <span className="font-semibold">{r.name}</span> },
           { header: "Jenis item", cell: (r) => TYPE_LABEL[r.type] ?? r.type },
-          { header: "Kelompok", cell: (r) => r.category?.name ?? "-" },
-          { header: "Satuan dasar", cell: (r) => baseUnitOf(r.units)?.unit.name ?? "-" },
-          { header: "Harga pokok", cell: (r) => r.costPrice.toFixed(2) },
+          { header: "Kelompok", cell: (r) => r.category?.name ?? "—" },
+          { header: "Satuan dasar", cell: (r) => baseUnitOf(r.units)?.unit.name ?? "—" },
+          { header: "Harga pokok", className: "num", cell: (r) => r.costPrice.toFixed(2) },
           {
-            header: "Aksi",
+            header: "Kelola",
             cell: (r) => (
-              <div className="flex flex-wrap items-center gap-3">
-                {canUpdate && <Link href={`/item/${r.id}/ubah`} className="underline">Ubah</Link>}
-                <Link href={`/item/${r.id}/satuan`} className="underline">Satuan</Link>
-                <Link href={`/item/${r.id}/harga`} className="underline">Harga</Link>
-                <Link href={`/item/${r.id}/diskon`} className="underline">Diskon</Link>
-                <Link href={`/item/${r.id}/foto`} className="underline">Gambar</Link>
-                {r.type === "ASSEMBLY" && <Link href={`/item/${r.id}/rakitan`} className="underline">Komponen</Link>}
+              <div className="flex flex-wrap items-center gap-1.5">
+                <ChipLink href={`/item/${r.id}/satuan`}>Satuan</ChipLink>
+                <ChipLink href={`/item/${r.id}/harga`}>Harga</ChipLink>
+                <ChipLink href={`/item/${r.id}/diskon`}>Diskon</ChipLink>
+                <ChipLink href={`/item/${r.id}/foto`}>Gambar</ChipLink>
+                {r.type === "ASSEMBLY" && <ChipLink href={`/item/${r.id}/rakitan`}>Komponen</ChipLink>}
+              </div>
+            ),
+          },
+          {
+            header: "Status",
+            className: "ipos-status-column",
+            cell: (r) => (
+              <div className="ipos-status-cell">
+                <StatusBadge active={r.active} />
                 {canUpdate && (
-                  <ActionForm action={submit} label={r.active ? "Nonaktifkan" : "Aktifkan"}>
+                  <ActionForm action={submit} label={r.active ? "Nonaktifkan" : "Aktifkan"} switchToggle active={r.active}>
                     <input type="hidden" name="intent" value="toggle" />
                     <input type="hidden" name="id" value={r.id} />
                   </ActionForm>
                 )}
+              </div>
+            ),
+          },
+          {
+            header: "Aksi",
+            className: "text-right",
+            cell: (r) => (
+              <RowActions>
+                {canUpdate && <EditLink href={`/item/${r.id}/ubah`} label={`Ubah ${r.name}`} />}
                 {canDelete && (
-                  <ActionForm action={submit} label="Hapus">
+                  <ActionForm action={submit} label="Hapus" iconOnly>
                     <input type="hidden" name="intent" value="delete" />
                     <input type="hidden" name="id" value={r.id} />
                   </ActionForm>
                 )}
-              </div>
+              </RowActions>
             ),
           },
         ]}
@@ -86,21 +110,10 @@ async function Isi({ searchParams }: { searchParams: SP }) {
   );
 }
 
-async function NewButton() {
-  const { user } = await requirePermission("item.view");
-  if (!can(user.role.permissions, "item.create")) return null;
-  return <Link href="/item/baru" className="ipos-btn ipos-btn-primary">Item baru</Link>;
-}
-
 export default function Page({ searchParams }: { searchParams: SP }) {
   return (
-    <AppShell
-      active="/item"
-      title="Daftar Item"
-      description="Barang, jasa, dan non inventory. Cari berdasarkan kode, nama, atau barcode."
-      actions={<Suspense fallback={null}><NewButton /></Suspense>}
-    >
-      <Suspense fallback={<div className="ipos-card ipos-card-body">Memuat...</div>}>
+    <AppShell active="/item" title="Daftar Item" description="Barang, jasa, dan non inventory.">
+      <Suspense fallback={<Skeleton />}>
         <Isi searchParams={searchParams} />
       </Suspense>
     </AppShell>

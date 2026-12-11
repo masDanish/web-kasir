@@ -3,6 +3,9 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ActionForm } from "@/components/action-form";
 import { AppShell } from "@/components/app-shell";
+import { TableCard, type Column } from "@/components/data-table";
+import { EditLink, RowActions } from "@/components/row-actions";
+import { Skeleton } from "@/components/skeleton";
 import { can, requirePermission } from "@/lib/auth";
 import { baseUnitOf } from "@/lib/item";
 import { loadItemPrices, MODE_LABEL, MODES } from "@/lib/item-price";
@@ -67,53 +70,43 @@ async function Isi({ params, searchParams }: { params: P; searchParams: Promise<
               : !derived && mode === "BY_LEVEL" && !u.prices.some((p) => p.level === 1)
                 ? "Belum ada harga level 1 (dipakai bila level pelanggan kosong)."
                 : null;
+        const data = rows.map((p, i) => {
+          const real = derived ? null : u.prices[i];
+          return { id: real?.id ?? -(i + 1), level: p.level, minQty: p.minQty, price: p.price, real };
+        });
+        type Row = (typeof data)[number];
+        const columns: Column<Row>[] = [];
+        if (mode === "BY_LEVEL") columns.push({ header: "Level", cell: (p) => p.level });
+        if (mode === "BY_QUANTITY") columns.push({ header: "Mulai jumlah", cell: (p) => fmt(p.minQty) });
+        columns.push({
+          header: "Harga jual",
+          className: "num",
+          cell: (p) => <>{Number(p.price.toString()).toFixed(2)}{derived && <span className="ipos-muted"> (otomatis)</span>}</>,
+        });
+        if (!derived) columns.push({ header: "Markup %", className: "num", cell: (p) => (p.real?.markupPercent ? p.real.markupPercent.toString() : "—") });
+        columns.push({
+          header: "Aksi",
+          className: "text-right",
+          cell: (p) => p.real && canUpdate && (
+            <RowActions>
+              <EditLink href={`/item/${item.id}/harga/${p.real.id}/ubah`} />
+              <ActionForm action={submit} label="Hapus" iconOnly>
+                <input type="hidden" name="intent" value="delete" />
+                <input type="hidden" name="id" value={p.real.id} />
+                <input type="hidden" name="itemId" value={item.id} />
+              </ActionForm>
+            </RowActions>
+          ),
+        });
         return (
-          <section className="ipos-card" key={u.id}>
-            <div className="ipos-card-title">
-              {u.unit.name}{isBase ? " (dasar)" : ` · 1 = ${fmt(u.conversion)} ${base?.unit.name ?? ""}`}
-            </div>
-            {warn && <p className="ipos-error m-3">{warn}</p>}
-            <div className="ipos-table-wrap">
-              <table className="ipos-table">
-                <thead>
-                  <tr>
-                    {mode === "BY_LEVEL" && <th>LEVEL</th>}
-                    {mode === "BY_QUANTITY" && <th>MULAI JUMLAH</th>}
-                    <th className="num">HARGA JUAL</th>
-                    {!derived && <th className="num">MARKUP %</th>}
-                    <th>AKSI</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.length === 0 ? (
-                    <tr><td colSpan={5} className="ipos-muted">{derived ? "Isi harga satuan dasar dulu." : "Belum ada harga."}</td></tr>
-                  ) : rows.map((p, i) => {
-                    const real = !derived ? u.prices[i] : null;
-                    return (
-                      <tr key={real?.id ?? i}>
-                        {mode === "BY_LEVEL" && <td>{p.level}</td>}
-                        {mode === "BY_QUANTITY" && <td>{fmt(p.minQty)}</td>}
-                        <td className="num">{Number(p.price.toString()).toFixed(2)}{derived && <span className="ipos-muted"> (otomatis)</span>}</td>
-                        {!derived && <td className="num">{real?.markupPercent ? real.markupPercent.toString() : "-"}</td>}
-                        <td>
-                          {real && canUpdate && (
-                            <div className="flex flex-wrap items-center gap-3">
-                              <Link href={`/item/${item.id}/harga/${real.id}/ubah`} className="underline">Ubah</Link>
-                              <ActionForm action={submit} label="Hapus">
-                                <input type="hidden" name="intent" value="delete" />
-                                <input type="hidden" name="id" value={real.id} />
-                                <input type="hidden" name="itemId" value={item.id} />
-                              </ActionForm>
-                            </div>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </section>
+          <TableCard
+            key={u.id}
+            title={`${u.unit.name}${isBase ? " (dasar)" : ` · 1 = ${fmt(u.conversion)} ${base?.unit.name ?? ""}`}`}
+            notice={warn ? <p className="ipos-error">{warn}</p> : undefined}
+            rows={data}
+            columns={columns}
+            empty={derived ? "Isi harga satuan dasar dulu." : "Belum ada harga."}
+          />
         );
       })}
     </div>
@@ -139,7 +132,7 @@ export default function Page({ params, searchParams }: { params: P; searchParams
       description="Satu harga, berdasarkan jumlah, level pelanggan, atau satuan."
       actions={<Suspense fallback={null}><Heading params={params} /></Suspense>}
     >
-      <Suspense fallback={<div className="ipos-card ipos-card-body">Memuat...</div>}>
+      <Suspense fallback={<Skeleton />}>
         <Isi params={params} searchParams={searchParams} />
       </Suspense>
     </AppShell>

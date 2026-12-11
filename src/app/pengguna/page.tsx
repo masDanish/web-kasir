@@ -1,10 +1,12 @@
 import { Skeleton } from "@/components/skeleton";
 import Link from "next/link";
-import { Pencil } from "lucide-react";
 import { Suspense } from "react";
 import { AppShell } from "@/components/app-shell";
 import { ActionForm } from "@/components/action-form";
 import { DataTable } from "@/components/data-table";
+import { AddLink } from "@/components/page-intro";
+import { EditLink, RowActions } from "@/components/row-actions";
+import { StatusBadge } from "@/components/status-badge";
 import { requirePermission } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { saveUser } from "./actions";
@@ -27,8 +29,8 @@ export async function Isi({ formOnly = false, userId }: { formOnly?: boolean; us
       <label className="ipos-field">Username<input name="username" defaultValue={u?.username} placeholder="Username" required={!u} /></label>
       <label className="ipos-field">Password<input name="password" type="password" placeholder={u ? "Password baru (opsional)" : "Password"} required={!u} /></label>
       <label className="ipos-field">Role<select name="roleId" defaultValue={u?.roleId ?? roles[0]?.id}>{roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select></label>
-      <div className="ipos-field"><span>Akses cabang</span><div className="flex flex-wrap gap-3">{branches.map((b) => <label key={b.id} className="flex items-center gap-2"><input type="checkbox" name="branchId" value={b.id} defaultChecked={u?.branches.some((x) => x.branchId === b.id)} />{b.code} · {b.name}</label>)}</div></div>
-      {u && <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="active" defaultChecked={u.active} /> Akun aktif</label>}
+      <div className="ipos-field"><span>Akses cabang</span><div className="flex flex-wrap gap-3">{branches.map((b) => <label key={b.id} className="ipos-check"><input type="checkbox" name="branchId" value={b.id} defaultChecked={u?.branches.some((x) => x.branchId === b.id)} />{b.code} · {b.name}</label>)}</div></div>
+      {u && <label className="ipos-check"><input type="checkbox" name="active" defaultChecked={u.active} /> Akun aktif</label>}
     </div>
   );
   if (formOnly) return <section className="ipos-card ipos-card-body">
@@ -36,13 +38,33 @@ export async function Isi({ formOnly = false, userId }: { formOnly?: boolean; us
     <Link href="/pengguna" className="ipos-btn mt-4">Kembali ke daftar</Link>
   </section>;
   const rows = users.filter((u) => u.id !== actor.id);
-  return <DataTable basePath="/pengguna" q="" total={rows.length} current={1} pages={1} rows={rows} searchable={false} printable={false} paginated={false} toolbar={<Link href="/pengguna/tambah" className="ipos-btn ipos-btn-primary">+ Tambah pengguna</Link>} columns={[
-    { header: "Username", cell: (u) => <strong>{u.username}</strong> },
-    { header: "Role", cell: (u) => u.role.name },
-    { header: "Cabang", cell: (u) => u.branches.map((b) => b.branchId).length + " cabang" },
-    { header: "Status", className: "ipos-status-column", cell: (u) => <div className="ipos-status-cell ipos-status-inline"><span className={u.active ? "ipos-status-active" : "ipos-status-inactive"}>{u.active ? "Aktif" : "Nonaktif"}</span><ActionForm action={saveUser} label={u.active ? "Nonaktifkan" : "Aktifkan"} switchToggle active={u.active}><input type="hidden" name="intent" value="toggle"/><input type="hidden" name="id" value={u.id}/></ActionForm></div> },
-    { header: "Aksi", cell: (u) => <Link href={`/pengguna/${u.id}/edit`} className="ipos-icon-btn ipos-table-action-button" aria-label="Ubah pengguna" title="Ubah"><Pencil size={16}/></Link> },
-  ]} />;
+  return (
+    <DataTable
+      basePath="/pengguna" q="" total={rows.length} current={1} pages={1} rows={rows}
+      searchable={false} printable={false} paginated={false}
+      title="Kelola Pengguna" note="Atur akun, peran, dan akses cabang pengguna."
+      action={<AddLink href="/pengguna/tambah" label="Tambah Pengguna" />}
+      columns={[
+        { header: "Username", cell: (u) => u.username },
+        { header: "Role", cell: (u) => u.role.name },
+        { header: "Cabang", cell: (u) => `${u.branches.length} cabang` },
+        {
+          header: "Status",
+          className: "ipos-status-column",
+          cell: (u) => (
+            <div className="ipos-status-cell">
+              <StatusBadge active={u.active} />
+              <ActionForm action={saveUser} label={u.active ? "Nonaktifkan" : "Aktifkan"} switchToggle active={u.active}>
+                <input type="hidden" name="intent" value="toggle" />
+                <input type="hidden" name="id" value={u.id} />
+              </ActionForm>
+            </div>
+          ),
+        },
+        { header: "Aksi", className: "text-right", cell: (u) => <RowActions><EditLink href={`/pengguna/${u.id}/edit`} label={`Ubah ${u.username}`} /></RowActions> },
+      ]}
+    />
+  );
 }
 export default function Page() {
   return <AppShell active="/pengguna" title="Pengguna" description="Kelola akun, peran, dan akses cabang."><Suspense fallback={<Skeleton />}><Isi /></Suspense></AppShell>;

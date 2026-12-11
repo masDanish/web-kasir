@@ -12,8 +12,8 @@ type NavSection = { title: string; flat?: boolean; links: NavEntry[] };
 const navigation: NavSection[] = [
   { title: "Utama", flat: true, links: [{ label: "Dashboard", href: "/", icon: "dashboard" }] },
   { title: "Master data", links: [
-    { label: "Item", href: "/item", icon: "▦", permission: "item.view" },
-    { label: "Promo", href: "/promo", icon: "%", permission: "promo.view" },
+    { label: "Item", href: "/item", icon: "item", permission: "item.view" },
+    { label: "Promo", href: "/promo", icon: "promo", permission: "promo.view" },
     { label: "Supplier", href: "/supplier", icon: "supplier", permission: "supplier.view" },
     { label: "Pelanggan", href: "/pelanggan", icon: "customer", permission: "pelanggan.view" },
     { label: "Sales", href: "/sales", icon: "sales", permission: "sales.view" },
@@ -80,9 +80,9 @@ async function AppShellInner({ children, active = "/", title, description, actio
       </aside>
       <div className="ipos-main">
         <header className="ipos-topbar">
-          <div className="ipos-breadcrumb">iPos Web <span>/</span> {branch.name}</div>
+          <div className="ipos-breadcrumb">iPos Web <span>/</span> {title ?? "Dashboard"}</div>
           <div className="ipos-topbar-right">
-            <span className="ipos-branch-pill"><Building2 size={13} style={{display:"inline",verticalAlign:"-2px",marginRight:6}} />{branch.name}</span>
+            <span className="ipos-branch-pill"><Building2 size={13} />{branch.name}</span>
 
           </div>
         </header>

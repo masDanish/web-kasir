@@ -8,10 +8,13 @@ import {
   ChevronDown,
   CreditCard,
   Hash,
+  Package,
+  Percent,
   LayoutDashboard,
   MapPin,
   Ruler,
   Settings,
+  Tag,
   Tags,
   Truck,
   UserCog,
@@ -29,7 +32,7 @@ export type NavGroup = { title: string; flat?: boolean; links: NavLink[] };
 const iconMap: Record<string, LucideIcon> = {
   dashboard: LayoutDashboard, supplier: Truck, customer: Users, sales: UserRound,
   customerGroup: UsersRound, region: MapPin, warehouse: Warehouse, unit: Ruler,
-  category: Tags, brand: Tags, bank: CreditCard, emoney: Wallet,
+  item: Package, promo: Percent, category: Tags, brand: Tag, bank: CreditCard, emoney: Wallet,
   account: BookOpen, settings: Settings, user: UserCog, role: UsersRound,
   company: Building2, transactionNumber: Hash,
 };

@@ -1,20 +1,46 @@
-import { Skeleton } from "@/components/skeleton";
-import Link from "next/link";
 import { Suspense } from "react";
 import { AppShell } from "@/components/app-shell";
+import { TableCard } from "@/components/data-table";
+import { PageIntro } from "@/components/page-intro";
+import { Skeleton } from "@/components/skeleton";
+import Link from "next/link";
+import { Pencil } from "lucide-react";
 import { requirePermission } from "@/lib/auth";
 import { defaultFormat, TYPES } from "@/lib/numbering";
 import { prisma } from "@/lib/prisma";
+
+const RESET_LABEL: Record<string, string> = { MONTHLY: "Bulanan", YEARLY: "Tahunan" };
 
 async function Isi() {
   const { branch, user } = await requirePermission("nomor.view");
   const saved = await prisma.numberFormat.findMany({ where: { branchId: branch.id } });
   const canUpdate = user.role.permissions.includes("*") || user.role.permissions.includes("nomor.update");
-  return <section className="ipos-card ipos-card-body flex flex-col gap-4">
-    <div className="flex flex-wrap items-center justify-between gap-3"><p className="text-sm text-slate-500">Format nomor transaksi untuk cabang <strong>{branch.name}</strong>.</p>{canUpdate && <Link href="/nomor/edit" className="ipos-btn ipos-btn-primary">Ubah format</Link>}</div>
-    <div className="ipos-table-wrap"><table className="ipos-table"><thead><tr><th>Jenis transaksi</th><th>Pola nomor</th><th>Jumlah digit</th><th>Reset nomor</th></tr></thead><tbody>
-      {TYPES.map(([code,label]) => { const f = saved.find((s) => s.code === code) ?? defaultFormat(code); return <tr key={code}><td className="font-semibold">{label}</td><td className="font-mono">{f.pattern}</td><td>{f.digits}</td><td>{f.reset === "MONTHLY" ? "Bulanan" : f.reset === "YEARLY" ? "Tahunan" : "Tidak diulang"}</td></tr>; })}
-    </tbody></table></div>
-  </section>;
+  const rows = TYPES.map(([code, label], i) => ({ id: i + 1, label, f: saved.find((s) => s.code === code) ?? defaultFormat(code) }));
+
+  return (
+    <div className="flex flex-col gap-5">
+      <PageIntro
+        title="Format nomor transaksi"
+        note={<>Berlaku untuk cabang <strong>{branch.name}</strong>.</>}
+        action={canUpdate ? <Link href="/nomor/edit" className="ipos-btn ipos-btn-primary"><Pencil size={15} /> Ubah format</Link> : null}
+      />
+      <TableCard
+        rows={rows}
+        columns={[
+          { header: "Jenis transaksi", cell: (r) => r.label },
+          { header: "Pola nomor", cell: (r) => <span className="font-mono">{r.f.pattern}</span> },
+          { header: "Jumlah digit", className: "num", cell: (r) => r.f.digits },
+          { header: "Reset nomor", cell: (r) => RESET_LABEL[r.f.reset] ?? "Tidak diulang" },
+        ]}
+      />
+    </div>
+  );
 }
-export default function Page() { return <AppShell active="/nomor" title="Nomor Transaksi" description="Atur format penomoran dokumen untuk cabang aktif."><Suspense fallback={<Skeleton />}><Isi /></Suspense></AppShell>; }
+
+export default function Page() {
+  return (
+    <AppShell active="/nomor" title="Nomor Transaksi" description="Atur format penomoran dokumen untuk cabang aktif.">
+      <Suspense fallback={<Skeleton />}><Isi /></Suspense>
+    </AppShell>
+  );
+}

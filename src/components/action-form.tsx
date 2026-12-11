@@ -46,6 +46,8 @@ export function ActionForm({
   });
 
   const router = useRouter();
+  // aksi yang menghapus/mengeluarkan data tampil merah dengan ikon tempat sampah
+  const danger = label === "Hapus" || label === "Keluarkan";
 
   useEffect(() => {
     if (!state.ok || !state.message) return;
@@ -108,7 +110,7 @@ export function ActionForm({
             </>
           ) : pending ? (
             <LoaderCircle size={16} className="ipos-spin" />
-          ) : label === "Hapus" ? (
+          ) : danger ? (
             <Trash2 size={16} />
           ) : label === "Nonaktifkan" ? (
             <Power size={16} />

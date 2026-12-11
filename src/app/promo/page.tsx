@@ -1,8 +1,11 @@
-import Link from "next/link";
 import { Suspense } from "react";
 import { ActionForm } from "@/components/action-form";
 import { AppShell } from "@/components/app-shell";
 import { DataTable } from "@/components/data-table";
+import { AddLink } from "@/components/page-intro";
+import { ChipLink, EditLink, RowActions } from "@/components/row-actions";
+import { Skeleton } from "@/components/skeleton";
+import { StatusBadge } from "@/components/status-badge";
 import { can, requirePermission } from "@/lib/auth";
 import { pageInfo, readParams } from "@/lib/paging";
 import { prisma } from "@/lib/prisma";
@@ -17,6 +20,7 @@ const fmtDate = (d: Date) => d.toISOString().slice(0, 10).split("-").reverse().j
 async function Isi({ searchParams }: { searchParams: SP }) {
   const { user, branch } = await requirePermission("promo.view");
   const perms = user.role.permissions;
+  const canCreate = can(perms, "promo.create");
   const canUpdate = can(perms, "promo.update");
   const canDelete = can(perms, "promo.delete");
 
@@ -35,7 +39,7 @@ async function Isi({ searchParams }: { searchParams: SP }) {
   const now = localParts(new Date(), branch.timezone);
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-5">
       {sp.saved === "1" && <p role="status" className="ipos-success">Promo tersimpan.</p>}
       <DataTable
         basePath="/promo"
@@ -44,36 +48,51 @@ async function Isi({ searchParams }: { searchParams: SP }) {
         current={info.current}
         pages={info.pages}
         rows={rows}
+        title="Kelola Promo"
+        note="Atur periode, jam, hari, dan prioritas diskon untuk item."
+        action={canCreate ? <AddLink href="/promo/baru" label="Tambah Promo" /> : null}
         columns={[
           { header: "Nama", cell: (r) => r.name },
           { header: "Periode", cell: (r) => `${fmtDate(r.startDate)} - ${fmtDate(r.endDate)}` },
           { header: "Jam", cell: (r) => (r.startTime && r.endTime ? `${r.startTime} - ${r.endTime}` : "Sepanjang hari") },
           { header: "Hari", cell: (r) => (r.weekdays.length ? r.weekdays.map((w) => WEEKDAY_LABEL[w]).join(", ") : "Setiap hari") },
-          { header: "Prioritas", cell: (r) => r.priority },
-          { header: "Item", cell: (r) => r._count.items },
+          { header: "Prioritas", className: "num", cell: (r) => r.priority },
+          { header: "Item", cell: (r) => <ChipLink href={`/promo/${r.id}/item`}>{r._count.items} item</ChipLink> },
           {
             header: "Status",
-            cell: (r) => (!r.active ? "Nonaktif" : isPromoActive(r, now) ? "Sedang berlaku" : "Belum/tidak sedang berlaku"),
+            className: "ipos-status-column",
+            cell: (r) => {
+              const running = r.active && isPromoActive(r, now);
+              return (
+                <div className="ipos-status-cell">
+                  <StatusBadge
+                    active={r.active}
+                    tone={!r.active ? "inactive" : running ? "active" : "pending"}
+                    activeLabel={running ? "Berlaku" : "Terjadwal"}
+                  />
+                  {canUpdate && (
+                    <ActionForm action={submit} label={r.active ? "Nonaktifkan" : "Aktifkan"} switchToggle active={r.active}>
+                      <input type="hidden" name="intent" value="toggle" />
+                      <input type="hidden" name="id" value={r.id} />
+                    </ActionForm>
+                  )}
+                </div>
+              );
+            },
           },
           {
             header: "Aksi",
+            className: "text-right",
             cell: (r) => (
-              <div className="flex flex-wrap items-center gap-3">
-                <Link href={`/promo/${r.id}/item`} className="underline">Item</Link>
-                {canUpdate && <Link href={`/promo/${r.id}/ubah`} className="underline">Ubah</Link>}
-                {canUpdate && (
-                  <ActionForm action={submit} label={r.active ? "Nonaktifkan" : "Aktifkan"}>
-                    <input type="hidden" name="intent" value="toggle" />
-                    <input type="hidden" name="id" value={r.id} />
-                  </ActionForm>
-                )}
+              <RowActions>
+                {canUpdate && <EditLink href={`/promo/${r.id}/ubah`} label={`Ubah ${r.name}`} />}
                 {canDelete && (
-                  <ActionForm action={submit} label="Hapus">
+                  <ActionForm action={submit} label="Hapus" iconOnly>
                     <input type="hidden" name="intent" value="delete" />
                     <input type="hidden" name="id" value={r.id} />
                   </ActionForm>
                 )}
-              </div>
+              </RowActions>
             ),
           },
         ]}
@@ -82,21 +101,10 @@ async function Isi({ searchParams }: { searchParams: SP }) {
   );
 }
 
-async function NewButton() {
-  const { user } = await requirePermission("promo.view");
-  if (!can(user.role.permissions, "promo.create")) return null;
-  return <Link href="/promo/baru" className="ipos-btn ipos-btn-primary">Promo baru</Link>;
-}
-
 export default function Page({ searchParams }: { searchParams: SP }) {
   return (
-    <AppShell
-      active="/promo"
-      title="Promo Berjadwal"
-      description="Diskon periode untuk item: tanggal, jam, hari, dan prioritas."
-      actions={<Suspense fallback={null}><NewButton /></Suspense>}
-    >
-      <Suspense fallback={<div className="ipos-card ipos-card-body">Memuat...</div>}>
+    <AppShell active="/promo" title="Promo Berjadwal" description="Diskon periode untuk item: tanggal, jam, hari, dan prioritas.">
+      <Suspense fallback={<Skeleton />}>
         <Isi searchParams={searchParams} />
       </Suspense>
     </AppShell>

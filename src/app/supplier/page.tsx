@@ -1,10 +1,12 @@
 import { Skeleton } from "@/components/skeleton";
 import Link from "next/link";
-import { Pencil } from "lucide-react";
 import { Suspense, type ReactNode } from "react";
 import { ActionForm } from "@/components/action-form";
 import { AppShell } from "@/components/app-shell";
 import { DataTable } from "@/components/data-table";
+import { AddLink } from "@/components/page-intro";
+import { EditLink, RowActions } from "@/components/row-actions";
+import { StatusBadge } from "@/components/status-badge";
 import { can, requirePermission } from "@/lib/auth";
 import { pageInfo, readParams, type SP } from "@/lib/paging";
 import { prisma } from "@/lib/prisma";
@@ -43,13 +45,13 @@ export async function Isi({ searchParams, formOnly = false }: { searchParams: SP
     take: info.take,
   });
   const editing = edit && canUpdate ? await prisma.supplier.findUnique({ where: { id: edit } }) : null;
-  if (formOnly && edit && !editing) return <div className="ipos-card ipos-card-body">Data tidak ditemukan atau tidak dapat diubah. <Link href="/supplier" className="text-blue-700 underline">Kembali ke daftar</Link></div>;
+  if (formOnly && edit && !editing) return <div className="ipos-card ipos-card-body">Data tidak ditemukan atau tidak dapat diubah. <Link href="/supplier" className="ipos-link">Kembali ke daftar</Link></div>;
 
   return (
     <div className="flex flex-col gap-4">
       {formOnly && (canCreate || editing) && (
         <section className="ipos-card ipos-card-body">
-          <h2 className="mb-2 font-bold">{editing ? `Ubah supplier ${editing.code}` : "Tambah supplier"}</h2>
+          <h2 className="ipos-section-title">{editing ? `Ubah supplier ${editing.code}` : "Tambah supplier"}</h2>
           <ActionForm action={submit} successHref="/supplier" label={editing ? "Simpan perubahan" : "Tambah"}>
             <div key={`${editing?.id ?? "baru"}-${total}`} className="grid gap-3 md:grid-cols-3">
               <input type="hidden" name="intent" value="save" />
@@ -120,7 +122,9 @@ export async function Isi({ searchParams, formOnly = false }: { searchParams: SP
         current={info.current}
         pages={info.pages}
         rows={rows}
-        toolbar={canCreate ? <Link href="/supplier/tambah" className="ipos-btn ipos-btn-primary">+ Tambah data</Link> : null}
+        title="Kelola Supplier"
+        note="Atur data supplier untuk menjaga konsistensi transaksi."
+        action={canCreate ? <AddLink href="/supplier/tambah" label="Tambah Supplier" /> : null}
         columns={[
           { header: "Kode", cell: (r) => r.code },
           { header: "Nama", cell: (r) => r.name },
@@ -131,10 +135,8 @@ export async function Isi({ searchParams, formOnly = false }: { searchParams: SP
             header: "Status",
             className: "ipos-status-column",
             cell: (r) => (
-              <div className="ipos-status-cell ipos-status-inline">
-                <span className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold ${r.active ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600"}`}>
-                  {r.active ? "Aktif" : "Nonaktif"}
-                </span>
+              <div className="ipos-status-cell">
+                <StatusBadge active={r.active} />
                 {canUpdate && (
                   <ActionForm action={submit} label={r.active ? "Nonaktifkan" : "Aktifkan"} switchToggle active={r.active}>
                     <input type="hidden" name="intent" value="toggle" />
@@ -146,16 +148,17 @@ export async function Isi({ searchParams, formOnly = false }: { searchParams: SP
           },
           {
             header: "Aksi",
+            className: "text-right",
             cell: (r) => (
-              <div className="flex flex-wrap items-center gap-3">
-                {canUpdate && <Link href={`/supplier/${r.id}/edit`} className="ipos-icon-btn ipos-table-action-button" aria-label="Ubah" title="Ubah"><Pencil size={16}/></Link>}
+              <RowActions>
+                {canUpdate && <EditLink href={`/supplier/${r.id}/edit`} />}
                 {canDelete && (
                   <ActionForm action={submit} label="Hapus" iconOnly>
                     <input type="hidden" name="intent" value="delete" />
                     <input type="hidden" name="id" value={r.id} />
                   </ActionForm>
                 )}
-              </div>
+              </RowActions>
             ),
           },
         ]}

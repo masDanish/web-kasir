@@ -8,7 +8,7 @@ export function ItemImage({ itemId, version, name, size = 40 }: { itemId: number
   const box = { width: size, height: size };
   if (version === null) {
     return (
-      <span className="inline-flex items-center justify-center rounded border bg-slate-50 text-slate-300" style={box} aria-hidden>
+      <span className="inline-flex items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--surface-soft)] text-[var(--border-control)]" style={box} aria-hidden>
         <ImageOff size={Math.round(size / 2)} />
       </span>
     );
@@ -19,7 +19,7 @@ export function ItemImage({ itemId, version, name, size = 40 }: { itemId: number
       src={`/item/${itemId}/foto/file?v=${version}`}
       alt={name}
       loading="lazy"
-      className="rounded border bg-white object-contain"
+      className="rounded-lg border border-[var(--border)] bg-[var(--surface)] object-contain"
       style={box}
     />
   );

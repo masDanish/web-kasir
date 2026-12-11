@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { AlertTriangle, Calculator, Receipt, TrendingUp } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
+import { TableCard } from "@/components/data-table";
 import { Skeleton } from "@/components/skeleton";
 import { requireBranch } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -57,8 +58,8 @@ async function DashboardData() {
   const average = transactionCount > 0 ? rupiah(todayTotal / transactionCount) : "—";
 
   return (
-    <>
-      <div className="ipos-grid" style={{ gridTemplateColumns: "repeat(auto-fit,minmax(190px,1fr))", marginBottom: 14 }}>
+    <div className="flex flex-col gap-5">
+      <div className="ipos-grid ipos-grid-stats">
         <div className="ipos-stat">
           <div className="ipos-stat-label"><TrendingUp size={16} /> Penjualan hari ini</div>
           <div className="ipos-stat-value">{rupiah(todayTotal)}</div>
@@ -76,29 +77,34 @@ async function DashboardData() {
         </div>
         <div className="ipos-stat">
           <div className="ipos-stat-label"><AlertTriangle size={16} /> Item di bawah stok minimum</div>
-          <div className="ipos-stat-value" style={{ color: lowStock.length ? "var(--danger)" : "inherit" }}>{lowStock.length}</div>
+          <div className={`ipos-stat-value ${lowStock.length ? "ipos-danger-text" : ""}`}>{lowStock.length}</div>
           <div className="ipos-stat-note">Dari {itemCount.toLocaleString("id-ID")} item aktif</div>
         </div>
       </div>
-      <div className="ipos-grid" style={{ gridTemplateColumns: "repeat(auto-fit,minmax(310px,1fr))" }}>
-        <section className="ipos-card">
-          <div className="ipos-card-title">Stok di bawah minimum</div>
-          <div className="ipos-table-wrap">
-            <table className="ipos-table"><thead><tr><th>Item</th><th className="num">Stok</th><th className="num">Minimum</th></tr></thead>
-              <tbody>{lowStock.length ? lowStock.map((item) => <tr key={item.id}><td>{item.name}</td><td className="num" style={{ color: "var(--danger)", fontWeight: 700 }}>{item.stock}</td><td className="num">{item.minimum}</td></tr>) : <tr><td colSpan={3} className="ipos-muted">Tidak ada item di bawah stok minimum.</td></tr>}</tbody>
-            </table>
-          </div>
-        </section>
-        <section className="ipos-card">
-          <div className="ipos-card-title">Piutang jatuh tempo</div>
-          <div className="ipos-table-wrap">
-            <table className="ipos-table"><thead><tr><th>Pelanggan</th><th>Faktur</th><th>Umur</th><th className="num">Sisa</th></tr></thead>
-              <tbody>{overdueRows.length ? overdueRows.map((doc) => <tr key={doc.number}><td>{doc.customer}</td><td>{doc.number}</td><td>{doc.days} hr</td><td className="num">{rupiah(doc.remaining)}</td></tr>) : <tr><td colSpan={4} className="ipos-muted">Tidak ada piutang jatuh tempo.</td></tr>}</tbody>
-            </table>
-          </div>
-        </section>
+      <div className="ipos-grid ipos-grid-panels">
+        <TableCard
+          title="Stok di bawah minimum"
+          rows={lowStock}
+          empty="Tidak ada item di bawah stok minimum."
+          columns={[
+            { header: "Item", cell: (item) => item.name },
+            { header: "Stok", className: "num", cell: (item) => <span className="ipos-danger-text">{item.stock}</span> },
+            { header: "Minimum", className: "num", cell: (item) => item.minimum },
+          ]}
+        />
+        <TableCard
+          title="Piutang jatuh tempo"
+          rows={overdueRows.map((doc, i) => ({ ...doc, id: i + 1 }))}
+          empty="Tidak ada piutang jatuh tempo."
+          columns={[
+            { header: "Pelanggan", cell: (doc) => doc.customer },
+            { header: "Faktur", cell: (doc) => doc.number },
+            { header: "Umur", cell: (doc) => `${doc.days} hr` },
+            { header: "Sisa", className: "num", cell: (doc) => rupiah(doc.remaining) },
+          ]}
+        />
       </div>
-    </>
+    </div>
   );
 }
 

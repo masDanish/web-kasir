@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Skeleton } from "@/components/skeleton";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ActionForm } from "@/components/action-form";
@@ -44,7 +45,7 @@ async function Isi({ params }: { params: Promise<{ id: string }> }) {
 export default function Page({ params }: { params: Promise<{ id: string }> }) {
   return (
     <AppShell active="/promo" title="Tambah Item Promo" description="Masukkan item dengan kode atau barcode. Barcode satuan otomatis menentukan satuan.">
-      <Suspense fallback={<div className="ipos-card ipos-card-body">Memuat...</div>}>
+      <Suspense fallback={<Skeleton />}>
         <Isi params={params} />
       </Suspense>
     </AppShell>

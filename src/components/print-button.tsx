@@ -2,7 +2,7 @@
 
 export function PrintButton() {
   return (
-    <button type="button" onClick={() => window.print()} className="rounded border px-3 py-1">
+    <button type="button" onClick={() => window.print()} className="ipos-btn">
       Cetak
     </button>
   );

@@ -11,10 +11,10 @@ import Link from "next/link";
 async function Isi() {
   const { branch } = await requirePermission("nomor.update");
   const saved = await prisma.numberFormat.findMany({ where: { branchId: branch.id } });
-  return <div className="flex flex-col gap-4"><p className="text-sm text-slate-500">Perbarui format nomor untuk cabang <strong>{branch.name}</strong>. Simpan setiap jenis transaksi setelah selesai mengubahnya.</p>
+  return <div className="flex flex-col gap-4"><p className="ipos-muted">Perbarui format nomor untuk cabang <strong>{branch.name}</strong>. Simpan setiap jenis transaksi setelah selesai mengubahnya.</p>
     {TYPES.map(([code,label]) => { const f = saved.find((s) => s.code === code) ?? defaultFormat(code); return <section className="ipos-card ipos-card-body" key={code}>
       <ActionForm action={saveFormat} label="Simpan perubahan">
-        <div className="mb-4"><h2 className="font-bold text-slate-800">{label}</h2><p className="mt-1 text-xs text-slate-500">Kode transaksi: {code}</p></div>
+        <div><h2 className="ipos-section-title">{label}</h2><p className="ipos-muted text-xs">Kode transaksi: {code}</p></div>
         <div className="ipos-form-grid w-full">
           <input type="hidden" name="code" value={code} />
           <label className="ipos-field">Pola nomor<input name="pattern" defaultValue={f.pattern} aria-label={`Pola ${label}`} /></label>

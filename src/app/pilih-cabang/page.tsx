@@ -9,7 +9,7 @@ async function Daftar() {
   const links = await prisma.userBranch.findMany({ where: { userId: session.userId, branch: { active: true } }, include: { branch: true } });
   if (!links.length) return <p className="ipos-muted">Anda belum diberi akses cabang. Hubungi administrator.</p>;
   return <form action={selectBranch} className="flex flex-col gap-2">
-    {links.map(({ branch }) => <button key={branch.id} name="branchId" value={branch.id} className="ipos-panel-row text-left hover:bg-slate-50">
+    {links.map(({ branch }) => <button key={branch.id} name="branchId" value={branch.id} className="ipos-panel-row ipos-panel-button">
       <strong>{branch.code} — {branch.name}</strong><p className="ipos-muted text-xs mt-1">Pilih untuk melanjutkan ke dashboard</p>
     </button>)}
   </form>;

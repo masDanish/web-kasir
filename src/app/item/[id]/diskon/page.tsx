@@ -3,6 +3,9 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ActionForm } from "@/components/action-form";
 import { AppShell } from "@/components/app-shell";
+import { TableCard, type Column } from "@/components/data-table";
+import { EditLink, RowActions } from "@/components/row-actions";
+import { Skeleton } from "@/components/skeleton";
 import { can, requirePermission } from "@/lib/auth";
 import { loadItemDiscounts } from "@/lib/item-discount";
 import { applyDiscount, parseDiscount, roundMoney } from "@/lib/pricing";
@@ -54,40 +57,31 @@ async function Isi({ params, searchParams }: { params: P; searchParams: Promise<
         </div>
       </section>
 
-      <section className="ipos-card">
-        <div className="ipos-card-title">Diskon grup pelanggan untuk item ini</div>
-        <div className="ipos-table-wrap">
-          <table className="ipos-table">
-            <thead>
-              <tr><th>GRUP</th><th>MULAI JUMLAH</th><th>DISKON</th><th className="num">CONTOH Rp100.000</th><th>AKSI</th></tr>
-            </thead>
-            <tbody>
-              {item.groupDiscounts.length === 0 ? (
-                <tr><td colSpan={5} className="ipos-muted">Belum ada diskon grup.</td></tr>
-              ) : item.groupDiscounts.map((d) => (
-                <tr key={d.id}>
-                  <td className="font-semibold">{d.group.name}</td>
-                  <td>{String(Number(d.minQty.toString()))}</td>
-                  <td className="font-mono">{d.discount}</td>
-                  <td className="num">{preview(d.discount)}</td>
-                  <td>
-                    {canUpdate && (
-                      <div className="flex flex-wrap items-center gap-3">
-                        <Link href={`/item/${item.id}/diskon/${d.id}/ubah`} className="underline">Ubah</Link>
-                        <ActionForm action={submit} label="Hapus">
-                          <input type="hidden" name="intent" value="delete" />
-                          <input type="hidden" name="id" value={d.id} />
-                          <input type="hidden" name="itemId" value={item.id} />
-                        </ActionForm>
-                      </div>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
+      <TableCard
+        title="Diskon grup pelanggan untuk item ini"
+        rows={item.groupDiscounts}
+        empty="Belum ada diskon grup."
+        columns={[
+          { header: "Grup", cell: (d) => d.group.name },
+          { header: "Mulai jumlah", cell: (d) => String(Number(d.minQty.toString())) },
+          { header: "Diskon", cell: (d) => <span className="font-mono">{d.discount}</span> },
+          { header: "Contoh Rp100.000", className: "num", cell: (d) => preview(d.discount) },
+          {
+            header: "Aksi",
+            className: "text-right",
+            cell: (d) => canUpdate && (
+              <RowActions>
+                <EditLink href={`/item/${item.id}/diskon/${d.id}/ubah`} />
+                <ActionForm action={submit} label="Hapus" iconOnly>
+                  <input type="hidden" name="intent" value="delete" />
+                  <input type="hidden" name="id" value={d.id} />
+                  <input type="hidden" name="itemId" value={item.id} />
+                </ActionForm>
+              </RowActions>
+            ),
+          },
+        ]}
+      />
 
       <p className="ipos-muted text-xs">
         Urutan pemakaian (hanya satu sumber yang dipakai, tidak ditumpuk): promo berjadwal → diskon grup untuk item ini → diskon grup pelanggan (menu Grup Pelanggan) → diskon bawaan item.
@@ -115,7 +109,7 @@ export default function Page({ params, searchParams }: { params: P; searchParams
       description="Diskon bertingkat per item dan diskon per grup pelanggan."
       actions={<Suspense fallback={null}><Heading params={params} /></Suspense>}
     >
-      <Suspense fallback={<div className="ipos-card ipos-card-body">Memuat...</div>}>
+      <Suspense fallback={<Skeleton />}>
         <Isi params={params} searchParams={searchParams} />
       </Suspense>
     </AppShell>

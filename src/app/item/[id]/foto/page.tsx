@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Skeleton } from "@/components/skeleton";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ActionForm } from "@/components/action-form";
@@ -71,7 +72,7 @@ export default function Page({ params }: { params: P }) {
       description="Foto item yang tampil saat transaksi."
       actions={<Suspense fallback={null}><Heading params={params} /></Suspense>}
     >
-      <Suspense fallback={<div className="ipos-card ipos-card-body">Memuat...</div>}>
+      <Suspense fallback={<Skeleton />}>
         <Isi params={params} />
       </Suspense>
     </AppShell>
