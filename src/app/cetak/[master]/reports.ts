@@ -1,11 +1,15 @@
 import { ACCOUNT_TYPE_LABEL } from "@/lib/account-types";
+import { baseUnitOf, TYPE_LABEL } from "@/lib/item";
 import { prisma } from "@/lib/prisma";
+import { WEEKDAY_LABEL } from "@/lib/promo";
 
 export const LIMIT = 5000;
 const like = (v: string) => ({ contains: v, mode: "insensitive" as const });
 const status = (a: boolean) => (a ? "Aktif" : "Nonaktif");
 const s = (v: string | null | undefined) => v ?? "-";
 const acc = (a: { code: string; name: string } | null) => (a ? `${a.code} ${a.name}` : "-");
+const num = (v: { toString(): string }) => String(Number(v.toString()));
+const dmy = (d: Date) => d.toISOString().slice(0, 10).split("-").reverse().join("/");
 const byName = [{ name: "asc" as const }, { id: "asc" as const }];
 const simpleWhere = (q: string) =>
   q ? { OR: [{ name: like(q) }, { description: like(q) }] } : {};
@@ -137,6 +141,56 @@ export const REPORTS: Record<string, ReportDef> = {
       const where = q ? { name: like(q) } : {};
       const rows = await prisma.eMoneyProduct.findMany({ where, include: { account: true }, orderBy: byName, take: LIMIT + 1 });
       return rows.map((r) => [r.name, acc(r.account), status(r.active)]);
+    },
+  },
+  item: {
+    title: "Daftar Item",
+    permission: "item",
+    header: ["Kode", "Nama", "Jenis item", "Kelompok", "Merek", "Satuan dasar", "Satuan lain (konversi)", "Harga jual dasar", "Harga pokok", "Diskon", "Status"],
+    load: async (q) => {
+      const where = q
+        ? { OR: [{ code: like(q) }, { name: like(q) }, { units: { some: { barcode: like(q) } } }] }
+        : {};
+      const rows = await prisma.item.findMany({
+        where,
+        include: {
+          category: true,
+          brand: true,
+          units: { include: { unit: true, prices: { orderBy: [{ level: "asc" as const }, { minQty: "asc" as const }] } } },
+        },
+        orderBy: byName,
+        take: LIMIT + 1,
+      });
+      return rows.map((r) => {
+        const base = baseUnitOf(r.units);
+        const others = r.units.filter((u) => u.id !== base?.id).map((u) => `${u.unit.name}=${num(u.conversion)}`);
+        const price = base?.prices.find((p) => p.level === 1);
+        return [
+          r.code, r.name, TYPE_LABEL[r.type] ?? r.type, s(r.category?.name), s(r.brand?.name),
+          s(base?.unit.name), others.length ? others.join(", ") : "-",
+          price ? price.price.toFixed(2) : "-", r.costPrice.toFixed(2), s(r.discount), status(r.active),
+        ];
+      });
+    },
+  },
+  promo: {
+    title: "Daftar Promo",
+    permission: "promo",
+    header: ["Nama", "Periode", "Jam", "Hari", "Prioritas", "Jumlah item", "Status"],
+    load: async (q) => {
+      const where = q ? { name: like(q) } : {};
+      const rows = await prisma.promo.findMany({
+        where,
+        include: { _count: { select: { items: true } } },
+        orderBy: [{ endDate: "desc" as const }, { id: "desc" as const }],
+        take: LIMIT + 1,
+      });
+      return rows.map((r) => [
+        r.name, `${dmy(r.startDate)} - ${dmy(r.endDate)}`,
+        r.startTime && r.endTime ? `${r.startTime} - ${r.endTime}` : "Sepanjang hari",
+        r.weekdays.length ? r.weekdays.map((w) => WEEKDAY_LABEL[w]).join(", ") : "Setiap hari",
+        String(r.priority), String(r._count.items), status(r.active),
+      ]);
     },
   },
   "daftar-akun": {
