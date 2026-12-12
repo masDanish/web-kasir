@@ -29,6 +29,9 @@ const navigation: NavSection[] = [
     { label: "Bank", href: "/bank", icon: "bank", permission: "bank.view" },
     { label: "E-Money", href: "/emoney", icon: "emoney", permission: "emoney.view" },
   ]},
+  { title: "PERSEDIAAN", links: [
+    { label: "Saldo Awal Item", href: "/saldo-awal", icon: "▤", permission: "saldoawal.view" },
+  ]},
   { title: "Akuntansi", links: [
     { label: "Daftar Akun", href: "/daftar-akun", icon: "account", permission: "akun.view" },
     { label: "Setting Perkiraan", href: "/perkiraan", icon: "settings", permission: "perkiraan.view" },

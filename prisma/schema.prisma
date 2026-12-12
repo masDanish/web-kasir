@@ -827,6 +827,11 @@ model StockLayerUsage {
   // --- Modul 4 ---
   coveredQty  Decimal @default(0) @db.Decimal(18, 4) // bagian layerId=null yang sudah ditutup barang masuk
   coveredCost Decimal @default(0) @db.Decimal(18, 2) // biaya nyata penutupnya
+  sourceUsageId Int? // pengembalian (retur/void): menunjuk usage pengeluaran asal (tanpa relasi Prisma)
+
+  @@index([movementId])
+  @@index([layerId])
+  @@index([sourceUsageId])
 }
 
 // kunci idempotensi + kunci pengaman posting per dokumen
