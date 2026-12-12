@@ -30,10 +30,8 @@ export type Deposit = { paid: Dec; returned: Dec; used: Dec; balance: Dec };
 /** DP sebuah pesanan. Hanya pemakaian di faktur POSTED yang dihitung, jadi faktur yang batal melepas DP-nya. */
 export async function depositOf(db: Tx, orderId: number): Promise<Deposit> {
   const zero = new D(0);
-  const [allocations, usages] = await Promise.all([
-    db.paymentAllocation.findMany({ where: { documentId: orderId }, select: { amount: true, payment: { select: { direction: true } } } }),
-    db.depositUsage.findMany({ where: { orderDocumentId: orderId, invoiceDocument: { status: "POSTED" } }, select: { amount: true } }),
-  ]);
+  const allocations = await db.paymentAllocation.findMany({ where: { documentId: orderId }, select: { amount: true, payment: { select: { direction: true } } } });
+  const usages = await db.depositUsage.findMany({ where: { orderDocumentId: orderId, invoiceDocument: { status: "POSTED" } }, select: { amount: true } });
   const sum = (dir: "IN" | "OUT") => allocations.filter((a) => a.payment.direction === dir).reduce((s, a) => s.add(a.amount), zero);
   const paid = sum("OUT");
   const returned = sum("IN");

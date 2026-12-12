@@ -115,11 +115,10 @@ export type PricedDraft = Purchase & { items: LoadedLine[] }; // items searah de
 
 /** Muat item, periksa boleh dibeli atau tidak, lalu hitung. Dipakai saat menyimpan dan sekali lagi saat memposting. */
 export async function priceDraft(db: Tx, ctx: PurchaseCtx, input: DraftInput): Promise<PricedDraft> {
-  const [supplier, warehouse, units] = await Promise.all([
-    db.supplier.findUnique({ where: { id: input.supplierId }, select: { name: true, active: true } }),
-    db.warehouse.findFirst({ where: { id: input.warehouseId, branchId: ctx.branch.id }, select: { name: true, active: true } }),
-    db.itemUnit.findMany({ where: { id: { in: [...new Set(input.lines.map((l) => l.itemUnitId))] } }, include: { item: true } }),
-  ]);
+  // berurutan, bukan Promise.all: satu transaksi memakai satu koneksi
+  const supplier = await db.supplier.findUnique({ where: { id: input.supplierId }, select: { name: true, active: true } });
+  const warehouse = await db.warehouse.findFirst({ where: { id: input.warehouseId, branchId: ctx.branch.id }, select: { name: true, active: true } });
+  const units = await db.itemUnit.findMany({ where: { id: { in: [...new Set(input.lines.map((l) => l.itemUnitId))] } }, include: { item: true } });
   if (!supplier) throw new PurchaseError("Supplier tidak ditemukan.");
   if (!supplier.active) throw new PurchaseError(`Supplier ${supplier.name} nonaktif.`);
   if (!warehouse) throw new PurchaseError("Gudang tidak ditemukan atau bukan milik cabang ini.");

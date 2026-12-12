@@ -206,6 +206,8 @@ export type StockOutLine = {
   qty: Dec | string; // satuan dasar, > 0
   docLineId?: number;
   stockLineId?: number;
+  /** Retur beli: lapisan dari dokumen ini dipakai lebih dulu (yang biayanya sama paling dulu), sisanya FIFO biasa. */
+  preferLayer?: { refType: string; refNo: string; unitCost: Dec };
 };
 export type StockOutDone = {
   itemId: number;
@@ -241,11 +243,15 @@ export async function stockOut(
   if (later) throw new StockError(`Item ${item.code}: sudah ada transaksi stok setelah tanggal ini; hitung ulang FIFO belum tersedia.`);
 
   // lapisan tertua dulu, dikunci barisnya
+  const p = line.preferLayer;
+  const preferred = p
+    ? Prisma.sql`("refType" = ${p.refType} AND "refNo" = ${p.refNo}) DESC, ("unitCost" = ${p.unitCost.toFixed(6)}::numeric) DESC,`
+    : Prisma.empty;
   const rows = await tx.$queryRaw<{ id: number; rem: string; cost: string }[]>`
     SELECT "id", "qtyRemaining"::text AS rem, "unitCost"::text AS cost
     FROM "StockLayer"
     WHERE "itemId" = ${line.itemId} AND "warehouseId" = ${line.warehouseId} AND "qtyRemaining" > 0
-    ORDER BY "date", "id"
+    ORDER BY ${preferred} "date", "id"
     FOR UPDATE`;
 
   const usages: { layerId: number | null; qty: Dec; unitCost: Dec }[] = [];
