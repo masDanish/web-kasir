@@ -9,6 +9,7 @@ import { PosError } from "../src/lib/pos-pricing";
 import { allocate, parseSale, postSale } from "../src/lib/pos-sale";
 import { cashHints, senText, toSen } from "../src/app/kasir/money";
 import { parsePosSettings, readPosSettings, savePosSettings } from "../src/lib/pos-settings";
+import { readReason, voidSale } from "../src/lib/pos-void";
 import { prisma } from "../src/lib/prisma";
 import { loadReceipt } from "../src/lib/receipt";
 import { closeShift, openShift, shiftSummary } from "../src/lib/shift";
@@ -245,6 +246,58 @@ async function main() {
   const h3 = await tahan(randomUUID(), "1");
   await prisma.$transaction((tx) => removeHeld(tx, cab.id, u1.id, h3.id));
   cek("hapus yang ditahan", await prisma.document.count({ where: { id: h3.id } }), 0);
+
+  // ---- 7c. batalkan nota
+  const batal = (id: number, userId = u1.id, b = ref) => prisma.$transaction((tx) => voidSale(tx, { branch: b, userId }, { id, reason: "salah barang" }), { timeout: 30_000, maxWait: 20_000 });
+  const kas = async (userId: number) => (await shiftSummary(prisma, (await prisma.cashierShift.findFirstOrThrow({ where: { branchId: cab.id, userId, closedAt: null } })).id)).expectedCash;
+  const saldoAkun = async () => (await prisma.journalLine.groupBy({ by: ["accountId"], where: { journal: { branchId: cab.id } }, _sum: { debit: true, credit: true }, orderBy: { accountId: "asc" } })).map((x) => x._sum.debit!.sub(x._sum.credit!).toFixed(2)).join();
+  const nilaiStok = async () => (await prisma.stockLayer.findMany({ where: { item: { code: { startsWith: "UJI5" } } } })).reduce((s, l) => s.add(l.qtyRemaining.mul(l.unitCost)), new D(0)).toFixed(2);
+  const foto = async () => `stok ${await stok(A.id)}/${await stok(B.id)} nilai ${await nilaiStok()} akun ${await saldoAkun()}`;
+
+  await masuk("A9", A.id, "50", "8000"); // pastikan stok cukup, agar lapisan asal terlihat kembali
+  await masuk("B9", B.id, "50", "1100");
+  const awal = await foto();
+  const [kas1, kas2] = [await kas(u1.id), await kas(u2.id)];
+  const v1 = await jual([{ unit: A.unit, qty: "3" }, { unit: R.unit, qty: "2" }, { unit: J.unit, qty: "1" }], "94500", [{ method: "QRIS", amount: "20000", bankId: bank.id }, ...tunai("100000")], { discount: "10", canDiscount: true, sales });
+  cek("sebelum batal: kas kasir bertambah", (await kas(u1.id)).sub(kas1).toFixed(0), "74500");
+  await tolak("batal dari cabang lain", () => batal(v1.documentId, u1.id, { id: lain.id, code: lain.code, timezone: lain.timezone }), "tidak ditemukan");
+  // dibatalkan orang lain: uang keluar dari laci pembatal, bukan laci kasir asal
+  const hasilBatal = await batal(v1.documentId, u2.id);
+  cek("batal: tunai kembali", `${hasilBatal.cashBack.toFixed(0)} ${hasilBatal.alreadyVoided}`, "74500 false");
+  cek("batal: stok, nilai persediaan, dan semua akun kembali seperti semula", await foto(), awal);
+  cek("batal: kas keluar dari laci pembatal", `${(await kas(u1.id)).sub(kas1).toFixed(0)} ${(await kas(u2.id)).sub(kas2).toFixed(0)}`, "74500 -74500");
+  const dv = await prisma.document.findUniqueOrThrow({ where: { id: v1.documentId } });
+  cek("batal: tercatat siapa dan alasannya", `${dv.status} ${dv.voidedById === u2.id} ${dv.voidedAt !== null} ${dv.voidReason}`, "VOID true true salah barang");
+  const jejak = await isiDb();
+  cek("batal lagi: tidak ada yang berubah", `${(await batal(v1.documentId, u2.id)).alreadyVoided} ${await isiDb()} ${await foto()}`, `true ${jejak} ${awal}`);
+  const sv = (await struk(v1.documentId))!;
+  cek("struk nota batal", `${sv.voided} ${sv.payments.length} ${sv.change}`, "true 2 25500.00");
+
+  const v2 = await jual([{ unit: A.unit, qty: "1" }], "10000", tunai("10000"));
+  const dua = await Promise.all([batal(v2.documentId), batal(v2.documentId)]);
+  cek("batal bersamaan: hanya satu yang diproses", dua.map((x) => x.alreadyVoided).sort().join(), "false,true");
+  cek("batal bersamaan: satu pengembalian", await prisma.payment.count({ where: { direction: "OUT", allocations: { some: { documentId: v2.documentId } } } }), 1);
+
+  const v3 = await jual([{ unit: J.unit, qty: "1" }], "15000", [{ method: "QRIS", amount: "15000", bankId: bank.id }]);
+  const u3 = await prisma.user.create({ data: { username: "uji5c", passwordHash: "-", roleId: role.id } });
+  await batal(v3.documentId, u3.id);
+  cek("nota jasa nontunai batal tanpa shift", (await prisma.document.findUniqueOrThrow({ where: { id: v3.documentId } })).status, "VOID");
+  const v4 = await jual([{ unit: A.unit, qty: "1" }], "10000", tunai("10000"));
+  const sebelumTolak = `${await isiDb()} ${await foto()}`;
+  await tolak("nota tunai, pembatal tanpa shift", () => batal(v4.documentId, u3.id), "membuka shift");
+  await prisma.$transaction((tx) => openShift(tx, { branchId: cab.id, userId: u3.id, openingCash: new D("9999") }));
+  await tolak("laci pembatal tidak cukup", () => batal(v4.documentId, u3.id), "hanya 9999.00");
+  cek("penolakan tidak mengubah apa pun", `${await isiDb()} ${await foto()}`, sebelumTolak);
+
+  // stok sempat minus: barang kembali tanpa menyisakan selisih antara saldo dan lapisan
+  const semua = await stok(B.id);
+  const v5 = await jual([{ unit: B.unit, qty: String(Number(semua) + 5) }], String((Number(semua) + 5) * 2500), tunai(String((Number(semua) + 5) * 2500)));
+  await batal(v5.documentId);
+  cek("batal nota yang membuat stok minus", `${await stok(B.id)} ${JSON.stringify(await verifyLayers(prisma, [A.id, B.id]))}`, `${semua} []`);
+  const h4 = await tahan(randomUUID(), "1");
+  await tolak("transaksi ditahan tidak bisa dibatalkan", () => batal(h4.id), "belum dibayar");
+  await prisma.$transaction((tx) => removeHeld(tx, cab.id, u1.id, h4.id));
+  await tolak("alasan kosong", () => readReason("  "), "wajib diisi");
 
   // ---- 8. penolakan tidak meninggalkan apa pun
   const tetap = await isiDb();
