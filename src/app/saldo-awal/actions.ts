@@ -26,7 +26,7 @@ export async function submit(_prev: Result, form: FormData): Promise<Result> {
     intent === "save" ? (id ? "saldoawal.update" : "saldoawal.create")
     : intent === "void" || intent === "delete" ? "saldoawal.delete"
     : "saldoawal.update";
-  const { branch } = await requirePermission(permission);
+  const { user, branch } = await requirePermission(permission);
   const cab = { id: branch.id, code: branch.code, timezone: branch.timezone };
 
   const load = () =>
@@ -56,7 +56,7 @@ export async function submit(_prev: Result, form: FormData): Promise<Result> {
       const created = await prisma.$transaction(async (tx) => {
         const number = await nextNumber(tx, cab, "SA");
         return tx.stockDocument.create({
-          data: { number, type: "OPENING", status: "DRAFT", date, toWarehouseId: warehouseId, note, branchId: branch.id },
+          data: { number, type: "OPENING", status: "DRAFT", date, toWarehouseId: warehouseId, note, branchId: branch.id, userId: user.id },
           select: { id: true },
         });
       });
@@ -82,7 +82,7 @@ export async function submit(_prev: Result, form: FormData): Promise<Result> {
 
     const byBarcode = await prisma.itemUnit.findUnique({ where: { barcode: code }, include: { item: true } });
     let item = byBarcode?.item ?? null;
-    let unitRow: { id: number; cost: Prisma.Decimal } | null = byBarcode;
+    let unitRow: { id: number; cost: Prisma.Decimal; conversion: Prisma.Decimal } | null = byBarcode;
     if (!byBarcode) {
       const found = await prisma.item.findFirst({
         where: { code: { equals: code, mode: "insensitive" } },
@@ -104,7 +104,7 @@ export async function submit(_prev: Result, form: FormData): Promise<Result> {
 
     await prisma.stockDocumentLine.create({
       data: {
-        stockDocumentId: doc.id, itemId: item.id, itemUnitId: unitRow.id,
+        stockDocumentId: doc.id, itemId: item.id, itemUnitId: unitRow.id, conversion: unitRow.conversion,
         qty: new D(qtyText), cost: costText ? new D(costText) : unitRow.cost,
       },
     });
@@ -143,7 +143,7 @@ export async function submit(_prev: Result, form: FormData): Promise<Result> {
 
     const lines: StockInLine[] = [];
     for (const l of doc.lines) {
-      const conversion = new D(l.itemUnit.conversion);
+      const conversion = new D(l.conversion);
       const baseQty = new D(l.qty).mul(conversion);
       if (!baseQty.eq(baseQty.toDecimalPlaces(4))) return fail(`Item ${l.item.code}: jumlah dalam satuan dasar harus maksimal 4 desimal.`);
       lines.push({
@@ -192,7 +192,7 @@ export async function submit(_prev: Result, form: FormData): Promise<Result> {
         const now = new Date();
         await voidStock(tx, { branch: cab, refType: "OPENING", refNo: doc.number, date: now });
         await reverseJournal(tx, { branch: cab, date: now, refType: "OPENING", refNo: doc.number });
-        await tx.stockDocument.update({ where: { id: doc.id }, data: { status: "VOID" } });
+        await tx.stockDocument.update({ where: { id: doc.id }, data: { status: "VOID", voidedAt: now, voidedById: user.id } });
       }, TX);
     } catch (e) {
       if (e instanceof StockError || e instanceof JournalError) return fail(e.message);

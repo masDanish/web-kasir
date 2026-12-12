@@ -112,6 +112,11 @@ model User {
   lockedUntil  DateTime?
   voidedDocs   Document[]     @relation("DocVoidedBy")
   creditDocs   Document[]     @relation("DocCreditApprovedBy")
+
+  // --- Modul 8 ---
+  stockDocs         StockDocument[]
+  voidedStockDocs   StockDocument[] @relation("StockDocVoidedBy")
+  receivedStockDocs StockDocument[] @relation("StockDocReceivedBy")
 }
 
 model Setting {
@@ -171,6 +176,9 @@ model Warehouse {
   active  Boolean @default(true)
   address String?
   phone   String?
+
+  // --- Modul 8 ---
+  isTransit Boolean @default(false) // barang dalam perjalanan antar cabang; dibuat sistem, tidak bisa dipilih
 }
 
 model Bank {
@@ -612,8 +620,23 @@ model StockDocument {
   fromWarehouse   Warehouse?          @relation("FromWarehouse", fields: [fromWarehouseId], references: [id])
   toWarehouse     Warehouse?          @relation("ToWarehouse", fields: [toWarehouseId], references: [id])
   lines           StockDocumentLine[]
-  branchId        Int
+  branchId        Int // transfer antar cabang: cabang pengirim
   branch          Branch              @relation(fields: [branchId], references: [id])
+
+  // --- Modul 8 ---
+  userId       Int? // kosong hanya untuk saldo awal yang dibuat sebelum Modul 8
+  user         User?     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  clientKey    String?   @unique // dibuat browser per formulir, mencegah dokumen ganda
+  voidedAt     DateTime?
+  voidedById   Int?
+  voidReason   String?
+  voidedBy     User?     @relation("StockDocVoidedBy", fields: [voidedById], references: [id], onDelete: Restrict)
+  receivedAt   DateTime? // transfer: kosong = masih draf atau dalam perjalanan
+  receivedById Int?
+  receivedBy   User?     @relation("StockDocReceivedBy", fields: [receivedById], references: [id], onDelete: Restrict)
+
+  @@index([branchId, type, date])
+  @@index([toWarehouseId])
 }
 
 model StockDocumentLine {
@@ -627,7 +650,13 @@ model StockDocumentLine {
   stockDocument   StockDocument @relation(fields: [stockDocumentId], references: [id])
   item            Item          @relation(fields: [itemId], references: [id])
   itemUnit        ItemUnit      @relation(fields: [itemUnitId], references: [id])
-  systemQty       Decimal?      @db.Decimal(18, 4) // opname: qty menurut sistem
+  systemQty       Decimal?      @db.Decimal(18, 4) // opname: qty menurut sistem, satuan dasar
+
+  // --- Modul 8 ---
+  conversion Decimal   @default(1) @db.Decimal(18, 4) // disalin saat transaksi
+  countedAt  DateTime? // opname: saat qty fisik disimpan dan systemQty dicatat; kosong = belum dihitung
+
+  @@index([stockDocumentId])
 }
 
 model StockBalance {

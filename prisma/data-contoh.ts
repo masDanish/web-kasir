@@ -29,6 +29,8 @@ const AKUN = [
   ["4103", "Potongan Penjualan", "REVENUE", ["KSR_POT", "JUAL_POT", "RJ_POT"]],
   ["4104", "Pendapatan Biaya Lain", "REVENUE", ["JUAL_BIAYA"]],
   ["5101", "Harga Pokok Penjualan", "COGS", ["ITEM_HPP"]],
+  ["1302", "Transfer Antar Cabang", "ASSET", ["TR_ANTAR"]],
+  ["5201", "Selisih dan Penyesuaian Persediaan", "EXPENSE", ["IM_HPP", "IK_HPP", "OP_HPP"]],
 ] as const;
 
 type Harga = { level?: number; minQty?: string; price: string }[];

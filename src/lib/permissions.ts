@@ -17,6 +17,12 @@ export const MENUS = [
   "hargajual",
   // limitkredit: update = izinkan faktur melewati limit kredit pelanggan (aksi lain tidak dipakai)
   "limitkredit",
+  // persediaan: view = lihat, create = buat, hitung, dan posting, update = ubah draf, delete = hapus draf dan batalkan
+  "itemmasuk", "itemkeluar", "opname", "transfer",
+  // terimatransfer: update = terima atau tolak kiriman dari cabang lain (aksi lain tidak dipakai)
+  "terimatransfer",
+  // laporan persediaan: hanya view yang dipakai
+  "stokminimum", "mutasi",
 ];
 export const ACTIONS = ["view", "create", "update", "delete"];
 export const ALL = MENUS.flatMap((m) => ACTIONS.map((a) => `${m}.${a}`));

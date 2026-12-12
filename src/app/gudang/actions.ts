@@ -27,7 +27,7 @@ export async function submit(_prev: Result, form: FormData): Promise<Result> {
 
     if (id) {
       // hanya gudang milik cabang yang sedang dipilih
-      const own = await prisma.warehouse.findFirst({ where: { id, branchId: branch.id } });
+      const own = await prisma.warehouse.findFirst({ where: { id, branchId: branch.id, isTransit: false } });
       if (!own) return fail("Data tidak ditemukan.");
       await prisma.warehouse.update({ where: { id }, data }); // kode tidak diubah
     } else {
@@ -51,7 +51,7 @@ export async function submit(_prev: Result, form: FormData): Promise<Result> {
 
   if (intent === "toggle") {
     const { branch } = await requirePermission("gudang.update");
-    const row = await prisma.warehouse.findFirst({ where: { id, branchId: branch.id } });
+    const row = await prisma.warehouse.findFirst({ where: { id, branchId: branch.id, isTransit: false } });
     if (!row) return fail("Data tidak ditemukan.");
     if (row.active) {
       const others = await prisma.warehouse.count({
@@ -66,7 +66,7 @@ export async function submit(_prev: Result, form: FormData): Promise<Result> {
 
   if (intent === "delete") {
     const { branch } = await requirePermission("gudang.delete");
-    const row = await prisma.warehouse.findFirst({ where: { id, branchId: branch.id } });
+    const row = await prisma.warehouse.findFirst({ where: { id, branchId: branch.id, isTransit: false } });
     if (!row) return fail("Data tidak ditemukan.");
 
     const counts = await Promise.all([

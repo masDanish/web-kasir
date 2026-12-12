@@ -25,6 +25,7 @@ export async function Isi({ searchParams, formOnly = false }: { searchParams: SP
   const like = (v: string) => ({ contains: v, mode: "insensitive" as const });
   const where = {
     branchId: branch.id, // batas cabang
+    isTransit: false,
     ...(q ? { OR: [{ code: like(q) }, { name: like(q) }, { address: like(q) }] } : {}),
   };
 
@@ -37,7 +38,7 @@ export async function Isi({ searchParams, formOnly = false }: { searchParams: SP
     take: info.take,
   });
   const editing =
-    edit && canUpdate ? await prisma.warehouse.findFirst({ where: { id: edit, branchId: branch.id } }) : null;
+    edit && canUpdate ? await prisma.warehouse.findFirst({ where: { id: edit, branchId: branch.id, isTransit: false } }) : null;
   if (formOnly && edit && !editing) return <div className="ipos-card ipos-card-body">Data tidak ditemukan atau tidak dapat diubah. <Link href="/gudang" className="ipos-link">Kembali ke daftar</Link></div>;
 
   return (

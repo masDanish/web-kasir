@@ -88,6 +88,7 @@ export const REPORTS: Record<string, ReportDef> = {
     load: async (q, branchId) => {
       const where = {
         branchId, // batas cabang
+        isTransit: false,
         ...(q ? { OR: [{ code: like(q) }, { name: like(q) }, { address: like(q) }] } : {}),
       };
       const rows = await prisma.warehouse.findMany({ where, orderBy: byName, take: LIMIT + 1 });

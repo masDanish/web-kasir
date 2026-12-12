@@ -57,6 +57,8 @@ export const ACCOUNT_KEYS: AccountKey[] = [
   k("Item dan stok", "IK_HPP", "Item keluar"),
   k("Item dan stok", "OP_HPP", "Stok opname (selisih)"),
   k("Item dan stok", "SA_HPP", "Saldo awal stok"),
+  // TR_ANTAR buatan aplikasi ini, tidak ada di daftar iPOS: lawan akun persediaan saat barang berpindah cabang
+  k("Item dan stok", "TR_ANTAR", "Transfer antar cabang (akun yang sama di semua cabang)"),
 
   k("Hutang dan piutang", "HU_POT", "Potongan bayar hutang"),
   k("Hutang dan piutang", "PI_POT", "Potongan bayar piutang"),
