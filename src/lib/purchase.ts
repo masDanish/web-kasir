@@ -3,6 +3,7 @@ import { Prisma } from "../generated/prisma/client";
 import { checkDiscount } from "./discount";
 import type { BranchRef } from "./journal";
 import { advisoryLock } from "./lock";
+import { nextNumber } from "./numbering";
 import { localDate, startOfLocalDay } from "./opening";
 import type { TaxMode } from "./pricing";
 import { computePurchase, PurchaseError, type Purchase } from "./purchase-pricing";
@@ -96,13 +97,17 @@ export function parseDraft(raw: unknown): DraftInput {
   };
 }
 
-/** Hari ini = waktu sekarang; hari lain = awal hari itu di cabang. Tanggal yang belum terjadi ditolak. */
+/**
+ * Hari ini = waktu sekarang; hari lain = detik terakhir hari itu di cabang, supaya penjualan pada hari yang sama
+ * tidak membuat faktur bertanggal mundur ditolak mesin stok. Tanggal yang belum terjadi ditolak.
+ */
 export function documentDate(text: string, timezone: string, now = new Date()): Date {
   const day = startOfLocalDay(text, timezone);
   if (!day) throw new PurchaseError("Tanggal tidak valid.");
   if (text === localDate(now, timezone)) return now;
   if (day > now) throw new PurchaseError("Tanggal tidak boleh melewati hari ini.");
-  return day;
+  const next = startOfLocalDay(localDate(new Date(day.getTime() + 36 * 3_600_000), timezone), timezone)!;
+  return new Date(next.getTime() - 1000);
 }
 
 export type LoadedLine = { itemId: number; code: string; type: "GOODS" | "SERVICE" | "NON_INVENTORY"; conversion: Dec };
@@ -166,6 +171,71 @@ export function storedDraft(
       itemUnitId: l.itemUnitId, qty: l.qty.toString(), price: l.price.toFixed(2), discount: l.discount, sourceLineId: l.sourceLineId,
     })),
   };
+}
+
+type DraftKind = { type: "PURCHASE_ORDER" | "PURCHASE"; label: string; numberCode: string };
+export const ORDER: DraftKind = { type: "PURCHASE_ORDER", label: "Pesanan", numberCode: "OB" };
+export const INVOICE: DraftKind = { type: "PURCHASE", label: "Faktur", numberCode: "BL" };
+
+/** Kunci dokumen lalu baca isinya; keadaan selalu dibaca setelah kunci didapat. */
+export async function lockDraft(tx: Tx, ctx: PurchaseCtx, kind: DraftKind, id: number) {
+  await lockDocument(tx, id);
+  const doc = await tx.document.findFirst({
+    where: { id, type: kind.type, branchId: ctx.branch.id },
+    include: { lines: { orderBy: { lineNo: "asc" } } },
+  });
+  if (!doc) throw new PurchaseError(`${kind.label} tidak ditemukan.`);
+  return doc;
+}
+
+/**
+ * Simpan draf pesanan atau faktur. id null = dokumen baru; kunci yang sama tidak membuat dokumen kedua.
+ * extra = kolom tambahan milik jenis dokumen, dihitung setelah isian lolos pemeriksaan.
+ */
+export async function saveDraft(
+  tx: Tx,
+  ctx: PurchaseCtx,
+  kind: DraftKind,
+  p: { id: number | null; clientKey: string; input: DraftInput; extra?: (date: Date) => Promise<{ sourceId: number | null; dueDate: Date | null }> },
+): Promise<{ id: number; number: string }> {
+  const { branch, userId } = ctx;
+  if (p.id === null) {
+    await advisoryLock(tx, `beli:${p.clientKey}`);
+    const twin = await tx.document.findUnique({ where: { clientKey: p.clientKey }, select: { id: true, number: true, type: true, branchId: true, userId: true } });
+    if (twin) {
+      if (twin.type !== kind.type || twin.branchId !== branch.id || twin.userId !== userId) throw new PurchaseError("Kunci dokumen sudah dipakai, muat ulang halaman.");
+      return { id: twin.id, number: twin.number };
+    }
+  } else if ((await lockDraft(tx, ctx, kind, p.id)).status !== "DRAFT") {
+    throw new PurchaseError(`Hanya ${kind.label.toLowerCase()} draf yang bisa diubah.`);
+  }
+  const date = documentDate(p.input.date, branch.timezone);
+  const { head, lines } = draftData(p.input, await priceDraft(tx, ctx, p.input), date);
+  const data = { ...head, ...(await p.extra?.(date)), lines: { create: lines } };
+  const select = { id: true, number: true } as const;
+  if (p.id !== null) {
+    await tx.documentLine.deleteMany({ where: { documentId: p.id } });
+    return tx.document.update({ where: { id: p.id }, data, select });
+  }
+  const number = await nextNumber(tx, branch, kind.numberCode, date);
+  return tx.document.create({ data: { ...data, number, type: kind.type, status: "DRAFT", branchId: branch.id, userId, clientKey: p.clientKey }, select });
+}
+
+export async function deleteDraft(tx: Tx, ctx: PurchaseCtx, kind: DraftKind, id: number): Promise<void> {
+  const doc = await lockDraft(tx, ctx, kind, id);
+  if (doc.status !== "DRAFT") throw new PurchaseError(`${kind.label} yang sudah diposting tidak bisa dihapus. Batalkan dokumennya.`);
+  await tx.documentLine.deleteMany({ where: { documentId: id } });
+  await tx.document.delete({ where: { id } });
+}
+
+/** Hitung ulang draf yang akan diposting: item, satuan, atau supplier bisa berubah sejak disimpan. */
+export async function repriceDraft(tx: Tx, ctx: PurchaseCtx, doc: Prisma.DocumentGetPayload<{ include: { lines: true } }>): Promise<PricedDraft> {
+  const priced = await priceDraft(tx, ctx, storedDraft(doc, ctx.branch.timezone));
+  for (const [i, l] of doc.lines.entries()) {
+    if (!priced.items[i].conversion.eq(l.conversion)) throw new PurchaseError(`Item ${priced.items[i].code}: isi satuan berubah sejak draf disimpan. Simpan ulang drafnya.`);
+  }
+  if (!priced.total.eq(doc.total)) throw new PurchaseError("Total berubah sejak draf disimpan. Simpan ulang drafnya.");
+  return priced;
 }
 
 /** Semua perubahan satu dokumen berjalan bergantian. Urutan kunci: faktur/retur, pesanan, stok, lalu nomor. */

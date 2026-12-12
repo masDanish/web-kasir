@@ -7,7 +7,9 @@ import { JournalError } from "../src/lib/journal";
 import { localDate } from "../src/lib/opening";
 import { prisma } from "../src/lib/prisma";
 import { parseDraft, parseMoneyInput, PurchaseError, readVoidReason, type PurchaseCtx } from "../src/lib/purchase";
+import { deleteInvoice, payableOf, postInvoice, saveInvoice, voidInvoice } from "../src/lib/purchase-invoice";
 import { closeOrder, deleteOrder, depositOf, moveDeposit, orderState, postOrder, saveOrder, voidOrder } from "../src/lib/purchase-order";
+import { postStockOut, StockError, verifyBalances, verifyLayers } from "../src/lib/stock";
 
 const D = Prisma.Decimal;
 type Tx = Prisma.TransactionClient;
@@ -23,7 +25,7 @@ async function tolak(nama: string, fn: () => unknown, potongan: string) {
     gagal++;
     console.log(`GAGAL ${nama}: seharusnya ditolak`);
   } catch (e) {
-    const ok = (e instanceof PurchaseError || e instanceof JournalError) && e.message.includes(potongan);
+    const ok = (e instanceof PurchaseError || e instanceof JournalError || e instanceof StockError) && e.message.includes(potongan);
     if (!ok) gagal++;
     console.log(`${ok ? "OK   " : "GAGAL"} ${nama}: ${e instanceof Error ? e.message : String(e)}`);
   }
@@ -203,11 +205,116 @@ async function main() {
     const x = await pesan([b1]);
     const aksi = [() => dp(x.id, tunai("1000"), "0"), () => tx((t) => voidOrder(t, ctx, x.id, "bersamaan"))];
     const r = await Promise.allSettled((i % 2 ? aksi.reverse() : aksi).map((f) => f()));
-    akhir.push(`${r.filter((y) => y.status === "fulfilled").length} ${(await dok(x.id)).status} ${(await depositOf(prisma, x.id)).balance}`);
+    const sisa = (await depositOf(prisma, x.id)).balance;
+    akhir.push(`${r.filter((y) => y.status === "fulfilled").length} ${(await dok(x.id)).status} ${sisa}`);
+    if (sisa.gt(0)) await dp(x.id, tunai(sisa.toFixed(2)), sisa.toString(), "RETURN");
   }
   const sah = ["1 VOID 0", "1 POSTED 1000"];
   cek("DP bersamaan dengan batal, 10 kali: selalu tepat satu yang berhasil", akhir.filter((a) => !sah.includes(a)).join(", ") || "sah", "sah");
   console.log(`      (DP menang ${akhir.filter((a) => a === sah[1]).length}, batal menang ${akhir.filter((a) => a === sah[0]).length})`);
+
+  // ---- 6. faktur langsung, tanpa pesanan
+  type Isi = { x?: Record<string, unknown>; po?: number; id?: number; kunci?: string; tempo?: string };
+  const draf = (lines: (Baris & { sourceLineId?: number })[], o: Isi = {}) => tx((t) => saveInvoice(t, ctx, { id: o.id ?? null, clientKey: o.kunci ?? randomUUID(), orderId: o.po ?? null, dueDate: o.tempo ?? null, input: isi(lines, o.x) }));
+  const post = (id: number, deposit = "0", payment: ReturnType<typeof tunai> | null = null) => tx((t) => postInvoice(t, ctx, { id, deposit, payment }));
+  const faktur = async (lines: (Baris & { sourceLineId?: number })[], o: Isi = {}, deposit = "0", payment: ReturnType<typeof tunai> | null = null) => { const d = await draf(lines, o); await post(d.id, deposit, payment); return d; };
+  const batalkan = (id: number) => tx((t) => voidInvoice(t, ctx, id, "salah input"));
+  const stok = async (itemId: number) => new D((await prisma.stockBalance.findUnique({ where: { itemId_warehouseId: { itemId, warehouseId: gd.id } } }))?.qty ?? 0).toString();
+  const pokok = async (id: number) => (await prisma.item.findUniqueOrThrow({ where: { id } })).costPrice.toString();
+  const akunSemua = async () => (await Promise.all([...KUNCI, "BANK"].map(async (k) => `${k} ${await saldo(k)}`))).filter((v) => !v.endsWith(" 0")).join(", ") || "semua nol";
+  const nilaiStok = async () => (await prisma.stockLayer.findMany({ where: { item: { code: { startsWith: "UJI6" } } } })).reduce((n, l) => n.add(l.qtyRemaining.mul(l.unitCost)), new D(0)).toFixed(0);
+  const keluar = (itemId: number, qty: string, refNo: string) => tx((t) => postStockOut(t, { branch: ctx.branch, refType: "POS_SALE", refNo, date: new Date(), lines: [{ itemId, warehouseId: gd.id, qty }] }));
+
+  const f1 = await draf([{ itemUnitId: A.unit, qty: "10", price: "10000" }], { x: { discount: "10", otherCost: "5000", taxMode: "EXCLUDE", taxRate: "11" } });
+  const tempo = (await dok(f1.id)).dueDate!;
+  cek("jatuh tempo dari lama kredit supplier (30 hari)", localDate(tempo, cab.timezone), geser(30));
+  cek("draf belum mengubah apa pun", `stok ${await stok(A.id)} hutang ${(await payableOf(prisma, f1.id)).balance} ${await akunSemua()}`, "stok 0 hutang 0 semua nol");
+  await tolak("bayar melebihi tagihan", () => post(f1.id, "0", tunai("104900.01")), "Paling banyak 104900.00");
+  await tolak("DP tanpa pesanan", () => post(f1.id, "1"), "dari pesanan");
+  const bersama = await Promise.allSettled([1, 2, 3].map(() => post(f1.id, "0", tunai("4900"))));
+  cek("posting 3 kali bersamaan: satu yang berhasil", `${bersama.filter((r) => r.status === "fulfilled").length} stok ${await stok(A.id)}`, "1 stok 10");
+  cek("hutang = total dikurangi bayar", (await payableOf(prisma, f1.id)).balance, "100000");
+  cek("jurnal faktur", await akunSemua(), "BELI_TUNAI -4900, BELI_KREDIT -100000, BELI_PAJAK 9900, ITEM_PERS 95000");
+  cek("harga pokok master mengikuti pembelian", await pokok(A.id), "9500");
+  await tolak("hapus faktur terposting", () => tx((t) => deleteInvoice(t, ctx, f1.id)), "tidak bisa dihapus");
+  await tolak("cabang lain membatalkan", () => tx((t) => voidInvoice(t, ctxLain, f1.id, "coba")), "tidak ditemukan");
+  const bb = await Promise.allSettled([1, 2].map(() => batalkan(f1.id)));
+  cek("batal 2 kali bersamaan: satu yang berhasil", bb.filter((r) => r.status === "fulfilled").length, 1);
+  cek("batal: stok, akun, dan uang kembali", `stok ${await stok(A.id)} ${await akunSemua()} bayar ${(await payableOf(prisma, f1.id)).paid}`, "stok 0 semua nol bayar 0");
+
+  await tolak("jatuh tempo sebelum faktur", () => draf([b1], { tempo: geser(-1) }), "Jatuh tempo");
+  const bonus = await faktur([{ itemUnitId: B.dus, qty: "2", price: "24000" }, { itemUnitId: B.unit, qty: "6", price: "0" }, { itemUnitId: J.unit, qty: "1", price: "5000" }], {}, "0", transfer("53000"));
+  cek("dus, bonus, dan jasa: lunas lewat bank", `stok ${await stok(B.id)} hutang ${(await payableOf(prisma, bonus.id)).balance} | ${await akunSemua()}`, "stok 30 hutang 0 | ITEM_PERS 48000, ITEM_HPP 5000, BANK -53000");
+  cek("bonus tidak mengubah harga pokok master", await pokok(B.id), "2000");
+  await batalkan(bonus.id);
+  const jasa = await faktur([{ itemUnitId: J.unit, qty: "1", price: "5000" }]);
+  await batalkan(jasa.id);
+  cek("faktur jasa saja bisa diposting dan dibatalkan", await akunSemua(), "semua nol");
+
+  // ---- 7. dari pesanan: 10, terima 6 lalu 4, dengan DP
+  const po2 = await pesan([{ itemUnitId: A.unit, qty: "10", price: "1000" }]);
+  const L = (await dok(po2.id)).lines[0].id;
+  await dp(po2.id, tunai("7000"), "0");
+  const dari = (qty: string, price = "1000") => [{ itemUnitId: A.unit, qty, price, sourceLineId: L }];
+  await tolak("barang di luar pesanan", () => draf([{ itemUnitId: B.unit, qty: "1", price: "1" }], { po: po2.id }), "tidak ada di pesanan");
+  await tolak("satuan berbeda", () => draf([{ itemUnitId: A.dus, qty: "1", price: "1", sourceLineId: L }], { po: po2.id }), "satuan berbeda");
+  await tolak("melebihi pesanan", () => draf(dari("10.5"), { po: po2.id }), "melebihi sisa pesanan (10)");
+  await tolak("melebihi pesanan lewat dua baris", () => draf([...dari("6"), ...dari("5")], { po: po2.id }), "melebihi sisa pesanan (10)");
+  const t6 = await draf(dari("6"), { po: po2.id });
+  const t5 = await draf(dari("5"), { po: po2.id });
+  await tolak("DP melebihi total faktur", () => post(t6.id, "6000.01"), "melebihi total faktur");
+  await post(t6.id, "5000");
+  cek("terima 6: sebagian", `${await status(po2.id)} stok ${await stok(A.id)}`, "PARTIAL stok 6");
+  cek("hutang = total - DP", (await payableOf(prisma, t6.id)).balance, "1000");
+  cek("sisa DP", (await depositOf(prisma, po2.id)).balance, "2000");
+  await tolak("draf 5 ditolak saat posting, sisa tinggal 4", () => post(t5.id), "melebihi sisa pesanan (4)");
+  await tx((t) => deleteInvoice(t, ctx, t5.id));
+  const t4 = await draf(dari("4"), { po: po2.id });
+  await tolak("DP tidak bisa dipotong dua kali", () => post(t4.id, "2000.01"), "Sisa DP pesanan hanya 2000.00");
+  await post(t4.id, "2000");
+  cek("terima 4: selesai", `${await status(po2.id)} stok ${await stok(A.id)} hutang ${(await payableOf(prisma, t4.id)).balance} sisa DP ${(await depositOf(prisma, po2.id)).balance}`, "DONE stok 10 hutang 2000 sisa DP 0");
+  cek("akun uang muka habis, hutang 3.000", `${await saldo("PO_DP")} ${await saldo("BELI_KREDIT")}`, "0 -3000");
+  await tolak("faktur lagi dari pesanan selesai", () => draf(dari("1"), { po: po2.id }), "sudah selesai");
+  await tolak("batal pesanan yang sudah diterima", () => tx((t) => voidOrder(t, ctx, po2.id, "coba")), "sudah diterima");
+  await batalkan(t4.id);
+  cek("batal faktur: pesanan terbuka lagi dan DP tersedia lagi", `${await status(po2.id)} sisa DP ${(await depositOf(prisma, po2.id)).balance} uang muka ${await saldo("PO_DP")}`, "PARTIAL sisa DP 2000 uang muka 2000");
+
+  // ---- 8. dua faktur dari pesanan yang sama diposting bersamaan
+  const [k1, k2] = [await draf(dari("3"), { po: po2.id }), await draf(dari("3"), { po: po2.id })];
+  const balap = await Promise.allSettled([post(k1.id, "2000"), post(k2.id, "2000")]);
+  cek("balapan: jumlah dan DP tidak dobel", `${balap.filter((r) => r.status === "fulfilled").length} diterima ${(await dok(po2.id)).lines[0].fulfilledQty} sisa DP ${(await depositOf(prisma, po2.id)).balance}`, "1 diterima 9 sisa DP 0");
+
+  // ---- 9. stok minus, barang terpakai, dan tanggal mundur
+  const lama = await nilaiStok();
+  cek("nilai persediaan = akun persediaan", lama, await saldo("ITEM_PERS"));
+  await keluar(A.id, "12", "UJI6-J1");
+  await prisma.journal.deleteMany({ where: { refNo: "UJI6-J1" } });
+  await tolak("batal faktur yang barangnya sudah terjual", () => batalkan(t6.id), "sudah terpakai");
+  const hppSebelum = await saldo("ITEM_HPP");
+  // 3 buah minus memakai harga pokok master 1.000; pembelian berikutnya 1.500, selisih 1.500 masuk HPP
+  const tutup = await faktur([{ itemUnitId: A.unit, qty: "5", price: "1500" }]);
+  cek("menutup stok minus: selisih HPP dijurnal", `stok ${await stok(A.id)} HPP +${new D(await saldo("ITEM_HPP")).sub(hppSebelum)}`, "stok 2 HPP +1500");
+  await tolak("batal faktur yang menutup stok minus", () => batalkan(tutup.id), "menutup stok minus");
+  await tolak("tanggal mundur setelah ada penjualan", () => faktur([b1], { x: { date: geser(-1) } }), "hitung ulang FIFO");
+  const mundur = await faktur([{ itemUnitId: B.unit, qty: "4", price: "700" }], { x: { date: geser(-1) } });
+  // B sudah pernah masuk lalu dibatalkan hari ini: pembatalan itu tidak boleh menghalangi faktur pengganti bertanggal kemarin
+  cek("tanggal mundur setelah pembatalan, tanpa penjualan, boleh", `${localDate((await dok(mundur.id)).date, cab.timezone) === geser(-1)} stok ${await stok(B.id)}`, "true stok 4");
+  await prisma.closedPeriod.create({ data: { period: "2020-01" } });
+  await tolak("periode ditutup", () => faktur([{ itemUnitId: B.unit, qty: "1", price: "1" }], { x: { date: "2020-01-15" } }), "Periode 2020-01 sudah ditutup");
+  await prisma.closedPeriod.delete({ where: { period: "2020-01" } });
+
+  // ---- 10. penolakan di tengah jalan tidak meninggalkan jejak
+  const hitung = async () => [await prisma.stockMovement.count({ where: { item: { code: { startsWith: "UJI6" } } } }), await prisma.payment.count({ where: { branchId: cab.id } }), await prisma.journal.count({ where: { branchId: cab.id } }), await pokok(B.id)].join(" ");
+  const sebelum = await hitung();
+  const gagalan = await draf([{ itemUnitId: B.unit, qty: "1", price: "9999" }]);
+  await prisma.accountMapping.delete({ where: { branchId_key: { branchId: cab.id, key: "BELI_KREDIT" } } });
+  await tolak("akun hutang belum diatur", () => post(gagalan.id, "0", tunai("1")), "BELI_KREDIT");
+  cek("semua dibatalkan bersama", `${await hitung() === sebelum} ${(await dok(gagalan.id)).status}`, "true DRAFT");
+  await prisma.accountMapping.create({ data: { branchId: cab.id, key: "BELI_KREDIT", accountId: akun.BELI_KREDIT } });
+  const barang = [A.id, B.id];
+  cek("saldo dan lapisan stok konsisten", `${(await verifyBalances(prisma, barang)).length} ${(await verifyLayers(prisma, barang)).length}`, "0 0");
+  const j = await prisma.journal.findMany({ where: { branchId: cab.id }, include: { lines: true } });
+  cek(`${j.length} jurnal semuanya seimbang`, j.filter((x) => !x.lines.reduce((n, l) => n.add(l.debit).sub(l.credit), new D(0)).isZero()).length, 0);
 }
 
 main()

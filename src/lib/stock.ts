@@ -86,8 +86,9 @@ export async function stockIn(
   if (item.type !== "GOODS") throw new StockError(`Item ${item.code} bukan barang, tidak memiliki stok.`);
 
   // SEMENTARA sampai Tugas 11: tanggal mundur di bawah pengeluaran yang sudah ada butuh hitung ulang FIFO.
+  // Pengeluaran "_VOID" dikecualikan: itu penarikan barang masuk yang lapisannya masih utuh, tidak memakai lapisan lain.
   const later = await tx.stockMovement.findFirst({
-    where: { itemId: line.itemId, warehouseId: line.warehouseId, qty: { lt: 0 }, date: { gt: ctx.date } },
+    where: { itemId: line.itemId, warehouseId: line.warehouseId, qty: { lt: 0 }, date: { gt: ctx.date }, NOT: { refType: { endsWith: "_VOID" } } },
     select: { id: true },
   });
   if (later) throw new StockError(`Item ${item.code}: sudah ada pengeluaran setelah tanggal ini; hitung ulang FIFO belum tersedia.`);

@@ -3,11 +3,8 @@
 // sisa DP harus dikembalikan sebelum PO ditutup atau dibatalkan.
 import { Prisma } from "../generated/prisma/client";
 import { assertPeriodOpen, mappedAccounts, postJournal } from "./journal";
-import { advisoryLock } from "./lock";
-import { nextNumber } from "./numbering";
 import {
-  documentDate, draftData, lockDocument, moneyAccount, priceDraft, PurchaseError, storedDraft,
-  type DraftInput, type MoneyInput, type PurchaseCtx,
+  deleteDraft, lockDraft, moneyAccount, ORDER, PurchaseError, repriceDraft, saveDraft, type DraftInput, type MoneyInput, type PurchaseCtx,
 } from "./purchase";
 
 const D = Prisma.Decimal;
@@ -44,63 +41,20 @@ export async function depositOf(db: Tx, orderId: number): Promise<Deposit> {
   return { paid, returned, used, balance: paid.sub(returned).sub(used) };
 }
 
-/** Kunci pesanan lalu baca isinya; keadaan selalu dibaca setelah kunci didapat. */
-export async function lockOrder(tx: Tx, ctx: PurchaseCtx, id: number) {
-  await lockDocument(tx, id);
-  const doc = await tx.document.findFirst({
-    where: { id, type: "PURCHASE_ORDER", branchId: ctx.branch.id },
-    include: { lines: { orderBy: { lineNo: "asc" } } },
-  });
-  if (!doc) throw new PurchaseError("Pesanan tidak ditemukan.");
-  return doc;
+export const lockOrder = (tx: Tx, ctx: PurchaseCtx, id: number) => lockDraft(tx, ctx, ORDER, id);
+
+export function saveOrder(tx: Tx, ctx: PurchaseCtx, p: { id: number | null; clientKey: string; input: DraftInput }) {
+  return saveDraft(tx, ctx, ORDER, { ...p, input: { ...p.input, lines: p.input.lines.map((l) => ({ ...l, sourceLineId: null })) } });
 }
 
-/** Simpan draf. id null = pesanan baru; kunci yang sama tidak membuat pesanan kedua. */
-export async function saveOrder(tx: Tx, ctx: PurchaseCtx, p: { id: number | null; clientKey: string; input: DraftInput }): Promise<{ id: number; number: string }> {
-  const { branch, userId } = ctx;
-  if (p.id === null) {
-    await advisoryLock(tx, `beli:${p.clientKey}`);
-    const twin = await tx.document.findUnique({ where: { clientKey: p.clientKey }, select: { id: true, number: true, type: true, branchId: true, userId: true } });
-    if (twin) {
-      if (twin.type !== "PURCHASE_ORDER" || twin.branchId !== branch.id || twin.userId !== userId) throw new PurchaseError("Kunci dokumen sudah dipakai, muat ulang halaman.");
-      return { id: twin.id, number: twin.number };
-    }
-  } else {
-    const doc = await lockOrder(tx, ctx, p.id);
-    if (doc.status !== "DRAFT") throw new PurchaseError("Hanya pesanan draf yang bisa diubah.");
-  }
-  const input = { ...p.input, lines: p.input.lines.map((l) => ({ ...l, sourceLineId: null })) };
-  const date = documentDate(input.date, branch.timezone);
-  const { head, lines } = draftData(input, await priceDraft(tx, ctx, input), date);
-  if (p.id !== null) {
-    await tx.documentLine.deleteMany({ where: { documentId: p.id } });
-    return tx.document.update({ where: { id: p.id }, data: { ...head, lines: { create: lines } }, select: { id: true, number: true } });
-  }
-  const number = await nextNumber(tx, branch, "OB", date);
-  return tx.document.create({
-    data: { ...head, number, type: "PURCHASE_ORDER", status: "DRAFT", branchId: branch.id, userId, clientKey: p.clientKey, lines: { create: lines } },
-    select: { id: true, number: true },
-  });
-}
-
-export async function deleteOrder(tx: Tx, ctx: PurchaseCtx, id: number): Promise<void> {
-  const doc = await lockOrder(tx, ctx, id);
-  if (doc.status !== "DRAFT") throw new PurchaseError("Pesanan yang sudah diposting tidak bisa dihapus. Batalkan atau tutup pesanannya.");
-  await tx.documentLine.deleteMany({ where: { documentId: id } });
-  await tx.document.delete({ where: { id } });
-}
+export const deleteOrder = (tx: Tx, ctx: PurchaseCtx, id: number) => deleteDraft(tx, ctx, ORDER, id);
 
 /** Posting: pesanan dikirim ke supplier dan tidak bisa diubah lagi. Tanpa stok dan tanpa jurnal. */
 export async function postOrder(tx: Tx, ctx: PurchaseCtx, id: number): Promise<void> {
   const doc = await lockOrder(tx, ctx, id);
   if (doc.status !== "DRAFT") throw new PurchaseError("Pesanan ini sudah diposting atau dibatalkan.");
   await assertPeriodOpen(tx, ctx.branch, doc.date);
-  // item, satuan, atau supplier bisa berubah sejak draf disimpan
-  const priced = await priceDraft(tx, ctx, storedDraft(doc, ctx.branch.timezone));
-  for (const [i, l] of doc.lines.entries()) {
-    if (!priced.items[i].conversion.eq(l.conversion)) throw new PurchaseError(`Item ${priced.items[i].code}: isi satuan berubah sejak draf disimpan. Simpan ulang drafnya.`);
-  }
-  if (!priced.total.eq(doc.total)) throw new PurchaseError("Total berubah sejak draf disimpan. Simpan ulang drafnya.");
+  await repriceDraft(tx, ctx, doc);
   await tx.document.update({ where: { id }, data: { status: "POSTED" } });
 }
 
