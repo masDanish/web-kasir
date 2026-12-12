@@ -156,10 +156,12 @@ export async function deleteStockDraft(tx: Tx, ctx: StockCtx, type: StockDocType
 
 /**
  * Muat ulang isi draf tepat sebelum diposting: item, konversi, dan gudang bisa berubah sejak disimpan.
- * Draf bertanggal hari ini memakai waktu posting, sama dengan faktur.
+ * Draf bertanggal hari ini memakai waktu posting, sama dengan faktur. Waktunya diambil SETELAH kunci stok dipegang;
+ * bila sebelumnya, transaksi lain yang selesai lebih dulu membuat dokumen ini dianggap bertanggal mundur.
  */
-export async function settleStockDraft(tx: Tx, ctx: StockCtx, doc: StockDoc): Promise<{ date: Date; lines: (StockLoaded & { lineId: number })[] }> {
+export async function settleStockDraft(tx: Tx, ctx: StockCtx, doc: StockDoc, warehouseIds: number[]): Promise<{ date: Date; lines: (StockLoaded & { lineId: number })[] }> {
   if (doc.lines.length === 0) throw new StockError("Dokumen belum punya barang.");
+  await lockStock(tx, doc.lines.flatMap((l) => warehouseIds.map((warehouseId) => ({ itemId: l.itemId, warehouseId }))));
   const date = documentDate(localDate(doc.date, ctx.branch.timezone), ctx.branch.timezone);
   const loaded = await loadStockLines(tx, doc.lines.map((l) => ({ itemUnitId: l.itemUnitId, qty: l.qty.toString(), cost: l.cost.toFixed(2) })));
   for (const [i, l] of doc.lines.entries()) {
@@ -168,9 +170,8 @@ export async function settleStockDraft(tx: Tx, ctx: StockCtx, doc: StockDoc): Pr
   return { date, lines: loaded.map((l, i) => ({ ...l, lineId: doc.lines[i].id })) };
 }
 
-/** Kunci stok, lalu tolak bila jumlah keluar melebihi saldo gudang. Baris dengan item yang sama dijumlahkan. */
-export async function requireStock(tx: Tx, warehouseId: number, lines: { itemId: number; code: string; baseQty: Dec }[], also: { itemId: number; warehouseId: number }[] = []): Promise<void> {
-  await lockStock(tx, [...lines.map((l) => ({ itemId: l.itemId, warehouseId })), ...also]);
+/** Tolak bila jumlah keluar melebihi saldo gudang. Baris dengan item yang sama dijumlahkan. Pemanggil sudah memegang lockStock. */
+export async function requireStock(tx: Tx, warehouseId: number, lines: { itemId: number; code: string; baseQty: Dec }[]): Promise<void> {
   const need = new Map<number, { code: string; qty: Dec }>();
   for (const l of lines) need.set(l.itemId, { code: l.code, qty: (need.get(l.itemId)?.qty ?? new D(0)).add(l.baseQty) });
   const have = new Map((await tx.stockBalance.findMany({ where: { warehouseId, itemId: { in: [...need.keys()] } } })).map((b) => [b.itemId, b.qty]));
@@ -183,8 +184,8 @@ export async function requireStock(tx: Tx, warehouseId: number, lines: { itemId:
 /** Posting item masuk: lapisan FIFO baru. Dr Persediaan, Kr akun Item masuk. */
 export async function postItemIn(tx: Tx, ctx: StockCtx, id: number): Promise<{ number: string }> {
   const doc = await lockStockDraft(tx, ctx, "ITEM_IN", id);
-  const { date, lines } = await settleStockDraft(tx, ctx, doc);
   const { id: warehouseId } = await ownWarehouse(tx, ctx.branch.id, doc.toWarehouseId!);
+  const { date, lines } = await settleStockDraft(tx, ctx, doc, [warehouseId]);
   const ref = { branch: ctx.branch, refType: "ITEM_IN", refNo: doc.number, date };
   const r = await postStockIn(tx, { ...ref, lines: lines.map((l) => ({ itemId: l.itemId, warehouseId, qty: l.baseQty, unitCost: l.unitCost, stockLineId: l.lineId })) });
   const acc = await itemAccounts(tx, ctx.branch.id, lines.map((l) => l.itemId));
@@ -197,8 +198,8 @@ export async function postItemIn(tx: Tx, ctx: StockCtx, id: number): Promise<{ n
 /** Posting item keluar dengan biaya FIFO. Dr akun Item keluar, Kr Persediaan. Stok tidak boleh menjadi minus. */
 export async function postItemOut(tx: Tx, ctx: StockCtx, id: number): Promise<{ number: string }> {
   const doc = await lockStockDraft(tx, ctx, "ITEM_OUT", id);
-  const { date, lines } = await settleStockDraft(tx, ctx, doc);
   const { id: warehouseId } = await ownWarehouse(tx, ctx.branch.id, doc.fromWarehouseId!);
+  const { date, lines } = await settleStockDraft(tx, ctx, doc, [warehouseId]);
   await requireStock(tx, warehouseId, lines);
   const ref = { branch: ctx.branch, refType: "ITEM_OUT", refNo: doc.number, date };
   const r = await postStockOut(tx, { ...ref, lines: lines.map((l) => ({ itemId: l.itemId, warehouseId, qty: l.baseQty, stockLineId: l.lineId })) });
@@ -216,7 +217,9 @@ export async function postItemOut(tx: Tx, ctx: StockCtx, id: number): Promise<{ 
 export async function voidStockDoc(tx: Tx, ctx: StockCtx, type: "ITEM_IN" | "ITEM_OUT" | "OPNAME", id: number, reason: string): Promise<void> {
   const doc = await lockStockDoc(tx, ctx, type, id);
   if (doc.status !== "POSTED") throw new StockError(`${STOCK_DOC[type].label} ${doc.number} ${doc.status === "VOID" ? "sudah dibatalkan" : "belum diposting"}.`);
-  const date = new Date();
+  const warehouseId = (doc.toWarehouseId ?? doc.fromWarehouseId)!;
+  await lockStock(tx, doc.lines.map((l) => ({ itemId: l.itemId, warehouseId })));
+  const date = new Date(); // setelah kunci, lihat settleStockDraft
   const ref = { branch: ctx.branch, refType: type, refNo: doc.number, date };
   // opname tanpa selisih tidak pernah menyentuh stok, jadi tidak ada yang dibalik
   if (await tx.stockPosting.findUnique({ where: { refType_refNo: { refType: type, refNo: doc.number } } })) {

@@ -1,8 +1,12 @@
 // Uji layanan persediaan Modul 8. Data uji berawalan "UJI9" dihapus otomatis.   npx tsx prisma/test-persediaan.ts
 import "dotenv/config";
 import { randomUUID } from "node:crypto";
+import { Prisma } from "../src/generated/prisma/client";
 import { localDate } from "../src/lib/opening";
 import { prisma } from "../src/lib/prisma";
+import { parseSale, postSale } from "../src/lib/pos-sale";
+import { openShift } from "../src/lib/shift";
+import { addOpnameItem, countOpnameLine, createOpname, loadOpnameItems, opnameDiff, postOpname, resetOpnameLine } from "../src/lib/stock-opname";
 import { verifyBalances, verifyLayers } from "../src/lib/stock";
 import { deleteStockDraft, parseStockDraft, postItemIn, postItemOut, saveStockDraft, voidStockDoc, type FormType, type StockCtx } from "../src/lib/stock-doc";
 import { bersihkan, cek, hitung, nilaiStok, saldo, siapkan, stok, tolak, tx } from "./uji-stok-data";
@@ -82,9 +86,112 @@ async function ujiMasukKeluar({ A, B, barang }: Data) {
   cek("hapus draf", await prisma.stockDocument.count({ where: { id: lebih.id } }), 0);
 }
 
+const jual = (d: Data, itemUnitId: number, qty: number, g = d.A.gudang[0]) =>
+  tx((t) => postSale(t, { branch: d.A.ctx.branch, userId: d.A.ctx.userId, canDiscount: false }, parseSale({ clientKey: randomUUID(), warehouseId: g, expectedTotal: String(5000 * qty), payments: [{ method: "CASH", amount: String(5000 * qty) }], lines: [{ itemUnitId, qty: String(qty) }] })));
+
+async function ujiOpname(d: Data) {
+  console.log("\n== Opname ==");
+  const { A, B, barang } = d;
+  const [a, b, c] = barang;
+  const [g1] = A.gudang;
+  const { ctx, akun } = A;
+  const cab = ctx.branch.id;
+  await tx((t) => openShift(t, { branchId: cab, userId: ctx.userId, openingCash: new Prisma.Decimal(0) }));
+  const isi = await simpan(ctx, "ITEM_IN", g1, [[a.pcs, "1", "1000"], [c.pcs, "5", "2000"]]); // a: 19 + 1 = 20, b: 10, c: 5
+  await tx((t) => postItemIn(t, ctx, isi.id));
+
+  const lembar = async (units: number[]) => {
+    const o = await tx((t) => createOpname(t, ctx, { clientKey: randomUUID(), warehouseId: g1, note: null }));
+    for (const u of units) await tx((t) => addOpnameItem(t, ctx, o.id, u));
+    const lines = await prisma.stockDocumentLine.findMany({ where: { stockDocumentId: o.id }, orderBy: { id: "asc" } });
+    return { id: o.id, baris: new Map(lines.map((l) => [l.itemId, l.id])) };
+  };
+  const hitungBarang = (o: { id: number; baris: Map<number, number> }, itemId: number, qty: string) => tx((t) => countOpnameLine(t, ctx, o.id, o.baris.get(itemId)!, qty));
+
+  const o1 = await lembar([a.pcs, b.pcs, c.pcs]);
+  await tolak("item yang sama dua kali", () => tx((t) => addOpnameItem(t, ctx, o1.id, a.dus)), "sudah ada di lembar ini");
+  await tolak("posting tanpa hitungan", () => tx((t) => postOpname(t, ctx, o1.id)), "Belum ada barang yang dihitung");
+  // fisik 18 saat sistem 20, lalu 3 terjual SETELAH dihitung
+  const h = await hitungBarang(o1, a.id, "18");
+  cek("sistem dan selisih saat dihitung", `${h.systemQty} ${h.diff}`, "20 -2");
+  await jual(d, a.pcs, 3);
+  // b terjual 2 SEBELUM dihitung: fisik yang dihitung sudah berkurang
+  await jual(d, b.pcs, 2);
+  const hb = await hitungBarang(o1, b.id, "9");
+  cek("b: sistem sudah termasuk penjualan", `${hb.systemQty} ${hb.diff}`, "8 1");
+  const sebelum = await saldo(cab, akun.OP_HPP);
+  const p = await tx((t) => postOpname(t, ctx, o1.id));
+  cek("a: 18 fisik - 3 terjual", await stok(a.id, g1), 15);
+  cek("b: lebih 1", await stok(b.id, g1), 9);
+  cek("c: tidak dihitung, tidak berubah", await stok(c.id, g1), 5);
+  cek("barang yang berubah", p.changed, 2);
+  cek("akun selisih opname: kurang 2 x 1000, lebih 1 x 900", `${sebelum} ${await saldo(cab, akun.OP_HPP)}`, "0.00 1100.00");
+  const tersimpan = await prisma.stockDocumentLine.findMany({ where: { stockDocumentId: o1.id }, orderBy: { id: "asc" } });
+  cek("dokumen menyimpan sistem, fisik, selisih", tersimpan.map((l) => `${l.systemQty}/${l.qty}/${opnameDiff(l)}`).join(" "), "20/18/-2 8/9/1");
+  const mutasi = await prisma.stockMovement.findMany({ where: { refType: "OPNAME" , stockLineId: { in: tersimpan.map((l) => l.id) } }, orderBy: { id: "asc" } });
+  cek("selisih = mutasi", mutasi.map((m) => m.qty).join(" "), "-2 1");
+  cek("persediaan = nilai stok", await saldo(cab, akun.ITEM_PERS), await nilaiStok(cab));
+
+  // dua lembar menghitung barang yang sama
+  const [o2, o3] = [await lembar([a.pcs]), await lembar([a.pcs])];
+  await hitungBarang(o2, a.id, "14");
+  await hitungBarang(o3, a.id, "14");
+  const dua = await Promise.allSettled([o2, o3].map((o) => tx((t) => postOpname(t, ctx, o.id))));
+  cek("dua opname barang sama: hanya satu masuk", `${dua.filter((x) => x.status === "fulfilled").length} ${await stok(a.id, g1)}`, "1 14");
+  const kalah = dua[0].status === "rejected" ? o2 : o3;
+  cek("pesan", (dua.find((x) => x.status === "rejected") as PromiseRejectedResult).reason.message.includes("Hitung ulang barang ini"), true);
+  await tx((t) => resetOpnameLine(t, ctx, kalah.id, kalah.baris.get(a.id)!));
+  await hitungBarang(kalah, a.id, "14");
+  const nol = await tx((t) => postOpname(t, ctx, kalah.id));
+  cek("hitung ulang: tanpa selisih, tetap bisa diposting", `${nol.changed} ${await stok(a.id, g1)}`, "0 14");
+  await tx((t) => voidStockDoc(t, ctx, "OPNAME", kalah.id, "uji batal"));
+  cek("batal opname tanpa selisih", (await prisma.stockDocument.findUniqueOrThrow({ where: { id: kalah.id } })).status, "VOID");
+
+  // pembatalan opname
+  const menang = kalah === o2 ? o3 : o2;
+  await tx((t) => voidStockDoc(t, ctx, "OPNAME", menang.id, "uji batal"));
+  cek("batal opname mengembalikan stok", await stok(a.id, g1), 15);
+  await tx((t) => voidStockDoc(t, ctx, "OPNAME", o1.id, "uji batal"));
+  cek("batal opname lebih dan kurang", `${await stok(a.id, g1)} ${await stok(b.id, g1)}`, "17 8");
+  cek("akun selisih kembali nol", await saldo(cab, akun.OP_HPP), "0.00");
+
+  // stok minus: opname menjadi cara memperbaikinya
+  await jual(d, c.pcs, 7);
+  cek("c minus", await stok(c.id, g1), -2);
+  const o4 = await lembar([c.dus]);
+  const hc = await hitungBarang(o4, c.id, "1");
+  cek("fisik 1 dus isi 7, sistem -2", `${hc.systemQty} ${hc.diff}`, "-2 9");
+  await tx((t) => postOpname(t, ctx, o4.id));
+  cek("c sesuai fisik", await stok(c.id, g1), 7);
+  cek("persediaan = nilai stok (termasuk penyesuaian HPP)", await saldo(cab, akun.ITEM_PERS), new Prisma.Decimal(await nilaiStok(cab)).sub(await selisihHpp(cab)).toFixed(2));
+
+  // penjualan beruntun selama menghitung
+  const o5 = await lembar([a.pcs]);
+  const awal = Number(await stok(a.id, g1));
+  const ramai = [jual(d, a.pcs, 1), jual(d, a.pcs, 1), hitungBarang(o5, a.id, String(awal)), jual(d, a.pcs, 1), jual(d, a.pcs, 1)];
+  const hasil = await Promise.allSettled(ramai);
+  cek("penjualan saat menghitung tidak ada yang gagal", hasil.filter((x) => x.status === "rejected").map((x) => (x as PromiseRejectedResult).reason.message).join("; "), "");
+  const sel = Number((hasil[2] as PromiseFulfilledResult<{ diff: string }>).value.diff);
+  await Promise.all([tx((t) => postOpname(t, ctx, o5.id)), jual(d, a.pcs, 1)]);
+  cek("stok akhir = awal - 5 terjual + selisih", await stok(a.id, g1), awal - 5 + sel);
+
+  const o6 = await lembar([]);
+  const m = await tx((t) => loadOpnameItems(t, ctx, o6.id, null));
+  cek("muat barang yang punya stok", `${m.added} ${m.left}`, "3 0");
+  cek("muat lagi tidak menggandakan", (await tx((t) => loadOpnameItems(t, ctx, o6.id, null))).added, 0);
+  await tolak("cabang lain", () => tx((t) => postOpname(t, B.ctx, o6.id)), "tidak ditemukan");
+  await tolak("baris lembar lain", () => tx((t) => countOpnameLine(t, ctx, o6.id, o5.baris.get(a.id)!, "1")), "Baris tidak ditemukan");
+}
+/** Nilai mutasi tidak memuat penyesuaian HPP stok minus; selisihnya ada di jurnal "_SELISIH". */
+async function selisihHpp(branchId: number) {
+  const r = await prisma.journalLine.aggregate({ _sum: { debit: true, credit: true }, where: { account: { code: { endsWith: "ITEM_HPP" } }, journal: { branchId, refType: { endsWith: "_SELISIH" } } } });
+  return new Prisma.Decimal(r._sum.debit ?? 0).sub(r._sum.credit ?? 0);
+}
+
 async function main() {
   const d = await siapkan(P);
   await ujiMasukKeluar(d);
+  await ujiOpname(d);
   const ids = d.barang.map((b) => b.id);
   cek("saldo = jumlah mutasi", (await verifyBalances(prisma, ids)).length, 0);
   cek("lapisan = saldo", (await verifyLayers(prisma, ids)).length, 0);
