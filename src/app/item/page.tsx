@@ -12,6 +12,7 @@ import { baseUnitOf, TYPE_LABEL } from "@/lib/item";
 import { pageInfo, readParams } from "@/lib/paging";
 import { prisma } from "@/lib/prisma";
 import { submit } from "./actions";
+import Link from "next/link";
 
 type Raw = string | string[] | undefined;
 type SP = Promise<{ q?: Raw; page?: Raw; saved?: Raw }>;
@@ -67,6 +68,7 @@ async function Isi({ searchParams }: { searchParams: SP }) {
                 <ChipLink href={`/item/${r.id}/satuan`}>Satuan</ChipLink>
                 <ChipLink href={`/item/${r.id}/harga`}>Harga</ChipLink>
                 <ChipLink href={`/item/${r.id}/diskon`}>Diskon</ChipLink>
+                <Link href={`/kartu-stok?item=${encodeURIComponent(r.code)}`} className="underline">Kartu stok</Link>
                 <ChipLink href={`/item/${r.id}/foto`}>Gambar</ChipLink>
                 {r.type === "ASSEMBLY" && <ChipLink href={`/item/${r.id}/rakitan`}>Komponen</ChipLink>}
               </div>

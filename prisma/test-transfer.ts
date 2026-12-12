@@ -127,7 +127,7 @@ async function main() {
   await masuk("V-1", hari(1), V.id, g1.id, "10", "1000");
   await transfer("V-T1", hari(2), V.id, g1.id, g2.id, "4");
   await prisma.$transaction((tx) => voidStock(tx, { branch: cab, refType: "UJI4T", refNo: "V-T1", date: hari(3) }));
-  cek("V: void: asal kembali", `${await saldo(V.id, g1.id)} ${await lapisan(V.id, g1.id)}`, "10.0000 6@1000/1 4@1000/1");
+  cek("V: void: asal kembali", `${await saldo(V.id, g1.id)} ${await lapisan(V.id, g1.id)}`, "10.0000 10@1000/1");
   cek("V: void: tujuan kosong", `${await saldo(V.id, g2.id)}`, "0.0000");
   await konsisten("V", V.id);
 

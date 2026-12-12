@@ -4,7 +4,7 @@ export const MENUS = [
   "satuan", "jenis", "merek", "bank", "emoney", "gudang",
   "akun", "perkiraan",
   "item", "promo",
-  "saldoawal",
+  "saldoawal", "jurnal",
 ];
 export const ACTIONS = ["view", "create", "update", "delete"];
 export const ALL = MENUS.flatMap((m) => ACTIONS.map((a) => `${m}.${a}`));

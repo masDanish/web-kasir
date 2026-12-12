@@ -11,7 +11,7 @@ import { advisoryLock } from "@/lib/lock";
 import { nextNumber } from "@/lib/numbering";
 import { startOfLocalDay } from "@/lib/opening";
 import { prisma } from "@/lib/prisma";
-import { postStockIn, StockError } from "@/lib/stock";
+import { postStockIn, StockError, StockInLine } from "@/lib/stock";
 import { itemAccounts } from "@/lib/stock-journal";
 import { voidStock } from "@/lib/stock-return";
 
@@ -141,7 +141,7 @@ export async function submit(_prev: Result, form: FormData): Promise<Result> {
     if (doc.lines.length === 0) return fail("Dokumen belum punya baris.");
     const warehouseId = doc.toWarehouseId;
 
-    const lines = [];
+    const lines: StockInLine[] = [];
     for (const l of doc.lines) {
       const conversion = new D(l.itemUnit.conversion);
       const baseQty = new D(l.qty).mul(conversion);

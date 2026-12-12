@@ -172,3 +172,45 @@ export async function reverseJournal(
   });
   return { journal, created: true };
 }
+
+/**
+ * Balik satu jurnal menurut id (untuk jurnal manual). Aman dipanggil ulang.
+ * refType pembalik "<refType>_VOID", refNo sama dengan jurnal asal (boleh kosong).
+ */
+export async function reverseJournalById(
+  tx: Tx,
+  input: { branch: BranchRef; id: number; date: Date; note?: string | null },
+): Promise<PostJournalResult> {
+  const { branch } = input;
+  await advisoryLock(tx, `journal:id:${input.id}`);
+  const head = await tx.journal.findUnique({ where: { id: input.id }, select: { refType: true, refNo: true } });
+  if (!head) throw new JournalError("Jurnal tidak ditemukan.");
+  // kunci yang sama dengan reverseJournal, agar keduanya tidak membalik jurnal yang sama bersamaan
+  if (head.refNo !== null) await advisoryLock(tx, `journal:${head.refType}:${head.refNo}`);
+
+  const original = await tx.journal.findUnique({
+    where: { id: input.id },
+    include: { lines: true, reversedBy: { select: { id: true, number: true } } },
+  });
+  if (!original) throw new JournalError("Jurnal tidak ditemukan.");
+  if (original.branchId !== branch.id) throw new JournalError("Jurnal ini milik cabang lain.");
+  if (original.reversesId !== null) throw new JournalError("Jurnal pembalik tidak bisa dibalik lagi.");
+  if (original.reversedBy) return { journal: original.reversedBy, created: false };
+
+  await assertPeriodOpen(tx, branch, input.date);
+  const number = await nextNumber(tx, branch, "JUR", input.date);
+  const journal = await tx.journal.create({
+    data: {
+      number,
+      date: input.date,
+      refType: `${original.refType}_VOID`,
+      refNo: original.refNo,
+      note: input.note ?? `Pembalik ${original.number}`,
+      branchId: branch.id,
+      reversesId: original.id,
+      lines: { create: original.lines.map((l) => ({ accountId: l.accountId, debit: l.credit, credit: l.debit })) },
+    },
+    select: { id: true, number: true },
+  });
+  return { journal, created: true };
+}

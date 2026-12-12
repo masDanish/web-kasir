@@ -1,7 +1,7 @@
 import { Prisma } from "../generated/prisma/client";
 import { assertPeriodOpen, type BranchRef } from "./journal";
 import { advisoryLock } from "./lock";
-import { openDocument, lockStock, StockError, stockIn, type DocInput } from "./stock";
+import { lockStock, openDocument, openShortageQty, StockError, stockIn, type DocInput } from "./stock";
 import { postAdjustmentJournal } from "./stock-journal";
 
 const D = Prisma.Decimal;
@@ -25,12 +25,12 @@ export type RestoreResult = {
 type Chunk =
   | { kind: "UNCOVERED"; usageId: number; qty: Dec; unitCost: Dec }
   | { kind: "COVERED"; usageId: number; qty: Dec; unitCost: Dec; actualTotal: Dec; coveredQty: Dec; movementDate: Date }
-  | { kind: "LAYER"; usageId: number; qty: Dec; unitCost: Dec; layerDate: Date };
+  | { kind: "LAYER"; usageId: number; layerId: number; qty: Dec; unitCost: Dec; layerDate: Date };
 
 /**
  * Kembalikan barang dari pengeluaran sebuah dokumen asal, dengan biaya asal.
  * qty = null berarti semua yang belum dikembalikan.
- * - Pemakaian lapisan kembali sebagai lapisan baru berbiaya dan bertanggal sama dengan lapisan asal (urutan FIFO terjaga).
+ * - Pemakaian lapisan kembali ke lapisan asalnya; bila ada kekurangan stok minus yang menunggu, kembali sebagai lapisan baru berbiaya dan bertanggal sama (menutup kekurangan lebih dulu).
  * - Kekurangan yang belum tertutup hanya menaikkan saldo (kekurangannya hilang).
  * - Kekurangan yang sudah tertutup kembali sebagai lapisan berbiaya nyata.
  * Pemanggil wajib sudah memegang lockStock.
@@ -66,7 +66,7 @@ async function restore(tx: Tx, ctx: Ctx, src: Source, qty: Dec | null, docLineId
     const ret = returned.get(u.id) ?? { unc: zero, cov: zero };
     if (u.layerId !== null) {
       const t = takeOf(D.max(u.qty.sub(ret.unc).sub(ret.cov), zero));
-      if (t.gt(0)) { chunks.push({ kind: "LAYER", usageId: u.id, qty: t, unitCost: u.unitCost, layerDate: layerDate.get(u.layerId)! }); consume(t); }
+      if (t.gt(0)) { chunks.push({ kind: "LAYER", usageId: u.id, layerId: u.layerId, qty: t, unitCost: u.unitCost, layerDate: layerDate.get(u.layerId)! }); consume(t); }
     } else {
       const unc = D.max(u.qty.sub(u.coveredQty).sub(ret.unc), zero);
       const tu = takeOf(unc);
@@ -98,6 +98,26 @@ async function restore(tx: Tx, ctx: Ctx, src: Source, qty: Dec | null, docLineId
           itemId: src.itemId, warehouseId: src.warehouseId, date: ctx.date, qty: c.qty, cost: round6(c.unitCost), value: provChunk,
           refType: ctx.refType, refNo: ctx.refNo, docLineId: docLineId ?? null,
           usages: { create: [{ layerId: null, qty: c.qty.neg(), unitCost: c.unitCost, sourceUsageId: c.usageId }] },
+        },
+      });
+      await tx.stockBalance.upsert({
+        where: { itemId_warehouseId: { itemId: src.itemId, warehouseId: src.warehouseId } },
+        update: { qty: { increment: c.qty } },
+        create: { itemId: src.itemId, warehouseId: src.warehouseId, qty: c.qty },
+      });
+      provisional = provisional.add(provChunk);
+      continue;
+    }
+    // Pemakaian lapisan kembali ke lapisan ASALNYA bila tidak ada kekurangan yang menunggu ditutup
+    // (supaya pembatalan barang masuk tetap bisa dilakukan sesudahnya). Bila ada kekurangan, jalur barang masuk
+    // dipakai agar kekurangan itu tertutup lebih dulu.
+    if (c.kind === "LAYER" && (await openShortageQty(tx, src.itemId, src.warehouseId)).isZero()) {
+      await tx.stockLayer.update({ where: { id: c.layerId }, data: { qtyRemaining: { increment: c.qty } } });
+      await tx.stockMovement.create({
+        data: {
+          itemId: src.itemId, warehouseId: src.warehouseId, date: ctx.date, qty: c.qty, cost: round6(c.unitCost), value: provChunk,
+          refType: ctx.refType, refNo: ctx.refNo, docLineId: docLineId ?? null,
+          usages: { create: [{ layerId: c.layerId, qty: c.qty.neg(), unitCost: c.unitCost, sourceUsageId: c.usageId }] },
         },
       });
       await tx.stockBalance.upsert({

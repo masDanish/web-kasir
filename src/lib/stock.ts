@@ -17,6 +17,16 @@ const OPEN_SHORTAGE = Prisma.sql`(u."qty" - u."coveredQty" - COALESCE((
 const round2 = (v: Dec) => v.toDecimalPlaces(2, D.ROUND_HALF_UP);
 const round6 = (v: Dec) => v.toDecimalPlaces(6, D.ROUND_HALF_UP);
 
+/** Total kekurangan stok minus yang masih terbuka untuk satu item di satu gudang. */
+export async function openShortageQty(tx: Tx, itemId: number, warehouseId: number): Promise<Dec> {
+  const r = await tx.$queryRaw<{ n: string }[]>`
+    SELECT COALESCE(SUM(${OPEN_SHORTAGE}), 0)::text AS n
+    FROM "StockLayerUsage" u JOIN "StockMovement" m ON m."id" = u."movementId"
+    WHERE u."layerId" IS NULL AND u."qty" > 0 AND ${OPEN_SHORTAGE} > 0
+      AND m."itemId" = ${itemId} AND m."warehouseId" = ${warehouseId}`;
+  return new D(r[0].n);
+}
+
 export type StockInLine = {
   itemId: number;
   warehouseId: number;

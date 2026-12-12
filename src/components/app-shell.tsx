@@ -28,6 +28,7 @@ const navigation: NavSection[] = [
     { label: "Merek", href: "/merek", icon: "brand", permission: "merek.view" },
     { label: "Bank", href: "/bank", icon: "bank", permission: "bank.view" },
     { label: "E-Money", href: "/emoney", icon: "emoney", permission: "emoney.view" },
+    { label: "Kartu Stok Barang", href: "/kartu-stok", icon: "≣", permission: "item.view" },
   ]},
   { title: "PERSEDIAAN", links: [
     { label: "Saldo Awal Item", href: "/saldo-awal", icon: "▤", permission: "saldoawal.view" },
@@ -35,6 +36,7 @@ const navigation: NavSection[] = [
   { title: "Akuntansi", links: [
     { label: "Daftar Akun", href: "/daftar-akun", icon: "account", permission: "akun.view" },
     { label: "Setting Perkiraan", href: "/perkiraan", icon: "settings", permission: "perkiraan.view" },
+    { label: "Jurnal", href: "/jurnal", icon: "≣", permission: "jurnal.view" },
   ]},
   { title: "Pengaturan", links: [
     { label: "Pengguna", href: "/pengguna", icon: "user", permission: "user.view" },
