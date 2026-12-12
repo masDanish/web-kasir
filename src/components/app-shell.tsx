@@ -40,6 +40,8 @@ const navigation: NavSection[] = [
   { title: "Penjualan", links: [
     { label: "Pesanan Penjualan", href: "/penjualan/pesanan", icon: "purchaseOrder", permission: "pesananjual.view" },
     { label: "Faktur Penjualan", href: "/penjualan/faktur", icon: "purchaseInvoice", permission: "penjualan.view" },
+    { label: "Retur Penjualan", href: "/penjualan/retur", icon: "purchaseReturn", permission: "returjual.view" },
+    { label: "History Harga Jual", href: "/penjualan/harga", icon: "priceHistory", permission: "penjualan.view" },
     { label: "Kasir", href: "/kasir", icon: "cashier", permission: "kasir.create" },
     { label: "Nota Kasir", href: "/kasir/nota", icon: "account", permission: "kasir.view" },
     { label: "Shift Kasir", href: "/kasir/shift", icon: "shift", permission: "kasir.view" },

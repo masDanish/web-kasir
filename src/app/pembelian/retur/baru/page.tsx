@@ -11,6 +11,7 @@ import { loadReturnable } from "@/lib/purchase-return";
 import { rp } from "../../../kasir/shift/summary";
 import { editorWarehouses, pageId } from "../../editor-data";
 import { tanggal } from "../../pesanan/parts";
+import { saveRetur } from "../actions";
 import { ReturnForm } from "../return-form";
 
 type Raw = string | string[] | undefined;
@@ -66,7 +67,7 @@ async function Isi({ searchParams }: { searchParams: SP }) {
       <p>Faktur: <b>{inv.invoiceNumber}</b> · Tanggal: <b>{tanggal(doc.date, branch.timezone)}</b> · Supplier: <b>{doc.supplier?.name ?? "-"}</b> · Sisa hutang: <b>{rp(inv.debt)}</b></p>
       {rows.every((r) => r.left === "0") ? <section className="ipos-card ipos-card-body">Semua barang di faktur ini sudah diretur.</section>
         : warehouses.length === 0 ? <section className="ipos-card ipos-card-body">Cabang ini belum punya gudang aktif.</section>
-        : <ReturnForm invoiceId={id} rows={rows} warehouses={warehouses} warehouseId={warehouses.some((w) => w.id === inv.warehouseId) ? inv.warehouseId! : warehouses[0].id} banks={banks} />}
+        : <ReturnForm side="beli" save={saveRetur} invoiceId={id} rows={rows} warehouses={warehouses} warehouseId={warehouses.some((w) => w.id === inv.warehouseId) ? inv.warehouseId! : warehouses[0].id} banks={banks} />}
     </div>
   );
 }

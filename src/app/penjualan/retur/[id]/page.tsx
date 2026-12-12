@@ -1,0 +1,101 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { ArrowLeft } from "lucide-react";
+import { ActionForm } from "@/components/action-form";
+import { AppShell } from "@/components/app-shell";
+import { ItemImage } from "@/components/item-image";
+import { Field, inputClass } from "@/components/field";
+import { Skeleton } from "@/components/skeleton";
+import { StatusBadge } from "@/components/status-badge";
+import { Prisma } from "@/generated/prisma/client";
+import { can, requirePermission } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
+import { METHOD_LABEL } from "@/lib/shift";
+import { rp, waktu } from "../../../kasir/shift/summary";
+import { DocTotals } from "../../../pembelian/doc-totals";
+import { pageId } from "../../../pembelian/editor-data";
+import { batalRetur } from "../actions";
+
+type Params = Promise<{ id: string }>;
+
+async function Isi({ params }: { params: Params }) {
+  const { user, branch } = await requirePermission("returjual.view");
+  const id = pageId((await params).id);
+  if (id === null) notFound();
+  const d = await prisma.document.findFirst({
+    where: { id, branchId: branch.id, type: "SALES_RETURN" },
+    include: {
+      user: { select: { username: true } }, customer: { select: { name: true } }, warehouse: { select: { name: true } }, voidedBy: { select: { username: true } }, source: { select: { id: true, number: true, type: true, userId: true } },
+      sales: { include: { salesperson: { select: { name: true } } }, orderBy: { position: "asc" } },
+      lines: { include: { item: { select: { code: true, name: true, image: { select: { updatedAt: true } } } }, itemUnit: { include: { unit: true } } }, orderBy: { lineNo: "asc" } },
+      allocations: { include: { payment: { include: { bank: { select: { name: true } } } } }, orderBy: { paymentId: "asc" } },
+      offsetsAsReturn: { select: { amount: true } },
+    },
+  });
+  if (!d) notFound();
+  const allow = (p: string) => can(user.role.permissions, p);
+  const offset = d.offsetsAsReturn.reduce((s, o) => s.add(o.amount), new Prisma.Decimal(0));
+  const refund = d.total.sub(offset);
+  const pos = d.source?.type === "POS_SALE";
+  // kasir hanya boleh membuka nota miliknya, sama dengan aturan di halaman nota
+  const openable = pos ? allow("kasir.view") && (allow("kasir.delete") || d.source?.userId === user.id) : allow("penjualan.view");
+  const journal = allow("jurnal.view") ? await prisma.journal.findFirst({ where: { branchId: branch.id, refType: "SALES_RETURN", refNo: d.number }, select: { id: true } }) : null;
+  return (
+    <div className="flex flex-col gap-5">
+      <Link href="/penjualan/retur" className="ipos-back-link"><ArrowLeft size={15} /> Kembali ke daftar retur</Link>
+      <section className="ipos-card">
+        <div className="ipos-card-title flex flex-wrap items-center gap-3">Retur {d.number} <StatusBadge active={d.status === "POSTED"} activeLabel="Terposting" inactiveLabel="Dibatalkan" /></div>
+        <div className="ipos-card-body flex flex-col gap-4">
+          {d.status === "VOID" && <p className="ipos-danger-text">Dibatalkan {d.voidedAt && waktu(d.voidedAt, branch.timezone)} oleh {d.voidedBy?.username ?? "-"}. Alasan: {d.voidReason}</p>}
+          <p>
+            Pelanggan: <b>{d.customer?.name ?? "Umum"}</b> · Waktu: <b>{waktu(d.date, branch.timezone)}</b> · Gudang: <b>{d.warehouse?.name ?? "-"}</b> · Dibuat oleh: <b>{d.user.username}</b>
+            {d.source && <> · {pos ? "Nota kasir" : "Faktur"}: {openable ? <Link href={`${pos ? "/kasir/nota" : "/penjualan/faktur"}/${d.source.id}`} className="ipos-link">{d.source.number}</Link> : <b>{d.source.number}</b>}</>}
+          </p>
+          {d.sales.length > 0 && <p>Komisi berkurang: {d.sales.map((s) => `${s.salesperson.name} ${rp(s.commission.abs())}`).join(", ")}</p>}
+          {d.note && <p>Catatan: {d.note}</p>}
+          <div className="ipos-table-wrap ipos-table-scroll">
+            <table className="ipos-table" aria-label="Barang">
+              <thead><tr><th>Item</th><th className="text-right">Jumlah</th><th className="text-right">Nilai per satuan (Rp)</th><th className="text-right">Jumlah Rp</th></tr></thead>
+              <tbody>
+                {d.lines.map((l) => (
+                  <tr key={l.id}>
+                    <td><div className="ipos-sales-item"><ItemImage itemId={l.itemId} version={l.item.image?.updatedAt.getTime() ?? null} name={l.item.name} size={44} /><div>{l.item.name}<small className="ipos-muted block">{l.item.code}</small></div></div></td>
+                    <td className="num">{Number(l.qty).toLocaleString("id-ID", { maximumFractionDigits: 4 })} {l.itemUnit.unit.name}</td>
+                    <td className="num">{rp(l.price)}</td>
+                    <td className="num">{rp(l.total)}</td>
+                  </tr>
+                ))}
+              </tbody>
+              <DocTotals doc={d} span={3} />
+            </table>
+          </div>
+          <p>Memotong piutang: <b>{rp(offset)}</b> · Uang kembali ke pelanggan: <b>{rp(refund)}</b></p>
+          {d.allocations.length > 0 && <ul>{d.allocations.map(({ payment: p, amount }) => <li key={p.id}>{p.number} · {waktu(p.date, branch.timezone)} · {p.direction === "OUT" ? "Dikembalikan ke pelanggan" : "Diterima lagi dari pelanggan"} · {[METHOD_LABEL[p.method], p.bank?.name, p.reference].filter(Boolean).join(" ")} · Rp{rp(amount)}</li>)}</ul>}
+          {journal && <p><Link href={`/jurnal/${journal.id}`} className="ipos-link">Lihat jurnal</Link></p>}
+        </div>
+      </section>
+      {d.status === "POSTED" && allow("returjual.delete") && (
+        <section className="ipos-card max-w-3xl">
+          <div className="ipos-card-title">Batalkan retur</div>
+          <div className="ipos-card-body flex flex-col gap-4">
+            <p>Barang keluar lagi dari gudang, jurnal dibalik, dan piutang yang dipotong muncul lagi. Ditolak bila barangnya sudah terpakai.</p>
+            <ActionForm action={batalRetur} label="Batalkan retur">
+              <input type="hidden" name="id" value={d.id} />
+              <Field label="Alasan pembatalan *"><input name="reason" required minLength={3} maxLength={200} autoComplete="off" className={inputClass} /></Field>
+              {refund.gt(0) && <label className="flex items-center gap-2"><input type="checkbox" required /><span>Uang <b>{rp(refund)}</b> sudah diterima lagi dari pelanggan.</span></label>}
+            </ActionForm>
+          </div>
+        </section>
+      )}
+    </div>
+  );
+}
+
+export default function Page({ params }: { params: Params }) {
+  return (
+    <AppShell active="/penjualan/retur" title="Rincian Retur">
+      <Suspense fallback={<Skeleton />}><Isi params={params} /></Suspense>
+    </AppShell>
+  );
+}

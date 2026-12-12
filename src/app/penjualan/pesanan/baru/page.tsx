@@ -17,7 +17,7 @@ async function Isi() {
   const today = localDate(new Date(), branch.timezone);
   const tax = await readPosSettings(prisma, branch.id); // usulan awal sama dengan pajak kasir cabang ini, masih bisa diubah
   return (
-    <SalesEditor id={null} basePath="/penjualan/pesanan" warehouses={warehouses} today={today} save={savePesanan} canPrice={can(user.role.permissions, "hargajual.update")}
+    <SalesEditor id={null} basePath="/penjualan/pesanan" warehouses={warehouses} today={today} save={savePesanan} canPrice={can(user.role.permissions, "hargajual.update")} history={can(user.role.permissions, "penjualan.view")}
       initial={{ customer: null, sales: [], warehouseId: warehouses[0].id, date: today, note: "", discount: "", otherCost: "", taxMode: tax.taxMode, taxRate: tax.taxMode === "NONE" ? "" : tax.taxRate, lines: [] }} />
   );
 }

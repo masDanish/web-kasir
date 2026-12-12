@@ -25,7 +25,7 @@ async function Isi({ params }: { params: Params }) {
   const warehouses = await editorWarehouses(branch.id, d.warehouseId);
   const warehouseId = d.warehouseId ?? warehouses[0]?.id ?? 0;
   return (
-    <SalesEditor id={d.id} basePath="/penjualan/pesanan" warehouses={warehouses} today={localDate(new Date(), branch.timezone)} save={savePesanan} canPrice={can(user.role.permissions, "hargajual.update")}
+    <SalesEditor id={d.id} basePath="/penjualan/pesanan" warehouses={warehouses} today={localDate(new Date(), branch.timezone)} save={savePesanan} canPrice={can(user.role.permissions, "hargajual.update")} history={can(user.role.permissions, "penjualan.view")}
       initial={{ customer: d.customer, sales: d.sales.map((s) => s.salesperson), warehouseId, date: localDate(d.date, branch.timezone), note: d.note ?? "", ...editorTerms(d), lines: await salesEditorLines(warehouseId, d.lines) }} />
   );
 }

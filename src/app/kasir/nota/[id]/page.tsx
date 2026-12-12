@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { ArrowLeft, Printer } from "lucide-react";
+import { ArrowLeft, Printer, Undo2 } from "lucide-react";
 import { ActionForm } from "@/components/action-form";
 import { AppShell } from "@/components/app-shell";
 import { Field, inputClass } from "@/components/field";
@@ -26,10 +26,12 @@ async function Isi({ params }: { params: Params }) {
       user: { select: { username: true } }, customer: { select: { name: true } }, voidedBy: { select: { username: true } }, warehouse: { select: { name: true } },
       sales: { include: { salesperson: { select: { name: true } } }, orderBy: { position: "asc" } },
       lines: { include: { item: { select: { code: true, name: true } }, itemUnit: { include: { unit: true } } }, orderBy: { lineNo: "asc" } },
+      derived: { where: { type: "SALES_RETURN" }, select: { id: true, number: true, date: true, status: true, total: true }, orderBy: { id: "asc" } },
       allocations: { include: { payment: { include: { bank: { select: { name: true } }, eMoney: { select: { name: true } } } } }, orderBy: { paymentId: "asc" } },
     },
   });
   if (!d) notFound();
+  const hasReturn = d.derived.some((r) => r.status === "POSTED");
   const payments = d.allocations.map((a) => a.payment);
   const cash = payments.filter((p) => p.direction === "IN" && p.method === "CASH").reduce((s, p) => s.add(p.amount), new Prisma.Decimal(0));
   const other = d.total.sub(cash);
@@ -87,7 +89,11 @@ async function Isi({ params }: { params: Params }) {
               </tbody>
             </table>
           </div>
-          <div><a href={`/kasir/struk/${d.id}?ulang=1`} target="_blank" rel="noreferrer" className="ipos-btn"><Printer size={15} /> Cetak ulang</a></div>
+          {d.derived.length > 0 && <div><p>Retur dari nota ini:</p><ul>{d.derived.map((r) => <li key={r.id}>{can(user.role.permissions, "returjual.view") ? <Link href={`/penjualan/retur/${r.id}`} className="ipos-link">{r.number}</Link> : <b>{r.number}</b>} · {waktu(r.date, branch.timezone)} · Rp{rp(r.total)}{r.status === "VOID" && " · Dibatalkan"}</li>)}</ul></div>}
+          <div className="flex flex-wrap gap-3">
+            <a href={`/kasir/struk/${d.id}?ulang=1`} target="_blank" rel="noreferrer" className="ipos-btn"><Printer size={15} /> Cetak ulang</a>
+            {d.status === "POSTED" && can(user.role.permissions, "returjual.create") && <Link href={`/penjualan/retur/baru?faktur=${d.id}`} className="ipos-btn"><Undo2 size={15} /> Retur barang</Link>}
+          </div>
         </div>
       </section>
 
@@ -96,7 +102,7 @@ async function Isi({ params }: { params: Params }) {
           <div className="ipos-card-title">Batalkan nota</div>
           <div className="ipos-card-body flex flex-col gap-4">
             <p>Stok kembali, jurnal dibalik, dan nota ditandai batal. Nota yang dibatalkan tidak bisa diaktifkan lagi.</p>
-            {needShift ? (
+            {hasReturn ? <p>Nota ini sudah punya retur. Batalkan returnya lebih dulu.</p> : needShift ? (
               <p className="ipos-danger-text">Nota ini dibayar tunai {rp(cash)}. Uangnya dikembalikan dari laci Anda, jadi <Link href="/kasir/shift" className="ipos-link">buka shift</Link> lebih dulu.</p>
             ) : (
               <ActionForm action={cancelSale} label="Batalkan nota">

@@ -33,7 +33,7 @@ async function Isi({ searchParams }: { searchParams: SP }) {
   if (warehouses.length === 0) return <section className="ipos-card ipos-card-body">Cabang ini belum punya gudang aktif. <Link href="/gudang" className="ipos-link">Atur gudang</Link></section>;
   const today = localDate(new Date(), branch.timezone);
   const head = { date: today, dueDate: "", note: "" };
-  const common = { id: null, invoice: true, basePath: "/penjualan/faktur", warehouses, today, save: saveFaktur, canPrice: can(user.role.permissions, "hargajual.update") };
+  const common = { id: null, invoice: true, basePath: "/penjualan/faktur", warehouses, today, save: saveFaktur, canPrice: can(user.role.permissions, "hargajual.update"), history: can(user.role.permissions, "penjualan.view") };
   if (!order) {
     const tax = await readPosSettings(prisma, branch.id); // usulan awal sama dengan pajak kasir cabang ini, masih bisa diubah
     return <SalesEditor {...common} initial={{ ...head, customer: null, sales: [], warehouseId: warehouses[0].id, discount: "", otherCost: "", taxMode: tax.taxMode, taxRate: tax.taxMode === "NONE" ? "" : tax.taxRate, lines: [] }} />;

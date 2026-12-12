@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { ArrowLeft, Pencil } from "lucide-react";
+import { ArrowLeft, Pencil, Undo2 } from "lucide-react";
 import { ActionForm } from "@/components/action-form";
 import { AppShell } from "@/components/app-shell";
 import { ItemImage } from "@/components/item-image";
@@ -89,6 +89,7 @@ async function Isi({ params }: { params: Params }) {
               {allow("penjualan.delete") && <div className="ipos-doc-delete"><ActionForm action={hapusFaktur} label="Hapus" itemKind="Draf faktur" itemName={d.number} successHref="/penjualan/faktur"><input type="hidden" name="id" value={d.id} /></ActionForm></div>}
             </div>
           )}
+          {d.status === "POSTED" && allow("returjual.create") && <div><Link href={`/penjualan/retur/baru?faktur=${d.id}`} className="ipos-btn"><Undo2 size={14} /> Retur barang</Link></div>}
           {journal && <p><Link href={`/jurnal/${journal.id}`} className="ipos-link">Lihat jurnal</Link></p>}
         </div>
       </section>

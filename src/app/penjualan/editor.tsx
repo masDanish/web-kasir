@@ -40,7 +40,7 @@ const clean = (v: string) => v.replace(/\s/g, "");
  * Formulir pesanan dan faktur penjualan. Harga, diskon otomatis, dan total selalu berasal dari server.
  * order diisi = mengirim barang dari pesanan: pelanggan, barang, satuan, dan harga mengikuti pesanan.
  */
-export function SalesEditor({ id, invoice = false, order = null, basePath, initial, warehouses, today, canPrice, save }: {
+export function SalesEditor({ id, invoice = false, order = null, basePath, initial, warehouses, today, canPrice, save, history = false }: {
   id: number | null;
   invoice?: boolean; // faktur: pelanggan boleh kosong (umum) dan stok diperiksa
   order?: { id: number; number: string } | null;
@@ -50,6 +50,7 @@ export function SalesEditor({ id, invoice = false, order = null, basePath, initi
   today: string;
   canPrice: boolean; // hak hargajual.update; server memeriksanya lagi saat disimpan
   save: (payload: unknown) => Promise<SaveResult>;
+  history?: boolean; // boleh melihat history harga jual
 }) {
   const uid = useId(); // halaman lain bisa masih tersimpan di dokumen, jadi id harus unik
   const router = useRouter();
@@ -227,7 +228,7 @@ export function SalesEditor({ id, invoice = false, order = null, basePath, initi
                   const auto = line?.source && SOURCE[line.source];
                   return (
                     <tr key={r.key}>
-                      <td><div className="ipos-sales-item"><ItemImage itemId={r.itemId} version={r.imageVersion} name={r.name} size={44} /><div>{r.name}<small className="ipos-muted block">{r.code}</small></div></div></td>
+                      <td><div className="ipos-sales-item"><ItemImage itemId={r.itemId} version={r.imageVersion} name={r.name} size={44} /><div>{r.name}<small className="ipos-muted block">{r.code}{history && <> · <a href={`/penjualan/harga?${new URLSearchParams({ item: r.code, ...(doc.customer && { pelanggan: doc.customer.name }) })}`} target="_blank" rel="noreferrer" tabIndex={-1} className="ipos-link">History harga</a></>}</small></div></div></td>
                       {order && <td className="num">{Number(r.left).toLocaleString("id-ID", { maximumFractionDigits: 4 })}</td>}
                       <td><input id={`${uid}-qty-${r.key}`} className="ipos-input ipos-buy-qty" inputMode="decimal" maxLength={14} aria-label={`Jumlah baris ${i + 1}`} aria-invalid={readQty(r.qty) === null && used.includes(r)} value={r.qty} onChange={(e) => patchRow(r.key, { qty: e.target.value })} onKeyDown={(e) => next(e, canPrice ? `${uid}-harga-${r.key}` : null)} /></td>
                       <td>
