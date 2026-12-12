@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { ArrowLeft, Pencil } from "lucide-react";
+import { ArrowLeft, PackageCheck, Pencil } from "lucide-react";
 import { ActionForm } from "@/components/action-form";
 import { AppShell } from "@/components/app-shell";
 import { Field, inputClass } from "@/components/field";
@@ -12,6 +12,7 @@ import { prisma } from "@/lib/prisma";
 import { depositOf, orderState } from "@/lib/purchase-order";
 import { METHOD_LABEL } from "@/lib/shift";
 import { rp, waktu } from "../../../kasir/shift/summary";
+import { DocTotals } from "../../doc-totals";
 import { editable } from "../../input";
 import { MoneyFields } from "../../money-fields";
 import { batalPesanan, dpPesanan, hapusPesanan, postPesanan, tutupPesanan } from "../actions";
@@ -41,10 +42,7 @@ async function Isi({ params }: { params: Params }) {
   const banks = await prisma.bank.findMany({ where: { active: true, debitAccountId: { not: null } }, select: { id: true, name: true }, orderBy: { name: "asc" } });
   const waiting = state === "WAITING" || state === "PARTIAL";
   const received = d.lines.some((l) => l.fulfilledQty.gt(0));
-  const beforeTax = d.taxMode === "EXCLUDE" ? d.total.sub(d.tax) : d.total;
-  const cut = d.subtotal.sub(beforeTax.sub(d.otherCost));
   const payments = d.allocations.map((a) => a.payment);
-  const foot = (label: React.ReactNode, value: React.ReactNode) => <tr><td colSpan={6} style={{ textAlign: "right", padding: "8px 16px" }}>{label}</td><td className="num">{value}</td></tr>;
 
   return (
     <div className="flex flex-col gap-5">
@@ -71,15 +69,12 @@ async function Isi({ params }: { params: Params }) {
                   </tr>
                 ))}
               </tbody>
-              <tfoot>
-                {foot("Subtotal", rp(d.subtotal))}
-                {d.discount && foot(`Diskon nota ${d.discount}%`, `-${rp(cut)}`)}
-                {d.taxMode !== "NONE" && foot(`${d.taxMode === "INCLUDE" ? "Termasuk pajak" : "Pajak"} ${d.taxRate.toString()}%`, rp(d.tax))}
-                {!d.otherCost.isZero() && foot("Biaya lain", rp(d.otherCost))}
-                {foot(<b>Total</b>, <b>{rp(d.total)}</b>)}
-              </tfoot>
+              <DocTotals doc={d} span={6} />
             </table>
           </div>
+          {waiting && can(user.role.permissions, "pembelian.create") && (
+            <div><Link href={`/pembelian/faktur/baru?pesanan=${d.id}`} className="ipos-btn ipos-btn-primary"><PackageCheck size={15} /> Terima barang</Link></div>
+          )}
           {state === "DRAFT" && (
             <div className="ipos-doc-actions">
               {allow("update") && <Link href={`/pembelian/pesanan/${d.id}/ubah`} className="ipos-btn"><Pencil size={14} /> Ubah</Link>}
@@ -139,7 +134,7 @@ async function Isi({ params }: { params: Params }) {
           <div className="ipos-card-title">Faktur dari pesanan ini</div>
           <div className="ipos-card-body">
             <ul className="flex flex-col gap-2">
-              {d.derived.map((f) => <li key={f.id}><b>{f.number}</b> · {tanggal(f.date, branch.timezone)} · Rp{rp(f.total)} · {f.status === "VOID" ? "Dibatalkan" : f.status === "DRAFT" ? "Draf" : "Terposting"}</li>)}
+              {d.derived.map((f) => <li key={f.id}>{can(user.role.permissions, "pembelian.view") ? <Link href={`/pembelian/faktur/${f.id}`} className="ipos-link">{f.number}</Link> : <b>{f.number}</b>} · {tanggal(f.date, branch.timezone)} · Rp{rp(f.total)} · {f.status === "VOID" ? "Dibatalkan" : f.status === "DRAFT" ? "Draf" : "Terposting"}</li>)}
             </ul>
           </div>
         </section>

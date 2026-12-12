@@ -1,0 +1,43 @@
+import type { Prisma } from "@/generated/prisma/client";
+import { prisma } from "@/lib/prisma";
+import { purchaseItems } from "@/lib/purchase-catalog";
+import type { EditorDoc, EditorLine } from "./editor";
+import { editable } from "./input";
+
+type Line = Prisma.DocumentLineGetPayload<object>;
+const qtyText = (q: Prisma.Decimal) => q.toString().replace(".", ",");
+
+/** Baris dokumen tersimpan menjadi isian formulir. */
+export async function editorLines(lines: Line[]): Promise<EditorLine[]> {
+  const items = new Map((await purchaseItems(prisma, [...new Set(lines.map((l) => l.itemId))])).map((i) => [i.itemId, i]));
+  return lines.map((l) => {
+    const { code, name, units } = items.get(l.itemId)!;
+    return { itemId: l.itemId, code, name, units, itemUnitId: l.itemUnitId, qty: qtyText(l.qty), price: editable(l.price.toFixed(2)), discount: l.discount ?? "", sourceLineId: l.sourceLineId };
+  });
+}
+
+/** Baris pesanan yang masih bersisa. draft = faktur draf yang sedang diubah; tanpa draft semua sisa diusulkan diterima. */
+export async function receiveLines(orderLines: Line[], draft: Line[] | null): Promise<EditorLine[]> {
+  const open = orderLines.filter((l) => l.qty.gt(l.fulfilledQty) || draft?.some((x) => x.sourceLineId === l.id));
+  const saved = draft ? await editorLines(draft) : [];
+  return (await editorLines(open)).map((line, i) => {
+    const left = open[i].qty.sub(open[i].fulfilledQty);
+    const mine = saved.find((x) => x.sourceLineId === open[i].id);
+    return { ...line, sourceLineId: open[i].id, left: left.toString(), qty: draft ? (mine?.qty ?? "0") : qtyText(left), price: mine?.price ?? line.price, discount: mine?.discount ?? line.discount };
+  });
+}
+
+/** Diskon, biaya, dan pajak dokumen sebagai isian formulir. */
+export const editorTerms = (d: { discount: string | null; otherCost: Prisma.Decimal; taxMode: EditorDoc["taxMode"]; taxRate: Prisma.Decimal }) => ({
+  discount: d.discount ?? "", otherCost: d.otherCost.isZero() ? "" : editable(d.otherCost.toFixed(2)), taxMode: d.taxMode, taxRate: d.taxMode === "NONE" ? "" : d.taxRate.toString(),
+});
+
+/** Gudang aktif cabang ini; gudang yang terpilih tetap terlihat walau nonaktif, dan server yang menolaknya. */
+export const editorWarehouses = (branchId: number, chosen: number | null = null) =>
+  prisma.warehouse.findMany({ where: { branchId, OR: [{ active: true }, { id: chosen ?? 0 }] }, select: { id: true, name: true }, orderBy: { id: "asc" } });
+
+/** Nomor dokumen dari alamat halaman; null bila bukan bilangan yang sah. */
+export function pageId(v: unknown): number | null {
+  const id = Number(v);
+  return Number.isInteger(id) && id > 0 && id <= 2147483647 ? id : null;
+}

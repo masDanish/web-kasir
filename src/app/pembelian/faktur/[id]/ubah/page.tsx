@@ -1,0 +1,41 @@
+import { notFound, redirect } from "next/navigation";
+import { Suspense } from "react";
+import { AppShell } from "@/components/app-shell";
+import { Skeleton } from "@/components/skeleton";
+import { requirePermission } from "@/lib/auth";
+import { localDate } from "@/lib/opening";
+import { prisma } from "@/lib/prisma";
+import { PurchaseEditor } from "../../../editor";
+import { editorLines, editorTerms, editorWarehouses, pageId, receiveLines } from "../../../editor-data";
+import { saveFaktur } from "../../actions";
+
+type Params = Promise<{ id: string }>;
+
+async function Isi({ params }: { params: Params }) {
+  const { branch } = await requirePermission("pembelian.update");
+  const id = pageId((await params).id);
+  if (id === null) notFound();
+  const lines = { orderBy: { lineNo: "asc" } } as const;
+  const d = await prisma.document.findFirst({
+    where: { id, branchId: branch.id, type: "PURCHASE" },
+    include: { supplier: { select: { id: true, name: true } }, lines, source: { include: { lines } } },
+  });
+  if (!d) notFound();
+  if (d.status !== "DRAFT") redirect(`/pembelian/faktur/${id}`);
+  const warehouses = await editorWarehouses(branch.id, d.warehouseId);
+  return (
+    <PurchaseEditor id={d.id} order={d.source && { id: d.source.id, number: d.source.number }} basePath="/pembelian/faktur" warehouses={warehouses} today={localDate(new Date(), branch.timezone)} save={saveFaktur}
+      initial={{
+        supplier: d.supplier, warehouseId: d.warehouseId ?? warehouses[0]?.id ?? 0, date: localDate(d.date, branch.timezone), dueDate: d.dueDate ? localDate(d.dueDate, branch.timezone) : "", note: d.note ?? "",
+        ...editorTerms(d), lines: d.source ? await receiveLines(d.source.lines, d.lines) : await editorLines(d.lines),
+      }} />
+  );
+}
+
+export default function Page({ params }: { params: Params }) {
+  return (
+    <AppShell active="/pembelian/faktur" title="Ubah Draf Faktur">
+      <Suspense fallback={<Skeleton />}><Isi params={params} /></Suspense>
+    </AppShell>
+  );
+}

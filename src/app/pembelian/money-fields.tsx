@@ -3,11 +3,17 @@
 import { useState } from "react";
 
 /** Isian uang keluar atau masuk: cara bayar, bank bila transfer, jumlah, dan referensi. */
-export function MoneyFields({ banks, amount, amountLabel }: { banks: { id: number; name: string }[]; amount: string; amountLabel: string }) {
+export function MoneyFields({ banks, amount, amountLabel, optional = false, onAmount }: {
+  banks: { id: number; name: string }[];
+  amount: string;
+  amountLabel: string;
+  optional?: boolean;
+  onAmount?: (text: string) => void;
+}) {
   const [method, setMethod] = useState("CASH");
   return (
     <div className="ipos-form-grid">
-      <label className="ipos-field"><span>{amountLabel}</span><input name="amount" inputMode="decimal" required maxLength={18} autoComplete="off" defaultValue={amount} /></label>
+      <label className="ipos-field"><span>{amountLabel}</span><input name="amount" inputMode="decimal" required={!optional} maxLength={18} autoComplete="off" defaultValue={amount} onChange={(e) => onAmount?.(e.target.value)} /></label>
       <label className="ipos-field"><span>Cara bayar</span>
         <select name="method" value={method} onChange={(e) => setMethod(e.target.value)}>
           <option value="CASH">Tunai</option>

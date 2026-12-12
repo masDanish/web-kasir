@@ -20,24 +20,24 @@ const REF = "PURCHASE";
 
 export type Payable = { total: Dec; paid: Dec; deposit: Dec; returned: Dec; balance: Dec };
 
+export const payableSelect = {
+  status: true, total: true,
+  allocations: { select: { amount: true, payment: { select: { direction: true } } } },
+  depositsReceived: { select: { amount: true } },
+  offsetsReceived: { where: { returnDocument: { status: "POSTED" } }, select: { amount: true } },
+} as const satisfies Prisma.DocumentSelect;
+
 /** Sisa hutang faktur = total - pembayaran - DP terpakai - retur. Faktur yang bukan POSTED tidak punya hutang. */
-export async function payableOf(db: Tx, invoiceId: number): Promise<Payable> {
+export function payableFrom(doc: Prisma.DocumentGetPayload<{ select: typeof payableSelect }>): Payable {
   const zero = new D(0);
-  const doc = await db.document.findUniqueOrThrow({
-    where: { id: invoiceId },
-    select: {
-      status: true, total: true,
-      allocations: { select: { amount: true, payment: { select: { direction: true } } } },
-      depositsReceived: { select: { amount: true } },
-      offsetsReceived: { where: { returnDocument: { status: "POSTED" } }, select: { amount: true } },
-    },
-  });
   const paid = doc.allocations.reduce((s, a) => (a.payment.direction === "OUT" ? s.add(a.amount) : s.sub(a.amount)), zero);
   const deposit = doc.depositsReceived.reduce((s, x) => s.add(x.amount), zero);
   const returned = doc.offsetsReceived.reduce((s, x) => s.add(x.amount), zero);
   const balance = doc.status === "POSTED" ? doc.total.sub(paid).sub(deposit).sub(returned) : zero;
   return { total: doc.total, paid, deposit, returned, balance };
 }
+
+export const payableOf = async (db: Tx, invoiceId: number) => payableFrom(await db.document.findUniqueOrThrow({ where: { id: invoiceId }, select: payableSelect }));
 
 type OrderDoc = Awaited<ReturnType<typeof lockOrder>>;
 type FromOrder = { itemUnitId: number; qty: Dec | string; sourceLineId: number | null };

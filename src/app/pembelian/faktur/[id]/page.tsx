@@ -1,0 +1,145 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { ArrowLeft, Pencil } from "lucide-react";
+import { ActionForm } from "@/components/action-form";
+import { AppShell } from "@/components/app-shell";
+import { Field, inputClass } from "@/components/field";
+import { Skeleton } from "@/components/skeleton";
+import { Prisma } from "@/generated/prisma/client";
+import { can, requirePermission } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
+import { payableOf } from "@/lib/purchase-invoice";
+import { depositOf } from "@/lib/purchase-order";
+import { METHOD_LABEL } from "@/lib/shift";
+import { rp, waktu } from "../../../kasir/shift/summary";
+import { DocTotals } from "../../doc-totals";
+import { pageId } from "../../editor-data";
+import { tanggal } from "../../pesanan/parts";
+import { batalFaktur, hapusFaktur } from "../actions";
+import { InvoiceBadge } from "../parts";
+import { PostForm } from "../post-form";
+
+type Params = Promise<{ id: string }>;
+const angka = (v: Prisma.Decimal) => Number(v).toLocaleString("id-ID", { maximumFractionDigits: 4 });
+
+async function Isi({ params }: { params: Params }) {
+  const { user, branch } = await requirePermission("pembelian.view");
+  const id = pageId((await params).id);
+  if (id === null) notFound();
+  const d = await prisma.document.findFirst({
+    where: { id, branchId: branch.id, type: "PURCHASE" },
+    include: {
+      user: { select: { username: true } }, supplier: { select: { name: true } }, warehouse: { select: { name: true } }, voidedBy: { select: { username: true } }, source: { select: { id: true, number: true } },
+      lines: { include: { item: { select: { code: true, name: true } }, itemUnit: { include: { unit: true } } }, orderBy: { lineNo: "asc" } },
+      allocations: { include: { payment: { include: { bank: { select: { name: true } }, user: { select: { username: true } } } } }, orderBy: { paymentId: "asc" } },
+      derived: { where: { type: "PURCHASE_RETURN" }, select: { id: true, number: true, date: true, status: true, total: true }, orderBy: { id: "asc" } },
+    },
+  });
+  if (!d) notFound();
+  const allow = (p: string) => can(user.role.permissions, p);
+  const draft = d.status === "DRAFT";
+  const due = await payableOf(prisma, d.id);
+  const depositLeft = draft && d.source ? Prisma.Decimal.max((await depositOf(prisma, d.source.id)).balance, 0) : null;
+  const banks = draft ? await prisma.bank.findMany({ where: { active: true, debitAccountId: { not: null } }, select: { id: true, name: true }, orderBy: { name: "asc" } }) : [];
+  const journal = !draft && allow("jurnal.view") ? await prisma.journal.findFirst({ where: { branchId: branch.id, refType: "PURCHASE", refNo: d.number }, select: { id: true } }) : null;
+  const hasReturn = d.derived.some((r) => r.status === "POSTED");
+
+  return (
+    <div className="flex flex-col gap-5">
+      <Link href="/pembelian/faktur" className="ipos-back-link"><ArrowLeft size={15} /> Kembali ke daftar faktur</Link>
+      <section className="ipos-card">
+        <div className="ipos-card-title flex flex-wrap items-center gap-3">Faktur {d.number} <InvoiceBadge status={d.status} balance={due.balance} /></div>
+        <div className="ipos-card-body flex flex-col gap-4">
+          {d.status === "VOID" && <p className="ipos-danger-text">Dibatalkan {d.voidedAt && waktu(d.voidedAt, branch.timezone)} oleh {d.voidedBy?.username ?? "-"}. Alasan: {d.voidReason}</p>}
+          <p>
+            Supplier: <b>{d.supplier?.name ?? "-"}</b> · Tanggal: <b>{tanggal(d.date, branch.timezone)}</b> · Jatuh tempo: <b>{d.dueDate ? tanggal(d.dueDate, branch.timezone) : "-"}</b> · Gudang: <b>{d.warehouse?.name ?? "-"}</b> · Dibuat oleh: <b>{d.user.username}</b>
+            {d.source && <> · Pesanan: {allow("pesananbeli.view") ? <Link href={`/pembelian/pesanan/${d.source.id}`} className="ipos-link">{d.source.number}</Link> : <b>{d.source.number}</b>}</>}
+          </p>
+          {d.note && <p>Catatan: {d.note}</p>}
+          <div className="ipos-table-wrap ipos-table-scroll">
+            <table className="ipos-table" aria-label="Barang">
+              <thead><tr><th>Item</th><th className="text-right">Jumlah</th><th className="text-right">Harga (Rp)</th><th>Diskon (%)</th>{!draft && <th className="text-right">HPP (Rp)</th>}<th className="text-right">Jumlah Rp</th></tr></thead>
+              <tbody>
+                {d.lines.map((l) => (
+                  <tr key={l.id}>
+                    <td>{l.item.name} <small className="ipos-muted">{l.item.code}</small></td>
+                    <td className="num">{angka(l.qty)} {l.itemUnit.unit.name}</td>
+                    <td className="num">{rp(l.price)}</td>
+                    <td>{l.discount ?? "-"}</td>
+                    {!draft && <td className="num">{rp(l.cost)}</td>}
+                    <td className="num">{rp(l.total)}</td>
+                  </tr>
+                ))}
+              </tbody>
+              <DocTotals doc={d} span={draft ? 4 : 5} />
+            </table>
+          </div>
+          {draft && (
+            <div className="ipos-doc-actions">
+              {allow("pembelian.update") && <Link href={`/pembelian/faktur/${d.id}/ubah`} className="ipos-btn"><Pencil size={14} /> Ubah</Link>}
+              {allow("pembelian.delete") && <div className="ipos-doc-delete"><ActionForm action={hapusFaktur} label="Hapus" itemKind="Draf faktur" itemName={d.number} successHref="/pembelian/faktur"><input type="hidden" name="id" value={d.id} /></ActionForm></div>}
+            </div>
+          )}
+          {journal && <p><Link href={`/jurnal/${journal.id}`} className="ipos-link">Lihat jurnal</Link></p>}
+        </div>
+      </section>
+
+      {draft && allow("pembelian.create") && (
+        <section className="ipos-card max-w-3xl">
+          <div className="ipos-card-title">Posting faktur</div>
+          <div className="ipos-card-body"><PostForm key={`${d.total}-${depositLeft}`} id={d.id} total={d.total.toFixed(2)} depositLeft={depositLeft?.gt(0) ? depositLeft.toFixed(2) : null} banks={banks} /></div>
+        </section>
+      )}
+
+      {!draft && (
+        <section className="ipos-card">
+          <div className="ipos-card-title">Tagihan</div>
+          <div className="ipos-card-body flex flex-col gap-4">
+            <p>Total: <b>{rp(due.total)}</b> · Dipotong DP: <b>{rp(due.deposit)}</b> · Dibayar: <b>{rp(due.paid)}</b> · Dipotong retur: <b>{rp(due.returned)}</b> · Sisa hutang: <b>{rp(due.balance)}</b></p>
+            {d.allocations.length > 0 && (
+              <div className="ipos-table-wrap ipos-table-scroll">
+                <table className="ipos-table" aria-label="Pembayaran">
+                  <thead><tr><th>Nomor</th><th>Waktu</th><th>Jenis</th><th>Cara bayar</th><th>Referensi</th><th>Oleh</th><th className="text-right">Nilai (Rp)</th></tr></thead>
+                  <tbody>
+                    {d.allocations.map(({ payment: p, amount }) => (
+                      <tr key={p.id}>
+                        <td>{p.number}</td><td>{waktu(p.date, branch.timezone)}</td><td>{p.direction === "OUT" ? "Bayar" : "Uang kembali"}</td>
+                        <td>{[METHOD_LABEL[p.method], p.bank?.name].filter(Boolean).join(" ")}</td><td>{p.reference ?? "-"}</td><td>{p.user.username}</td><td className="num">{rp(amount)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            {d.derived.length > 0 && <div><p>Retur dari faktur ini:</p><ul>{d.derived.map((r) => <li key={r.id}><b>{r.number}</b> · {tanggal(r.date, branch.timezone)} · Rp{rp(r.total)}{r.status === "VOID" && " · Dibatalkan"}</li>)}</ul></div>}
+          </div>
+        </section>
+      )}
+
+      {d.status === "POSTED" && allow("pembelian.delete") && (
+        <section className="ipos-card max-w-3xl">
+          <div className="ipos-card-title">Batalkan faktur</div>
+          <div className="ipos-card-body flex flex-col gap-4">
+            {hasReturn ? <p>Faktur ini sudah punya retur. Batalkan returnya lebih dulu.</p> : <>
+              <p>Stok ditarik lagi, jurnal dibalik, dan DP serta sisa pesanan dikembalikan. Ditolak bila barangnya sudah terpakai.</p>
+              <ActionForm action={batalFaktur} label="Batalkan faktur">
+                <input type="hidden" name="id" value={d.id} />
+                <Field label="Alasan pembatalan *"><input name="reason" required minLength={3} maxLength={200} autoComplete="off" className={inputClass} /></Field>
+                {due.paid.gt(0) && <label className="flex items-center gap-2"><input type="checkbox" required /><span>Pembayaran <b>{rp(due.paid)}</b> sudah diterima kembali dari supplier.</span></label>}
+              </ActionForm>
+            </>}
+          </div>
+        </section>
+      )}
+    </div>
+  );
+}
+
+export default function Page({ params }: { params: Params }) {
+  return (
+    <AppShell active="/pembelian/faktur" title="Rincian Faktur">
+      <Suspense fallback={<Skeleton />}><Isi params={params} /></Suspense>
+    </AppShell>
+  );
+}

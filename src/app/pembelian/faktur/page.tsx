@@ -1,0 +1,92 @@
+import Link from "next/link";
+import { Suspense } from "react";
+import { AppShell } from "@/components/app-shell";
+import { inputClass } from "@/components/field";
+import { AddLink } from "@/components/page-intro";
+import { Skeleton } from "@/components/skeleton";
+import type { Prisma } from "@/generated/prisma/client";
+import { can, requirePermission } from "@/lib/auth";
+import { STATUS_LABEL } from "@/lib/opening";
+import { first, pageInfo, readParams } from "@/lib/paging";
+import { prisma } from "@/lib/prisma";
+import { payableFrom, payableSelect } from "@/lib/purchase-invoice";
+import { rp } from "../../kasir/shift/summary";
+import { tanggal } from "../pesanan/parts";
+import { InvoiceBadge } from "./parts";
+
+type Raw = string | string[] | undefined;
+type SP = Promise<{ q?: Raw; page?: Raw; status?: Raw }>;
+const STATUSES = ["DRAFT", "POSTED", "VOID"] as const;
+
+async function Isi({ searchParams }: { searchParams: SP }) {
+  const { user, branch } = await requirePermission("pembelian.view");
+  const allow = (p: string) => can(user.role.permissions, p);
+  const sp = await searchParams;
+  const { q, page } = readParams(sp);
+  const status = STATUSES.find((s) => s === first(sp.status));
+  const like = { contains: q, mode: "insensitive" as const };
+  const where: Prisma.DocumentWhereInput = { branchId: branch.id, type: "PURCHASE", status, ...(q ? { OR: [{ number: like }, { supplier: { name: like } }, { source: { number: like } }] } : {}) };
+  const total = await prisma.document.count({ where });
+  const info = pageInfo(total, page);
+  const rows = await prisma.document.findMany({
+    where, orderBy: { id: "desc" }, skip: info.skip, take: info.take,
+    select: { ...payableSelect, id: true, number: true, date: true, dueDate: true, supplier: { select: { name: true } } },
+  });
+  const link = (p: number) => `/pembelian/faktur?${new URLSearchParams({ ...(q && { q }), ...(status && { status }), page: String(p) })}`;
+  return (
+    <section className="ipos-card ipos-card-body flex flex-col gap-4">
+      <div className="ipos-table-toolbar">
+        <form className="ipos-table-search flex-wrap" role="search">
+          <input name="q" defaultValue={q} maxLength={100} placeholder="Nomor faktur, pesanan, atau supplier" aria-label="Cari faktur" />
+          <select name="status" defaultValue={status ?? ""} aria-label="Status" className={inputClass} style={{ width: "auto" }}>
+            <option value="">Semua status</option>
+            {STATUSES.map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
+          </select>
+          <button type="submit" className="ipos-btn">Cari</button>
+        </form>
+        <div className="ipos-table-toolbar-end">
+          <span className="ipos-table-count">{total.toLocaleString("id-ID")} faktur</span>
+          {allow("pembelian.create") && allow("pesananbeli.view") && <Link href="/pembelian/pesanan?status=menunggu" className="ipos-btn">Terima dari pesanan</Link>}
+          {allow("pembelian.create") && <AddLink href="/pembelian/faktur/baru" label="Beli langsung" />}
+        </div>
+      </div>
+      <div className="ipos-table-wrap ipos-table-scroll">
+        <table className="ipos-table" aria-label="Faktur pembelian">
+          <thead><tr><th>Nomor</th><th>Tanggal</th><th>Supplier</th><th className="text-right">Total (Rp)</th><th className="text-right">Sisa hutang (Rp)</th><th>Jatuh tempo</th><th>Status</th><th>Aksi</th></tr></thead>
+          <tbody>
+            {rows.length === 0 ? <tr><td colSpan={8}>{q || status ? "Tidak ada faktur yang cocok." : "Belum ada faktur pembelian."}</td></tr> : rows.map((d) => {
+              const { balance } = payableFrom(d);
+              return (
+                <tr key={d.id}>
+                  <td>{d.number}</td>
+                  <td>{tanggal(d.date, branch.timezone)}</td>
+                  <td>{d.supplier?.name ?? "-"}</td>
+                  <td className="num">{rp(d.total)}</td>
+                  <td className="num">{d.status === "POSTED" ? rp(balance) : "-"}</td>
+                  <td>{balance.gt(0) && d.dueDate ? tanggal(d.dueDate, branch.timezone) : "-"}</td>
+                  <td><InvoiceBadge status={d.status} balance={balance} /></td>
+                  <td><Link href={`/pembelian/faktur/${d.id}`} className="ipos-link" aria-label={`Rincian ${d.number}`}>Rincian</Link></td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      {info.pages > 1 && (
+        <div className="flex items-center gap-3">
+          <span>Halaman {info.current} dari {info.pages}</span>
+          {info.current > 1 && <Link className="ipos-link" href={link(info.current - 1)}>Sebelumnya</Link>}
+          {info.current < info.pages && <Link className="ipos-link" href={link(info.current + 1)}>Berikutnya</Link>}
+        </div>
+      )}
+    </section>
+  );
+}
+
+export default function Page({ searchParams }: { searchParams: SP }) {
+  return (
+    <AppShell active="/pembelian/faktur" title="Faktur Pembelian" description="Barang masuk dari supplier. Saat diposting, stok bertambah dan sisa tagihan menjadi hutang.">
+      <Suspense fallback={<Skeleton />}><Isi searchParams={searchParams} /></Suspense>
+    </AppShell>
+  );
+}
