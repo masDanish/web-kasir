@@ -1,0 +1,90 @@
+// Data yang dibaca layar kasir: pencarian item bergambar dan hitungan keranjang beserta peringatan stok.
+import { Prisma } from "../generated/prisma/client";
+import { searchItems } from "./item-search";
+import { pricesOfUnit, priceCart, type Cart } from "./pos-pricing";
+import { stockNeeds } from "./pos-sale";
+import { pickUnitPrice } from "./pricing";
+import { prisma } from "./prisma";
+
+const D = Prisma.Decimal;
+
+export type PosUnit = { id: number; name: string; price: string | null }; // price: harga umum untuk 1 satuan
+export type PosItem = {
+  itemId: number;
+  code: string;
+  name: string;
+  imageVersion: number | null;
+  units: PosUnit[];
+  unitId: number; // satuan yang dipindai, atau satuan dasar
+  stock: string | null; // satuan dasar; null = bukan barang berstok
+  exact: boolean; // barcode atau kode persis: langsung masuk keranjang
+};
+
+const CATALOG = 24;
+
+/** Cari item yang boleh dijual. Kata kosong = daftar awal urut nama. */
+export async function posSearch(q: string, warehouseId: number): Promise<PosItem[]> {
+  const hits = q.trim()
+    ? (await searchItems(q, { limit: CATALOG, sellableOnly: true })).map((h) => ({ id: h.itemId, scanned: h.scannedUnitRowId, exact: h.rank === "barcode" || h.rank === "code" }))
+    : (await prisma.item.findMany({ where: { active: true, forSale: true }, select: { id: true }, orderBy: [{ name: "asc" }, { id: "asc" }], take: CATALOG }))
+        .map((i) => ({ id: i.id, scanned: null, exact: false }));
+  const items = await prisma.item.findMany({
+    where: { id: { in: hits.map((h) => h.id) } },
+    include: {
+      units: { include: { unit: true, prices: true }, orderBy: { conversion: "asc" } },
+      image: { select: { updatedAt: true } },
+      balances: { where: { warehouseId } },
+    },
+  });
+  const byId = new Map(items.map((i) => [i.id, i]));
+  return hits.flatMap((h): PosItem[] => {
+    const item = byId.get(h.id);
+    if (!item || item.units.length === 0) return [];
+    const units = item.units.map((u): PosUnit => {
+      let price: string | null = null;
+      try {
+        price = pickUnitPrice(pricesOfUnit(item, u.id), item.priceMode, 1, "1").toFixed(2);
+      } catch {
+        // harga belum diatur: ditampilkan sebagai "-" dan ditolak saat dihitung
+      }
+      return { id: u.id, name: u.unit.name, price };
+    });
+    return [{
+      itemId: item.id, code: item.code, name: item.name, imageVersion: item.image?.updatedAt.getTime() ?? null, units,
+      unitId: h.scanned ?? (item.units.find((u) => u.conversion.eq(1)) ?? item.units[0]).id,
+      stock: item.type === "GOODS" ? (item.balances[0]?.qty ?? new D(0)).toString() : null,
+      exact: h.exact,
+    }];
+  });
+}
+
+export type QuoteLine = { price: string; discount: string; source: string | null; net: string; short: boolean };
+export type Quote = { lines: QuoteLine[]; subtotal: string; discount: string; tax: string; total: string; warnings: string[] };
+
+/** Hitung keranjang untuk ditampilkan. Angka yang disimpan tetap dihitung ulang saat bayar. */
+export async function quoteCart(
+  cart: Cart,
+  ctx: { timezone: string; canDiscount: boolean; warehouseId: number },
+): Promise<Quote> {
+  const priced = await priceCart(prisma, cart, { timezone: ctx.timezone, at: new Date(), canDiscount: ctx.canDiscount });
+  const needs = (await stockNeeds(prisma, priced)).filter((n) => n.stocked);
+  const need = new Map<number, Prisma.Decimal>();
+  for (const n of needs) need.set(n.itemId, (need.get(n.itemId) ?? new D(0)).add(n.qty));
+  const items = await prisma.item.findMany({
+    where: { id: { in: [...need.keys()] } },
+    select: { id: true, code: true, name: true, balances: { where: { warehouseId: ctx.warehouseId } } },
+  });
+  const short = items.filter((i) => need.get(i.id)!.gt(i.balances[0]?.qty ?? 0));
+  const shortIds = new Set(short.map((i) => i.id));
+  const shortLines = new Set(needs.filter((n) => shortIds.has(n.itemId)).map((n) => n.line));
+  return {
+    lines: priced.lines.map((l, i) => ({
+      price: l.unitPrice.toFixed(2), discount: l.discountTiers.join("+"), source: l.discountSource, net: l.net.toFixed(2), short: shortLines.has(i),
+    })),
+    subtotal: priced.subtotal.toFixed(2),
+    discount: priced.discountAmount.toFixed(2),
+    tax: priced.tax.toFixed(2),
+    total: priced.total.toFixed(2),
+    warnings: short.map((i) => `Stok ${i.name} (${i.code}) tersisa ${(i.balances[0]?.qty ?? new D(0)).toString()}, dibutuhkan ${need.get(i.id)!.toString()}.`),
+  };
+}

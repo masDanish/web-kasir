@@ -3,7 +3,7 @@
 import { Prisma } from "../generated/prisma/client";
 import { checkDiscount } from "./discount";
 import { baseUnitOf } from "./item";
-import { computeLine, computeTotals, pickGroupItemDiscount, scalePrices, type LineResult, type TaxMode, type Totals } from "./pricing";
+import { computeLine, computeTotals, pickGroupItemDiscount, scalePrices, type LineResult, type PriceMode, type PriceRow, type TaxMode, type Totals } from "./pricing";
 import { localParts, pickPromoDiscount } from "./promo";
 
 const D = Prisma.Decimal;
@@ -73,6 +73,18 @@ export type PricedCart = Totals & {
   lines: PricedLine[];
 };
 
+type PriceList = { level: number; minQty: Prisma.Decimal; price: Prisma.Decimal }[];
+
+/** Daftar harga milik satu satuan. Mode SINGLE menyimpan harga hanya di satuan dasar, satuan lain dikali konversi. */
+export function pricesOfUnit(
+  item: { priceMode: PriceMode; units: { id: number; conversion: Prisma.Decimal; prices: PriceList }[] },
+  itemUnitId: number,
+): PriceRow[] {
+  const unit = item.units.find((u) => u.id === itemUnitId);
+  if (!unit) return [];
+  return item.priceMode === "SINGLE" ? scalePrices(baseUnitOf(item.units)?.prices ?? [], unit.conversion) : unit.prices;
+}
+
 /** Hitung seluruh keranjang dari data database. Hasil `lines` searah dengan `cart.lines`. */
 export async function priceCart(
   db: Db,
@@ -111,18 +123,13 @@ export async function priceCart(
     if (!item.forSale) throw new PosError(`Item ${item.code} tidak untuk dijual.`);
     if (item.useSerial) throw new PosError(`Item ${item.code} memakai nomor seri, belum didukung di kasir.`);
 
-    // mode SINGLE menyimpan harga hanya di satuan dasar
-    const prices = item.priceMode === "SINGLE"
-      ? scalePrices(baseUnitOf(item.units)?.prices ?? [], row.conversion)
-      : (item.units.find((u) => u.id === row.id)?.prices ?? []);
-
     let result: LineResult;
     try {
       result = computeLine({
         qty: l.qty,
         conversion: row.conversion,
         priceMode: item.priceMode,
-        prices,
+        prices: pricesOfUnit(item, row.id),
         level: customer?.group?.priceLevel ?? 1,
         discounts: [
           { source: "MANUAL", discount: l.discount },

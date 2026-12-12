@@ -1,0 +1,26 @@
+import { apiContext, can } from "@/lib/auth";
+import { quoteCart } from "@/lib/pos-catalog";
+import { parseCart, PosError } from "@/lib/pos-pricing";
+import { prisma } from "@/lib/prisma";
+
+// Hitung keranjang. Hanya membaca; tidak ada yang disimpan.
+export async function POST(req: Request) {
+  const ctx = await apiContext("kasir.create");
+  if (!ctx) return Response.json({ message: "Sesi berakhir atau tidak diizinkan. Muat ulang halaman." }, { status: 401 });
+  try {
+    const body: unknown = await req.json().catch(() => null);
+    const cart = parseCart(body);
+    const wh = (body as { warehouseId?: unknown }).warehouseId;
+    const warehouse = typeof wh === "number" && Number.isInteger(wh) && wh > 0 && wh <= 2147483647
+      ? await prisma.warehouse.findFirst({ where: { id: wh, branchId: ctx.branch.id, active: true } })
+      : null;
+    if (!warehouse) throw new PosError("Gudang tidak valid.");
+    const quote = await quoteCart(cart, {
+      timezone: ctx.branch.timezone, warehouseId: warehouse.id, canDiscount: can(ctx.user.role.permissions, "kasir.update"),
+    });
+    return Response.json(quote, { headers: { "Cache-Control": "no-store" } });
+  } catch (e) {
+    if (e instanceof PosError) return Response.json({ message: e.message }, { status: 422 });
+    throw e;
+  }
+}

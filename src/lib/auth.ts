@@ -31,3 +31,15 @@ export async function requirePermission(permission: string) {
   if (!can(context.user.role.permissions, permission)) redirect("/ditolak");
   return context;
 }
+
+/** Untuk route API: sama ketatnya dengan requirePermission, tetapi mengembalikan null alih-alih mengalihkan halaman. */
+export async function apiContext(permission: string) {
+  const session = await getSession();
+  if (!session?.branchId || !can(session.user.role.permissions, permission)) return null;
+  const link = await prisma.userBranch.findUnique({
+    where: { userId_branchId: { userId: session.userId, branchId: session.branchId } },
+    include: { branch: true },
+  });
+  if (!link?.branch.active) return null;
+  return { user: session.user, branch: link.branch };
+}

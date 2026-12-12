@@ -1,0 +1,50 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { Suspense } from "react";
+import { Skeleton } from "@/components/skeleton";
+import { can, requirePermission } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
+import { findOpenShift } from "@/lib/shift";
+import { PosLoader } from "./pos-loader";
+import { waktu } from "./shift/summary";
+
+export const metadata: Metadata = { title: "Kasir" };
+
+function Info({ title, text, href, label }: { title: string; text: string; href: string; label: string }) {
+  return (
+    <main className="ipos-pos-info">
+      <section className="ipos-card">
+        <div className="ipos-card-title">{title}</div>
+        <div className="ipos-card-body flex flex-col gap-4">
+          <p>{text}</p>
+          <div className="flex gap-3">
+            <Link href={href} className="ipos-btn ipos-btn-primary" autoFocus>{label}</Link>
+            <Link href="/" className="ipos-btn">Dashboard</Link>
+          </div>
+        </div>
+      </section>
+    </main>
+  );
+}
+
+async function Isi() {
+  const { user, branch } = await requirePermission("kasir.create");
+  const shift = await findOpenShift(prisma, branch.id, user.id);
+  if (!shift) return <Info title="Shift belum dibuka" text="Penjualan hanya bisa dilakukan saat shift terbuka." href="/kasir/shift" label="Buka shift" />;
+  const warehouses = await prisma.warehouse.findMany({ where: { branchId: branch.id, active: true }, select: { id: true, name: true }, orderBy: { id: "asc" } });
+  if (warehouses.length === 0) return <Info title="Gudang belum ada" text="Cabang ini belum punya gudang aktif, jadi stok tidak bisa dikurangi." href="/gudang" label="Atur gudang" />;
+  return (
+    <PosLoader
+      storageKey={`kasir:${branch.id}:${user.id}`}
+      branchName={branch.name}
+      cashier={user.username}
+      shiftSince={waktu(shift.openedAt, branch.timezone)}
+      warehouses={warehouses}
+      canDiscount={can(user.role.permissions, "kasir.update")}
+    />
+  );
+}
+
+export default function Page() {
+  return <Suspense fallback={<Skeleton />}><Isi /></Suspense>;
+}

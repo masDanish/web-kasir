@@ -135,7 +135,7 @@ async function loadParts(tx: Tx, rootIds: number[]): Promise<Parts> {
 type Leaf = { line: number; itemId: number; qty: Dec; stocked: boolean };
 
 /** Barang yang benar-benar keluar untuk tiap baris (rakitan diurai menjadi komponennya). */
-async function stockNeeds(tx: Tx, cart: PricedCart): Promise<Leaf[]> {
+export async function stockNeeds(tx: Tx, cart: PricedCart): Promise<Leaf[]> {
   const parts = await loadParts(tx, cart.lines.filter((l) => l.type === "ASSEMBLY").map((l) => l.itemId));
   const raw = cart.lines.flatMap((l, line): { line: number; itemId: number; qty: Dec }[] => {
     if (l.type !== "ASSEMBLY") return [{ line, itemId: l.itemId, qty: l.baseQty }];
