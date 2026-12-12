@@ -7,6 +7,7 @@ import { JournalError } from "../src/lib/journal";
 import { holdSale, listHeld, loadHeld, parseHold, removeHeld } from "../src/lib/pos-held";
 import { PosError } from "../src/lib/pos-pricing";
 import { allocate, parseSale, postSale } from "../src/lib/pos-sale";
+import { cashHints, senText, toSen } from "../src/app/kasir/money";
 import { prisma } from "../src/lib/prisma";
 import { closeShift, openShift, shiftSummary } from "../src/lib/shift";
 import { postStockIn, verifyBalances, verifyLayers } from "../src/lib/stock";
@@ -68,6 +69,9 @@ async function bersihkan() {
 
 async function main() {
   await bersihkan();
+  cek("ketikan uang", ["100000", "100.000", "1.234.567,5", "5000.50", "0"].map((x) => senText(toSen(x)!)).join(" "), "100000.00 100000.00 1234567.50 5000.50 0.00");
+  cek("ketikan uang ditolak", ["", "1.00.000", "100.0000", "1e5", "-5", "10,555", "abc"].map(toSen).join(), ",,,,,,");
+  cek("saran uang tunai", cashHints(1272500).map(senText).join(" "), "12725.00 13000.00 15000.00 20000.00 50000.00");
   const cab = await prisma.branch.create({ data: { code: "UJI5", name: "Cabang uji" } });
   const lain = await prisma.branch.create({ data: { code: "UJI5B", name: "Cabang uji lain" } });
   const gd = await prisma.warehouse.create({ data: { code: "UJI5-GD", name: "Gudang uji", branchId: cab.id } });
@@ -146,6 +150,7 @@ async function main() {
   cek("5 klik: hanya satu yang menyimpan", ganda.filter((g) => !g.alreadyPosted).length, 1);
   cek("5 klik: kembalian sama", [...new Set(ganda.map((g) => g.change.toFixed(0)))].join(), "5000");
   cek("5 klik: dokumen/bayar/jurnal/stok bertambah satu", await isiDb(), sebelum.split("/").map((x) => Number(x) + 1).join("/"));
+  await tolak("kunci sama, isi keranjang berbeda", () => jual([{ unit: B.unit, qty: "3" }], "7500", tunai("7500"), { key }), "sudah tersimpan sebagai nota");
   await tolak("kunci dipakai kasir lain", () => jual([{ unit: B.unit, qty: "2" }], "5000", tunai("10000"), { key, user: u2.id }), "kasir lain");
 
   // ---- 3. dua kasir menjual item yang sama bersamaan

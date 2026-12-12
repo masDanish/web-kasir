@@ -746,6 +746,16 @@ button { transition: background .18s ease, border-color .18s ease, box-shadow .1
 .ipos-pos-chip button { display: inline-flex; padding: 2px; cursor: pointer; }
 .ipos-pos-form { display: flex; flex-direction: column; gap: 14px; padding: 18px; }
 .ipos-pos-form h2 { font-size: 17px; font-weight: 700; }
+.ipos-pos-paybtn { margin-left: auto; min-width: 160px; justify-content: center; }
+.ipos-pos-form .ipos-pos-paytotal { border-top: 0; padding-top: 0; }
+.ipos-pos-payline { display: grid; grid-template-columns: 1.1fr 1.2fr 1.1fr 1fr auto; gap: 8px; align-items: center; }
+.ipos-pos-payline > * { min-width: 0; }
+.ipos-pos-form .ipos-pos-cash { height: 52px; font-size: 24px; font-weight: 700; text-align: right; }
+.ipos-pos-change { display: flex; align-items: baseline; justify-content: space-between; padding: 12px 16px; font-size: 17px; color: var(--success); background: var(--success-soft); border-radius: var(--radius-md); }
+.ipos-pos-change strong { font-size: 32px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.ipos-pos-change[data-kurang="true"] { color: var(--danger); background: var(--danger-soft); }
+.ipos-pos-paid h2 { display: flex; align-items: center; gap: 8px; color: var(--success); }
+@media (max-width: 560px) { .ipos-pos-payline { grid-template-columns: 1fr 1fr; } }
 .ipos-pos-held { outline: 0; }
 .ipos-pos-held .ipos-palette-row[data-active="true"] { background: var(--primary-soft); }
 .ipos-pos-held-main { flex: 1; min-width: 0; text-align: left; cursor: pointer; }

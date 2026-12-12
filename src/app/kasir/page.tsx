@@ -34,6 +34,9 @@ async function Isi() {
   const warehouses = await prisma.warehouse.findMany({ where: { branchId: branch.id, active: true }, select: { id: true, name: true }, orderBy: { id: "asc" } });
   if (warehouses.length === 0) return <Info title="Gudang belum ada" text="Cabang ini belum punya gudang aktif, jadi stok tidak bisa dikurangi." href="/gudang" label="Atur gudang" />;
   const heldCount = await prisma.document.count({ where: { type: "POS_SALE", status: "DRAFT", branchId: branch.id, userId: user.id } });
+  const pick = { where: { active: true }, select: { id: true, name: true }, orderBy: { name: "asc" as const } };
+  const banks = await prisma.bank.findMany(pick);
+  const wallets = await prisma.eMoneyProduct.findMany(pick);
   return (
     <PosLoader
       storageKey={`kasir:${branch.id}:${user.id}`}
@@ -43,6 +46,8 @@ async function Isi() {
       warehouses={warehouses}
       canDiscount={can(user.role.permissions, "kasir.update")}
       heldCount={heldCount}
+      banks={banks}
+      wallets={wallets}
     />
   );
 }

@@ -210,6 +210,10 @@ export async function postSale(
     if (old.branchId !== branch.id || old.userId !== userId || old.type !== "POS_SALE") throw new PosError("Transaksi ini milik kasir lain.");
     if (old.status === "VOID") throw new PosError("Nota ini sudah dibatalkan.");
     if (old.status === "POSTED") {
+      // jawaban pertama hilang di jalan lalu keranjang diubah: jangan anggap isi yang baru sudah tersimpan
+      if (!old.total.eq(input.expectedTotal)) {
+        throw new PosError(`Keranjang ini sudah tersimpan sebagai nota ${old.number} dengan total ${old.total.toFixed(2)}. Kosongkan keranjang untuk transaksi baru.`);
+      }
       const change = old.allocations.reduce((s, a) => (a.payment.direction === "IN" && a.payment.tendered ? s.add(a.payment.tendered).sub(a.payment.amount) : s), new D(0));
       return { documentId: old.id, number: old.number, total: old.total, change, alreadyPosted: true, shortages: [] };
     }

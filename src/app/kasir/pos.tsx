@@ -6,9 +6,10 @@ import { AlertCircle, AlertTriangle, ArrowLeft, Pause, ScanBarcode, Trash2, User
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ItemImage } from "@/components/item-image";
 import type { PosItem, Quote } from "@/lib/pos-catalog";
-import { hold } from "./actions";
+import { hold, pay } from "./actions";
 import { addItem, changeUnit, emptyCart, isDiscount, isQty, loadCart, MAX_SALES, saveCart, type CartRow, type CartState } from "./cart-store";
 import { HeldDialog, HoldDialog } from "./held";
+import { PaidDialog, PayDialog, type Option, type Paid, type PaymentOut } from "./pay-dialog";
 import { Picker } from "./picker";
 
 export type PosProps = {
@@ -19,6 +20,8 @@ export type PosProps = {
   warehouses: { id: number; name: string }[];
   canDiscount: boolean;
   heldCount: number;
+  banks: Option[];
+  wallets: Option[];
 };
 
 const rp = (v: string | null | undefined) => (v == null ? "-" : Number(v).toLocaleString("id-ID", { maximumFractionDigits: 2 }));
@@ -32,7 +35,7 @@ async function fetchItems(q: string, warehouseId: number, signal?: AbortSignal):
   return data.items;
 }
 
-export function Pos({ storageKey, branchName, cashier, shiftSince, warehouses, canDiscount, heldCount }: PosProps) {
+export function Pos({ storageKey, branchName, cashier, shiftSince, warehouses, canDiscount, heldCount, banks, wallets }: PosProps) {
   const [cart, setCart] = useState<CartState>(() => loadCart(storageKey, warehouses.map((w) => w.id)));
   const [activeId, setActiveId] = useState<number | null>(null); // itemUnitId baris aktif
   const [q, setQ] = useState("");
@@ -40,8 +43,11 @@ export function Pos({ storageKey, branchName, cashier, shiftSince, warehouses, c
   const [cursor, setCursor] = useState(-1); // -1 = belum memilih dengan panah
   const [message, setMessage] = useState<string | null>(null);
   const [answer, setAnswer] = useState<{ key: string; quote: Quote | null; error: string | null }>({ key: "", quote: null, error: null });
-  const [dialog, setDialog] = useState<"clear" | "customer" | "sales" | "hold" | "held" | null>(null);
+  const [dialog, setDialog] = useState<"clear" | "customer" | "sales" | "hold" | "held" | "pay" | "paid" | null>(null);
   const [held, setHeld] = useState(heldCount);
+  const [paying, setPaying] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
+  const [paid, setPaid] = useState<Paid | null>(null);
+  const [tick, setTick] = useState(0); // naik = muat ulang stok dan harga
   const [holding, setHolding] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
 
   const searchRef = useRef<HTMLInputElement>(null);
@@ -77,7 +83,7 @@ export function Pos({ storageKey, branchName, cashier, shiftSince, warehouses, c
       clearTimeout(t);
       ctrl.abort();
     };
-  }, [query, warehouseId]);
+  }, [query, warehouseId, tick]);
 
   const add = useCallback((item: PosItem, qty: string) => {
     setMessage(null);
@@ -160,7 +166,7 @@ export function Pos({ storageKey, branchName, cashier, shiftSince, warehouses, c
       clearTimeout(t);
       ctrl.abort();
     };
-  }, [request]);
+  }, [request, tick]);
   const fresh = request !== "" && answer.key === request;
   const quote = fresh ? answer.quote : null;
   const problem = badQty ? "Ada jumlah yang belum benar." : badDisc ? "Format diskon salah. Contoh: 10+5+2" : fresh ? answer.error : null;
@@ -185,6 +191,32 @@ export function Pos({ storageKey, branchName, cashier, shiftSince, warehouses, c
   const close = () => {
     setDialog(null);
     toSearch();
+  };
+
+  // ---------- bayar ----------
+  const askPay = () => {
+    if (!quote) return setMessage(problem ?? (rows.length === 0 ? "Keranjang masih kosong." : "Total sedang dihitung, coba lagi."));
+    setPaying({ busy: false, error: null });
+    setDialog("pay");
+  };
+  const doPay = async (payments: PaymentOut[]) => {
+    if (!quote) return;
+    setPaying({ busy: true, error: null });
+    try {
+      const r = await pay({ ...JSON.parse(request), clientKey: cart.clientKey, sales: cart.sales.map((s) => s.id), note: cart.note, payments, expectedTotal: quote.total });
+      setTick((t) => t + 1);
+      if (!r.ok) return setPaying({ busy: false, error: r.message });
+      setCart(emptyCart(warehouseId));
+      setActiveId(null);
+      setMessage(null);
+      setPaid(r);
+      setDialog("paid");
+      const res = await fetch("/api/kasir/tahan").catch(() => null); // nota tadi bisa berasal dari daftar ditahan
+      if (res?.ok) setHeld(((await res.json()) as { rows: unknown[] }).rows.length);
+    } catch {
+      // jawaban bisa hilang walau nota sudah tersimpan; kunci transaksi yang sama membuat ulangannya aman
+      setPaying({ busy: false, error: "Koneksi terputus, hasilnya belum pasti. Tekan Bayar lagi: transaksi tidak akan tercatat dua kali." });
+    }
   };
 
   // ---------- tahan dan lanjutkan ----------
@@ -227,6 +259,7 @@ export function Pos({ storageKey, branchName, cashier, shiftSince, warehouses, c
     };
     const ctrl = e.ctrlKey && !e.shiftKey && !e.altKey;
     if (e.key === "F2") toSearch();
+    else if (e.key === "F10") askPay();
     else if (e.key === "F3") setDialog("customer");
     else if (e.key === "F7") {
       if (cart.sales.length < MAX_SALES) setDialog("sales");
@@ -416,9 +449,10 @@ export function Pos({ storageKey, branchName, cashier, shiftSince, warehouses, c
               {quote && Number(quote.tax) > 0 && <><dt>Pajak</dt><dd>{rp(quote.tax)}</dd></>}
             </dl>
             <div className="ipos-pos-total" aria-live="polite"><span>Total</span><strong>{rows.length === 0 ? "0" : quote ? rp(quote.total) : "..."}</strong></div>
-            <div className="flex gap-3">
+            <div className="flex flex-wrap gap-3">
               <button type="button" className="ipos-btn" disabled={rows.length === 0} onClick={() => setDialog("clear")}><Trash2 size={15} /> Kosongkan</button>
               <button type="button" className="ipos-btn" disabled={!request} onClick={askHold}><Pause size={15} /> Tahan</button>
+              <button type="button" className="ipos-btn ipos-btn-primary ipos-pos-paybtn" disabled={!quote} onClick={askPay}>Bayar (F10)</button>
             </div>
           </div>
         </section>
@@ -430,6 +464,7 @@ export function Pos({ storageKey, branchName, cashier, shiftSince, warehouses, c
         <span><kbd className="ipos-kbd">F4</kbd> jumlah</span>
         <span><kbd className="ipos-kbd">F6</kbd> satuan</span>
         {canDiscount && <><span><kbd className="ipos-kbd">F8</kbd> diskon baris</span><span><kbd className="ipos-kbd">F9</kbd> diskon nota</span></>}
+        <span><kbd className="ipos-kbd">F10</kbd> bayar</span>
         <span><kbd className="ipos-kbd">Ctrl+S</kbd> tahan</span>
         <span><kbd className="ipos-kbd">Ctrl+O</kbd> daftar ditahan</span>
         <span><kbd className="ipos-kbd">Ctrl+Del</kbd> hapus baris</span>
@@ -446,6 +481,8 @@ export function Pos({ storageKey, branchName, cashier, shiftSince, warehouses, c
         <Picker label={`Pilih sales ke-${cart.sales.length + 1}`} kind="sales" exclude={cart.sales.map((s) => s.id)} onClose={close}
           onPick={(p) => { setCart((x) => (x.sales.length >= MAX_SALES ? x : { ...x, sales: [...x.sales, { id: p.id, name: p.name }] })); close(); }} />
       )}
+      {dialog === "pay" && quote && <PayDialog total={quote.total} banks={banks} wallets={wallets} busy={paying.busy} error={paying.error} onPay={doPay} onClose={close} />}
+      {dialog === "paid" && paid && <PaidDialog paid={paid} onClose={close} />}
       {dialog === "hold" && <HoldDialog note={cart.note} busy={holding.busy} error={holding.error} onHold={doHold} onClose={close} />}
       {dialog === "held" && <HeldDialog onResume={resume} onChanged={setHeld} onClose={close} />}
     </div>

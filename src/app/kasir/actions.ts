@@ -10,7 +10,7 @@ import { StockError } from "@/lib/stock";
 
 export type PayResult =
   | { ok: false; message: string }
-  | { ok: true; documentId: number; number: string; total: string; change: string; shortages: { code: string; qty: string }[] };
+  | { ok: true; documentId: number; number: string; total: string; change: string; alreadyPosted: boolean; shortages: { code: string; qty: string }[] };
 
 /** Bayar satu keranjang. Aman dikirim ulang dengan clientKey yang sama. */
 export async function pay(raw: unknown): Promise<PayResult> {
@@ -23,7 +23,7 @@ export async function pay(raw: unknown): Promise<PayResult> {
       { timeout: 30_000, maxWait: 10_000 },
     );
     return {
-      ok: true, documentId: r.documentId, number: r.number, total: r.total.toFixed(2), change: r.change.toFixed(2),
+      ok: true, documentId: r.documentId, number: r.number, total: r.total.toFixed(2), change: r.change.toFixed(2), alreadyPosted: r.alreadyPosted,
       shortages: r.shortages.map((s) => ({ code: s.code, qty: s.qty.toString() })),
     };
   } catch (e) {

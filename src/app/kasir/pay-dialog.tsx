@@ -1,0 +1,171 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { CheckCircle2, Plus, Trash2 } from "lucide-react";
+import { cashHints, senText, senView, toSen } from "./money";
+import { PosDialog } from "./picker";
+
+export type Option = { id: number; name: string };
+export type PaymentOut = { method: string; amount: string; bankId?: number; eMoneyId?: number; reference?: string };
+export type Paid = { number: string; total: string; change: string; alreadyPosted: boolean; shortages: { code: string; qty: string }[] };
+
+const METHODS = [
+  { value: "QRIS", label: "QRIS" }, { value: "DEBIT_CARD", label: "Kartu debit" }, { value: "CREDIT_CARD", label: "Kartu kredit" },
+  { value: "TRANSFER", label: "Transfer" }, { value: "EMONEY", label: "E-Money" },
+];
+type Line = { key: number; method: string; target: string; amount: string; reference: string };
+
+/** Pembayaran gabungan: satu isian tunai dan beberapa baris nontunai. Kembalian hanya dari tunai. */
+export function PayDialog({ total, banks, wallets, busy, error, onPay, onClose }: {
+  total: string;
+  banks: Option[];
+  wallets: Option[];
+  busy: boolean;
+  error: string | null;
+  onPay: (payments: PaymentOut[]) => void;
+  onClose: () => void;
+}) {
+  const [cash, setCash] = useState("");
+  const [lines, setLines] = useState<Line[]>([]);
+  const [local, setLocal] = useState<string | null>(null);
+  const cashRef = useRef<HTMLInputElement>(null);
+  const nextKey = useRef(1);
+
+  const totalSen = toSen(total) ?? 0;
+  const optionsOf = (method: string) => (method === "EMONEY" ? wallets : banks);
+  const nonCash = lines.reduce((s, l) => s + (toSen(l.amount) ?? 0), 0);
+  const cashSen = cash.trim() === "" ? 0 : toSen(cash);
+  const rest = totalSen - nonCash; // yang harus dibayar tunai
+  const change = (cashSen ?? 0) - rest;
+
+  // baris baru langsung difokuskan ke nilainya
+  const lastKey = lines.at(-1)?.key;
+  useEffect(() => {
+    if (lastKey === undefined) return;
+    const el = document.getElementById(`bayar-nilai-${lastKey}`) as HTMLInputElement | null;
+    el?.focus();
+    el?.select();
+  }, [lastKey]);
+
+  const patch = (key: number, p: Partial<Line>) => {
+    setLocal(null);
+    setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...p } : l)));
+  };
+  const addLine = () => {
+    const method = banks.length > 0 ? "QRIS" : "EMONEY";
+    if (optionsOf(method).length === 0) return setLocal("Belum ada bank atau e-money aktif. Tambahkan di Master data.");
+    if (rest <= 0) return setLocal("Nota sudah lunas dengan pembayaran nontunai.");
+    setLocal(null);
+    const key = nextKey.current++;
+    setLines((ls) => [...ls, { key, method, target: String(optionsOf(method)[0].id), amount: senText(rest).replace(/\.00$/, ""), reference: "" }]);
+  };
+  const removeLine = (key: number) => {
+    setLines((ls) => ls.filter((l) => l.key !== key));
+    cashRef.current?.focus();
+  };
+  const exact = () => {
+    setCash(rest > 0 ? senText(rest).replace(/\.00$/, "") : "");
+    cashRef.current?.focus();
+  };
+
+  const check = (): string | null => {
+    for (const l of lines) {
+      const label = METHODS.find((m) => m.value === l.method)!.label;
+      if (!toSen(l.amount)) return `Nilai ${label} belum benar.`;
+      if (!l.target) return `${label}: pilih ${l.method === "EMONEY" ? "produk e-money" : "bank"}.`;
+    }
+    if (cashSen === null) return "Uang diterima belum benar. Contoh: 100000 atau 100.000";
+    if (rest < 0) return "Pembayaran nontunai melebihi total. Kembalian hanya dari tunai.";
+    if (rest === 0 && cashSen > 0) return "Nota sudah lunas tanpa tunai. Kosongkan uang diterima.";
+    if (change < 0) return `Pembayaran masih kurang ${senView(-change)}.`;
+    return null;
+  };
+  const submit = () => {
+    if (busy) return;
+    const bad = check();
+    setLocal(bad);
+    if (bad) return;
+    onPay([
+      ...lines.map((l) => ({
+        method: l.method, amount: senText(toSen(l.amount)!), reference: l.reference.trim() || undefined,
+        ...(l.method === "EMONEY" ? { eMoneyId: Number(l.target) } : { bankId: Number(l.target) }),
+      })),
+      ...(cashSen ? [{ method: "CASH", amount: senText(cashSen) }] : []),
+    ]);
+  };
+
+  const onKey = (e: React.KeyboardEvent) => {
+    if (e.key === "F2") cashRef.current?.focus();
+    else if (e.key === "F3") addLine();
+    else if (e.key === "F9") exact();
+    else if (e.key === "F10") submit();
+    else if (e.key === "Delete" && e.ctrlKey) {
+      const key = Number((e.target as HTMLElement).closest<HTMLElement>("[data-baris]")?.dataset.baris);
+      if (key) removeLine(key);
+    } else return;
+    e.preventDefault();
+    e.stopPropagation();
+  };
+  const message = local ?? error;
+
+  return (
+    <PosDialog label="Pembayaran" onClose={() => { if (!busy) onClose(); }}>
+      <form className="ipos-pos-form" onKeyDown={onKey} onSubmit={(e) => { e.preventDefault(); submit(); }}>
+        <div className="ipos-pos-total ipos-pos-paytotal"><span>Total</span><strong>{senView(totalSen)}</strong></div>
+
+        {lines.map((l) => (
+          <div key={l.key} className="ipos-pos-payline" data-baris={l.key}>
+            <select className="ipos-input" aria-label="Cara bayar" value={l.method}
+              onChange={(e) => patch(l.key, { method: e.target.value, target: String(optionsOf(e.target.value)[0]?.id ?? "") })}>
+              {METHODS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
+            </select>
+            <select className="ipos-input" aria-label="Bank atau produk" value={l.target} onChange={(e) => patch(l.key, { target: e.target.value })}>
+              {optionsOf(l.method).length === 0 && <option value="">Belum ada</option>}
+              {optionsOf(l.method).map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+            </select>
+            <input id={`bayar-nilai-${l.key}`} className="ipos-input text-right" aria-label="Nilai" inputMode="decimal" autoComplete="off" value={l.amount} maxLength={20} onChange={(e) => patch(l.key, { amount: e.target.value })} />
+            <input className="ipos-input" aria-label="Nomor referensi" placeholder="Referensi" autoComplete="off" value={l.reference} maxLength={60} onChange={(e) => patch(l.key, { reference: e.target.value })} />
+            <button type="button" className="ipos-icon-btn ipos-icon-danger" aria-label="Hapus baris pembayaran" onClick={() => removeLine(l.key)}><Trash2 size={15} /></button>
+          </div>
+        ))}
+        <button type="button" className="ipos-btn self-start" onClick={addLine}><Plus size={15} /> Tambah nontunai <kbd className="ipos-kbd">F3</kbd></button>
+
+        <label className="ipos-field"><span>Uang tunai diterima{lines.length > 0 && ` (sisa ${senView(Math.max(rest, 0))})`} <kbd className="ipos-kbd">F2</kbd></span>
+          <input ref={cashRef} autoFocus className="ipos-input ipos-pos-cash" inputMode="decimal" autoComplete="off" value={cash} maxLength={20} placeholder="0"
+            onChange={(e) => { setLocal(null); setCash(e.target.value); }} />
+        </label>
+        <div className="flex flex-wrap gap-2">
+          {cashHints(rest).map((v, i) => (
+            <button key={v} type="button" className="ipos-btn" onClick={() => { setLocal(null); setCash(senText(v).replace(/\.00$/, "")); cashRef.current?.focus(); }}>
+              {i === 0 ? <>Uang pas <kbd className="ipos-kbd">F9</kbd></> : senView(v)}
+            </button>
+          ))}
+        </div>
+
+        <div className="ipos-pos-change" data-kurang={change < 0}><span>{change < 0 ? "Kurang" : "Kembalian"}</span><strong>{senView(Math.abs(change))}</strong></div>
+        {message && <p className="ipos-danger-text" role="alert">{message}</p>}
+        <div className="flex justify-end gap-3">
+          <button type="button" className="ipos-btn" disabled={busy} onClick={onClose}>Batal <kbd className="ipos-kbd">Esc</kbd></button>
+          <button type="submit" className="ipos-btn ipos-btn-primary" disabled={busy}>{busy ? "Menyimpan..." : "Bayar (Enter)"}</button>
+        </div>
+      </form>
+    </PosDialog>
+  );
+}
+
+/** Hasil pembayaran. Scan berikutnya langsung masuk ke kotak pencarian tanpa perlu menutup dialog. */
+export function PaidDialog({ paid, onClose }: { paid: Paid; onClose: () => void }) {
+  const change = toSen(paid.change) ?? 0;
+  return (
+    <PosDialog label="Transaksi selesai" onClose={onClose}>
+      <div className="ipos-pos-form ipos-pos-paid" onKeyDown={(e) => { if (e.key.length === 1 && e.key !== " " && !e.ctrlKey && !e.altKey && !e.metaKey) onClose(); }}>
+        <h2><CheckCircle2 size={20} /> Transaksi selesai</h2>
+        <p>Nota <b>{paid.number}</b> · total {senView(toSen(paid.total) ?? 0)}</p>
+        {paid.alreadyPosted && <p className="ipos-muted">Nota ini sudah tersimpan pada percobaan sebelumnya. Tidak ada transaksi ganda.</p>}
+        <div className="ipos-pos-change"><span>Kembalian</span><strong>{senView(change)}</strong></div>
+        {paid.shortages.length > 0 && <p className="ipos-pos-warn">Stok tidak cukup, dicatat minus: {paid.shortages.map((s) => `${s.code} kurang ${s.qty}`).join(", ")}</p>}
+        <button type="button" autoFocus className="ipos-btn ipos-btn-primary self-end" onClick={onClose}>Transaksi baru (Enter)</button>
+      </div>
+    </PosDialog>
+  );
+}
