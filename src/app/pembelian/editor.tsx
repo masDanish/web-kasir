@@ -34,7 +34,7 @@ const skipped = (qty: string) => /^0*([.,]0*)?$/.test(qty.trim());
  * Formulir pesanan dan faktur pembelian. Total selalu berasal dari server.
  * order diisi = menerima barang dari pesanan: supplier, barang, dan satuan mengikuti pesanan.
  */
-export function PurchaseEditor({ id, order = null, basePath, initial, warehouses, today, save }: {
+export function PurchaseEditor({ id, order = null, basePath, initial, warehouses, today, save, history = false }: {
   id: number | null;
   order?: { id: number; number: string } | null;
   basePath: string;
@@ -42,6 +42,7 @@ export function PurchaseEditor({ id, order = null, basePath, initial, warehouses
   warehouses: { id: number; name: string }[];
   today: string;
   save: (payload: unknown) => Promise<SaveResult>;
+  history?: boolean; // boleh melihat history harga beli
 }) {
   const router = useRouter();
   const [doc, setDoc] = useState(initial);
@@ -189,7 +190,7 @@ export function PurchaseEditor({ id, order = null, basePath, initial, warehouses
                   const unit = r.units.find((u) => u.id === r.itemUnitId);
                   return (
                     <tr key={r.key}>
-                      <td>{r.name}<small className="ipos-muted block">{r.code}</small></td>
+                      <td>{r.name}<small className="ipos-muted block">{r.code}{history && <> · <a href={`/pembelian/harga?item=${encodeURIComponent(r.code)}`} target="_blank" rel="noreferrer" tabIndex={-1} className="ipos-link">History harga</a></>}</small></td>
                       {order && <td className="num">{Number(r.left).toLocaleString("id-ID", { maximumFractionDigits: 4 })}</td>}
                       <td><input id={`beli-qty-${r.key}`} className="ipos-input ipos-buy-qty" inputMode="decimal" maxLength={14} aria-label={`Jumlah baris ${i + 1}`} aria-invalid={readQty(r.qty) === null && used.includes(r)} value={r.qty} onChange={(e) => patchRow(r.key, { qty: e.target.value })} onKeyDown={(e) => next(e, `beli-harga-${r.key}`)} /></td>
                       <td>

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { ArrowLeft, Pencil } from "lucide-react";
+import { ArrowLeft, Pencil, Undo2 } from "lucide-react";
 import { ActionForm } from "@/components/action-form";
 import { AppShell } from "@/components/app-shell";
 import { Field, inputClass } from "@/components/field";
@@ -43,6 +43,7 @@ async function Isi({ params }: { params: Params }) {
   const depositLeft = draft && d.source ? Prisma.Decimal.max((await depositOf(prisma, d.source.id)).balance, 0) : null;
   const banks = draft ? await prisma.bank.findMany({ where: { active: true, debitAccountId: { not: null } }, select: { id: true, name: true }, orderBy: { name: "asc" } }) : [];
   const journal = !draft && allow("jurnal.view") ? await prisma.journal.findFirst({ where: { branchId: branch.id, refType: "PURCHASE", refNo: d.number }, select: { id: true } }) : null;
+  const returnable = d.status === "POSTED" && allow("returbeli.create");
   const hasReturn = d.derived.some((r) => r.status === "POSTED");
 
   return (
@@ -81,6 +82,7 @@ async function Isi({ params }: { params: Params }) {
               {allow("pembelian.delete") && <div className="ipos-doc-delete"><ActionForm action={hapusFaktur} label="Hapus" itemKind="Draf faktur" itemName={d.number} successHref="/pembelian/faktur"><input type="hidden" name="id" value={d.id} /></ActionForm></div>}
             </div>
           )}
+          {returnable && <div><Link href={`/pembelian/retur/baru?faktur=${d.id}`} className="ipos-btn"><Undo2 size={14} /> Retur barang</Link></div>}
           {journal && <p><Link href={`/jurnal/${journal.id}`} className="ipos-link">Lihat jurnal</Link></p>}
         </div>
       </section>
@@ -112,7 +114,7 @@ async function Isi({ params }: { params: Params }) {
                 </table>
               </div>
             )}
-            {d.derived.length > 0 && <div><p>Retur dari faktur ini:</p><ul>{d.derived.map((r) => <li key={r.id}><b>{r.number}</b> · {tanggal(r.date, branch.timezone)} · Rp{rp(r.total)}{r.status === "VOID" && " · Dibatalkan"}</li>)}</ul></div>}
+            {d.derived.length > 0 && <div><p>Retur dari faktur ini:</p><ul>{d.derived.map((r) => <li key={r.id}>{allow("returbeli.view") ? <Link href={`/pembelian/retur/${r.id}`} className="ipos-link">{r.number}</Link> : <b>{r.number}</b>} · {tanggal(r.date, branch.timezone)} · Rp{rp(r.total)}{r.status === "VOID" && " · Dibatalkan"}</li>)}</ul></div>}
           </div>
         </section>
       )}

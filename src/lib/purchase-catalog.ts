@@ -13,21 +13,21 @@ export type PurchaseItem = {
   blocked: string | null; // alasan item tidak bisa dibeli
 };
 
-/** Harga beli terakhir per satuan (sebelum diskon) dari faktur yang masih berlaku. Barang gratis tidak dihitung. */
-export async function lastPrices(db: Tx, itemUnitIds: number[]): Promise<Map<number, string>> {
+/** Harga beli terakhir per satuan di satu cabang (sebelum diskon) dari faktur yang masih berlaku. Barang gratis tidak dihitung. */
+export async function lastPrices(db: Tx, branchId: number, itemUnitIds: number[]): Promise<Map<number, string>> {
   if (itemUnitIds.length === 0) return new Map();
   const rows = await db.$queryRaw<{ id: number; price: string }[]>`
     SELECT DISTINCT ON (l."itemUnitId") l."itemUnitId" AS id, l."price"::text AS price
     FROM "DocumentLine" l JOIN "Document" d ON d."id" = l."documentId"
-    WHERE l."itemUnitId" IN (${Prisma.join(itemUnitIds)}) AND l."price" > 0 AND d."type" = 'PURCHASE' AND d."status" = 'POSTED'
+    WHERE l."itemUnitId" IN (${Prisma.join(itemUnitIds)}) AND l."price" > 0 AND d."branchId" = ${branchId} AND d."type" = 'PURCHASE' AND d."status" = 'POSTED'
     ORDER BY l."itemUnitId", d."date" DESC, l."id" DESC`;
   return new Map(rows.map((r) => [r.id, r.price]));
 }
 
 /** Item untuk layar pembelian, urut sesuai itemIds. */
-export async function purchaseItems(db: Tx, itemIds: number[]): Promise<PurchaseItem[]> {
+export async function purchaseItems(db: Tx, branchId: number, itemIds: number[]): Promise<PurchaseItem[]> {
   const items = await db.item.findMany({ where: { id: { in: itemIds } }, include: { units: { include: { unit: true }, orderBy: [{ conversion: "asc" }, { id: "asc" }] } } });
-  const prices = await lastPrices(db, items.flatMap((i) => i.units.map((u) => u.id)));
+  const prices = await lastPrices(db, branchId, items.flatMap((i) => i.units.map((u) => u.id)));
   const byId = new Map(items.map((i) => [i.id, i]));
   return itemIds.flatMap((id) => {
     const i = byId.get(id);
@@ -41,8 +41,8 @@ export async function purchaseItems(db: Tx, itemIds: number[]): Promise<Purchase
   });
 }
 
-export async function purchaseSearch(q: string): Promise<PurchaseItem[]> {
+export async function purchaseSearch(branchId: number, q: string): Promise<PurchaseItem[]> {
   const hits = await searchItems(q, { limit: 20 });
   const scanned = new Map(hits.map((h) => [h.itemId, h.scannedUnitRowId]));
-  return (await purchaseItems(prisma, hits.map((h) => h.itemId))).map((i) => ({ ...i, defaultUnitId: scanned.get(i.itemId) ?? i.defaultUnitId }));
+  return (await purchaseItems(prisma, branchId, hits.map((h) => h.itemId))).map((i) => ({ ...i, defaultUnitId: scanned.get(i.itemId) ?? i.defaultUnitId }));
 }

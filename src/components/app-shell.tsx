@@ -33,6 +33,8 @@ const navigation: NavSection[] = [
   { title: "Pembelian", links: [
     { label: "Pesanan Pembelian", href: "/pembelian/pesanan", icon: "purchaseOrder", permission: "pesananbeli.view" },
     { label: "Faktur Pembelian", href: "/pembelian/faktur", icon: "purchaseInvoice", permission: "pembelian.view" },
+    { label: "Retur Pembelian", href: "/pembelian/retur", icon: "purchaseReturn", permission: "returbeli.view" },
+    { label: "History Harga Beli", href: "/pembelian/harga", icon: "priceHistory", permission: "pembelian.view" },
   ]},
   { title: "Penjualan", links: [
     { label: "Kasir", href: "/kasir", icon: "cashier", permission: "kasir.create" },

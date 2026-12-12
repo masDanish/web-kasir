@@ -1,0 +1,80 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { ArrowLeft } from "lucide-react";
+import { AppShell } from "@/components/app-shell";
+import { Skeleton } from "@/components/skeleton";
+import { requirePermission } from "@/lib/auth";
+import { first, readParams } from "@/lib/paging";
+import { prisma } from "@/lib/prisma";
+import { loadReturnable } from "@/lib/purchase-return";
+import { rp } from "../../../kasir/shift/summary";
+import { editorWarehouses, pageId } from "../../editor-data";
+import { tanggal } from "../../pesanan/parts";
+import { ReturnForm } from "../return-form";
+
+type Raw = string | string[] | undefined;
+type SP = Promise<{ faktur?: Raw; q?: Raw }>;
+type Cab = { id: number; timezone: string };
+
+/** Langkah pertama: pilih faktur. Retur tanpa faktur tidak didukung. */
+async function PilihFaktur({ branch, q }: { branch: Cab; q: string }) {
+  const like = { contains: q, mode: "insensitive" as const };
+  const rows = await prisma.document.findMany({
+    where: { branchId: branch.id, type: "PURCHASE", status: "POSTED", ...(q ? { OR: [{ number: like }, { supplier: { name: like } }, { lines: { some: { item: { OR: [{ code: like }, { name: like }] } } } }] } : {}) },
+    orderBy: { id: "desc" }, take: 20, select: { id: true, number: true, date: true, total: true, supplier: { select: { name: true } } },
+  });
+  return (
+    <section className="ipos-card">
+      <div className="ipos-card-title">Pilih faktur yang diretur</div>
+      <div className="ipos-card-body flex flex-col gap-4">
+        <form className="ipos-table-search" role="search">
+          <input name="q" defaultValue={q} maxLength={100} autoFocus placeholder="Nomor faktur, supplier, atau barang" aria-label="Cari faktur" />
+          <button type="submit" className="ipos-btn">Cari</button>
+        </form>
+        <div className="ipos-table-wrap ipos-table-scroll">
+          <table className="ipos-table" aria-label="Faktur yang bisa diretur">
+            <thead><tr><th>Nomor</th><th>Tanggal</th><th>Supplier</th><th className="text-right">Total (Rp)</th><th>Aksi</th></tr></thead>
+            <tbody>
+              {rows.length === 0 ? <tr><td colSpan={5}>Tidak ada faktur terposting yang cocok.</td></tr> : rows.map((d) => (
+                <tr key={d.id}><td>{d.number}</td><td>{tanggal(d.date, branch.timezone)}</td><td>{d.supplier?.name ?? "-"}</td><td className="num">{rp(d.total)}</td><td><Link href={`/pembelian/retur/baru?faktur=${d.id}`} className="ipos-link" aria-label={`Pilih ${d.number}`}>Pilih</Link></td></tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {rows.length === 20 && <p className="ipos-muted">Hanya 20 faktur terbaru yang tampil. Ketik nomor, supplier, atau barang untuk mencari yang lain.</p>}
+      </div>
+    </section>
+  );
+}
+
+async function Isi({ searchParams }: { searchParams: SP }) {
+  const { branch } = await requirePermission("returbeli.create");
+  const sp = await searchParams;
+  const raw = first(sp.faktur);
+  if (!raw) return <PilihFaktur branch={branch} q={readParams(sp).q} />;
+  const id = pageId(raw);
+  const doc = id === null ? null : await prisma.document.findFirst({ where: { id, branchId: branch.id, type: "PURCHASE", status: "POSTED" }, select: { date: true, supplier: { select: { name: true } } } });
+  if (id === null || !doc) notFound();
+  const inv = await loadReturnable(prisma, branch.id, id);
+  const warehouses = await editorWarehouses(branch.id);
+  const banks = await prisma.bank.findMany({ where: { active: true, debitAccountId: { not: null } }, select: { id: true, name: true }, orderBy: { name: "asc" } });
+  const rows = inv.lines.map((l) => ({ id: l.id, code: l.code, name: l.name, unit: l.unitName, qty: l.qty.toString(), left: l.qty.sub(l.returnedQty).toString() }));
+  return (
+    <div className="flex flex-col gap-5">
+      <Link href="/pembelian/retur/baru" className="ipos-back-link"><ArrowLeft size={15} /> Pilih faktur lain</Link>
+      <p>Faktur: <b>{inv.invoiceNumber}</b> · Tanggal: <b>{tanggal(doc.date, branch.timezone)}</b> · Supplier: <b>{doc.supplier?.name ?? "-"}</b> · Sisa hutang: <b>{rp(inv.debt)}</b></p>
+      {rows.every((r) => r.left === "0") ? <section className="ipos-card ipos-card-body">Semua barang di faktur ini sudah diretur.</section>
+        : warehouses.length === 0 ? <section className="ipos-card ipos-card-body">Cabang ini belum punya gudang aktif.</section>
+        : <ReturnForm invoiceId={id} rows={rows} warehouses={warehouses} warehouseId={warehouses.some((w) => w.id === inv.warehouseId) ? inv.warehouseId! : warehouses[0].id} banks={banks} />}
+    </div>
+  );
+}
+
+export default function Page({ searchParams }: { searchParams: SP }) {
+  return (
+    <AppShell active="/pembelian/retur" title="Retur Pembelian Baru" description="Barang dikirim balik ke supplier. Retur langsung diposting, tanpa draf.">
+      <Suspense fallback={<Skeleton />}><Isi searchParams={searchParams} /></Suspense>
+    </AppShell>
+  );
+}

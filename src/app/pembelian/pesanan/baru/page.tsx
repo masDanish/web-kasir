@@ -2,19 +2,19 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { AppShell } from "@/components/app-shell";
 import { Skeleton } from "@/components/skeleton";
-import { requirePermission } from "@/lib/auth";
+import { can, requirePermission } from "@/lib/auth";
 import { localDate } from "@/lib/opening";
 import { prisma } from "@/lib/prisma";
 import { PurchaseEditor } from "../../editor";
 import { savePesanan } from "../actions";
 
 async function Isi() {
-  const { branch } = await requirePermission("pesananbeli.create");
+  const { user, branch } = await requirePermission("pesananbeli.create");
   const warehouses = await prisma.warehouse.findMany({ where: { branchId: branch.id, active: true }, select: { id: true, name: true }, orderBy: { id: "asc" } });
   if (warehouses.length === 0) return <section className="ipos-card ipos-card-body">Cabang ini belum punya gudang aktif. <Link href="/gudang" className="ipos-link">Atur gudang</Link></section>;
   const today = localDate(new Date(), branch.timezone);
   return (
-    <PurchaseEditor id={null} basePath="/pembelian/pesanan" warehouses={warehouses} today={today} save={savePesanan}
+    <PurchaseEditor id={null} basePath="/pembelian/pesanan" warehouses={warehouses} today={today} save={savePesanan} history={can(user.role.permissions, "pembelian.view")}
       initial={{ supplier: null, warehouseId: warehouses[0].id, date: today, note: "", discount: "", otherCost: "", taxMode: "NONE", taxRate: "", lines: [] }} />
   );
 }

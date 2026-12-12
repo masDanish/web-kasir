@@ -23,10 +23,10 @@ const round2 = (v: Dec) => v.toDecimalPlaces(2, D.ROUND_HALF_UP);
 export type ReturnInput = { clientKey: string; invoiceId: number; warehouseId: number; lines: { sourceLineId: number; qty: string }[]; note: string | null };
 const isId = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v > 0 && v <= 2147483647;
 
-export function parseReturn(raw: unknown): ReturnInput {
+/** Faktur dan jumlah yang diretur saja, untuk pratinjau nilai. */
+export function parseReturnLines(raw: unknown): Pick<ReturnInput, "invoiceId" | "lines"> {
   const r = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
   if (!isId(r.invoiceId)) throw new PurchaseError("Pilih faktur yang diretur.");
-  if (!isId(r.warehouseId)) throw new PurchaseError("Pilih gudang.");
   if (!Array.isArray(r.lines) || r.lines.length === 0) throw new PurchaseError("Isi jumlah barang yang diretur.");
   const lines = r.lines.map((x: unknown) => {
     const l = (typeof x === "object" && x !== null ? x : {}) as Record<string, unknown>;
@@ -35,7 +35,14 @@ export function parseReturn(raw: unknown): ReturnInput {
     return { sourceLineId: l.sourceLineId, qty: l.qty };
   });
   if (new Set(lines.map((l) => l.sourceLineId)).size !== lines.length) throw new PurchaseError("Baris faktur yang sama diisi lebih dari sekali.");
-  return { clientKey: readKey(r.clientKey), invoiceId: r.invoiceId, warehouseId: r.warehouseId, lines, note: typeof r.note === "string" ? r.note.trim().slice(0, 200) || null : null };
+  return { invoiceId: r.invoiceId, lines };
+}
+
+export function parseReturn(raw: unknown): ReturnInput {
+  const r = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
+  const { invoiceId, lines } = parseReturnLines(raw);
+  if (!isId(r.warehouseId)) throw new PurchaseError("Pilih gudang.");
+  return { clientKey: readKey(r.clientKey), invoiceId, warehouseId: r.warehouseId, lines, note: typeof r.note === "string" ? r.note.trim().slice(0, 200) || null : null };
 }
 
 export type ReturnableLine = {

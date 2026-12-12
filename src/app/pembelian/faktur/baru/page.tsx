@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { AppShell } from "@/components/app-shell";
 import { Skeleton } from "@/components/skeleton";
-import { requirePermission } from "@/lib/auth";
+import { can, requirePermission } from "@/lib/auth";
 import { localDate } from "@/lib/opening";
 import { first } from "@/lib/paging";
 import { prisma } from "@/lib/prisma";
@@ -15,7 +15,7 @@ import { saveFaktur } from "../actions";
 type SP = Promise<{ pesanan?: string | string[] }>;
 
 async function Isi({ searchParams }: { searchParams: SP }) {
-  const { branch } = await requirePermission("pembelian.create");
+  const { user, branch } = await requirePermission("pembelian.create");
   const raw = first((await searchParams).pesanan);
   const orderId = raw ? pageId(raw) : null;
   if (raw && orderId === null) notFound();
@@ -31,14 +31,14 @@ async function Isi({ searchParams }: { searchParams: SP }) {
   if (warehouses.length === 0) return <section className="ipos-card ipos-card-body">Cabang ini belum punya gudang aktif. <Link href="/gudang" className="ipos-link">Atur gudang</Link></section>;
   const today = localDate(new Date(), branch.timezone);
   const head = { date: today, dueDate: "", note: "" };
-  const common = { id: null, basePath: "/pembelian/faktur", warehouses, today, save: saveFaktur };
+  const common = { id: null, basePath: "/pembelian/faktur", warehouses, today, save: saveFaktur, history: can(user.role.permissions, "pembelian.view") };
   if (!order) return <PurchaseEditor {...common} initial={{ ...head, supplier: null, warehouseId: warehouses[0].id, discount: "", otherCost: "", taxMode: "NONE", taxRate: "", lines: [] }} />;
 
   const terms = editorTerms(order);
   // biaya lain pesanan hanya diusulkan sekali, pada penerimaan pertama
   if (order.lines.some((l) => l.fulfilledQty.gt(0))) terms.otherCost = "";
   const warehouseId = warehouses.some((w) => w.id === order.warehouseId) ? order.warehouseId! : warehouses[0].id;
-  return <PurchaseEditor {...common} order={{ id: order.id, number: order.number }} initial={{ ...head, ...terms, supplier: order.supplier, warehouseId, lines: await receiveLines(order.lines, null) }} />;
+  return <PurchaseEditor {...common} order={{ id: order.id, number: order.number }} initial={{ ...head, ...terms, supplier: order.supplier, warehouseId, lines: await receiveLines(branch.id, order.lines, null) }} />;
 }
 
 export default function Page({ searchParams }: { searchParams: SP }) {

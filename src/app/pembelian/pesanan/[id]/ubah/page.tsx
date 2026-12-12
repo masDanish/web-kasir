@@ -2,7 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { AppShell } from "@/components/app-shell";
 import { Skeleton } from "@/components/skeleton";
-import { requirePermission } from "@/lib/auth";
+import { can, requirePermission } from "@/lib/auth";
 import { localDate } from "@/lib/opening";
 import { prisma } from "@/lib/prisma";
 import { PurchaseEditor } from "../../../editor";
@@ -12,7 +12,7 @@ import { savePesanan } from "../../actions";
 type Params = Promise<{ id: string }>;
 
 async function Isi({ params }: { params: Params }) {
-  const { branch } = await requirePermission("pesananbeli.update");
+  const { user, branch } = await requirePermission("pesananbeli.update");
   const id = pageId((await params).id);
   if (id === null) notFound();
   const d = await prisma.document.findFirst({ where: { id, branchId: branch.id, type: "PURCHASE_ORDER" }, include: { supplier: { select: { id: true, name: true } }, lines: { orderBy: { lineNo: "asc" } } } });
@@ -20,8 +20,8 @@ async function Isi({ params }: { params: Params }) {
   if (d.status !== "DRAFT") redirect(`/pembelian/pesanan/${id}`);
   const warehouses = await editorWarehouses(branch.id, d.warehouseId);
   return (
-    <PurchaseEditor id={d.id} basePath="/pembelian/pesanan" warehouses={warehouses} today={localDate(new Date(), branch.timezone)} save={savePesanan}
-      initial={{ supplier: d.supplier, warehouseId: d.warehouseId ?? warehouses[0]?.id ?? 0, date: localDate(d.date, branch.timezone), note: d.note ?? "", ...editorTerms(d), lines: await editorLines(d.lines) }} />
+    <PurchaseEditor id={d.id} basePath="/pembelian/pesanan" warehouses={warehouses} today={localDate(new Date(), branch.timezone)} save={savePesanan} history={can(user.role.permissions, "pembelian.view")}
+      initial={{ supplier: d.supplier, warehouseId: d.warehouseId ?? warehouses[0]?.id ?? 0, date: localDate(d.date, branch.timezone), note: d.note ?? "", ...editorTerms(d), lines: await editorLines(branch.id, d.lines) }} />
   );
 }
 
