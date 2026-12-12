@@ -209,6 +209,9 @@ model Supplier {
   bankName        String?
   bankAccountNo   String?
   bankAccountName String?
+
+  // --- Modul 6 ---
+  payments Payment[]
 }
 
 model CustomerGroup {
@@ -242,7 +245,7 @@ model Customer {
   salesperson   Salesperson?    @relation(fields: [salespersonId], references: [id])
 
   // --- Modul 2 ---
-  active          Boolean @default(true)
+  active          Boolean   @default(true)
   email           String?
   fax             String?
   city            String?
@@ -256,6 +259,9 @@ model Customer {
   bankAccountName String?
   nik             String?
   birthDate       DateTime?
+
+  // --- Modul 6 ---
+  payments Payment[]
 }
 
 model Salesperson {
@@ -267,20 +273,20 @@ model Salesperson {
   customers      Customer[]
 
   // --- Modul 2 ---
-  active          Boolean @default(true)
-  email           String?
-  fax             String?
-  city            String?
-  province        String?
-  postalCode      String?
-  country         String?
-  contactPerson   String?
-  note            String?
-  bankName        String?
-  bankAccountNo   String?
-  bankAccountName String?
-  phone           String?
-  address         String?
+  active           Boolean @default(true)
+  email            String?
+  fax              String?
+  city             String?
+  province         String?
+  postalCode       String?
+  country          String?
+  contactPerson    String?
+  note             String?
+  bankName         String?
+  bankAccountNo    String?
+  bankAccountName  String?
+  phone            String?
+  address          String?
   commissionAmount Decimal @default(0) @db.Decimal(18, 2)
 }
 
@@ -457,8 +463,15 @@ model Document {
   voidReason String?
   voidedBy   User?     @relation("DocVoidedBy", fields: [voidedById], references: [id])
 
+  // --- Modul 6 ---
+  closedAt         DateTime? // pesanan ditutup walau belum diterima/dikirim semua
+  depositsUsed     DepositUsage[] @relation("DepositOrder") // pesanan: DP yang sudah dipotong di faktur
+  depositsReceived DepositUsage[] @relation("DepositInvoice") // faktur: DP yang memotong tagihan
+
   @@index([type, date])
   @@index([shiftId, status])
+  @@index([supplierId])
+  @@index([sourceId])
 }
 
 model DocumentLine {
@@ -484,6 +497,10 @@ model DocumentLine {
   sourceLine   DocumentLine?           @relation("LineSource", fields: [sourceLineId], references: [id])
   derivedLines DocumentLine[]          @relation("LineSource")
   components   DocumentLineComponent[]
+
+  @@index([documentId])
+  @@index([itemId])
+  @@index([sourceLineId])
 }
 
 model DocumentSales {
@@ -520,7 +537,15 @@ model Payment {
   shiftId   Int? // shift yang menerima/mengeluarkan uang, bisa beda dari shift nota
   shift     CashierShift? @relation(fields: [shiftId], references: [id])
 
+  // --- Modul 6 ---
+  supplierId Int?
+  customerId Int?
+  supplier   Supplier? @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  customer   Customer? @relation(fields: [customerId], references: [id], onDelete: Restrict)
+
   @@index([shiftId])
+  @@index([supplierId])
+  @@index([customerId])
 }
 
 model PaymentAllocation {
@@ -531,6 +556,7 @@ model PaymentAllocation {
   document   Document @relation(fields: [documentId], references: [id])
 
   @@id([paymentId, documentId])
+  @@index([documentId])
 }
 
 model CashierShift {
@@ -619,7 +645,7 @@ model StockMovement {
   usages      StockLayerUsage[]
 
   // --- Modul 4 ---
-  value       Decimal           @default(0) @db.Decimal(18, 2) // total bertanda (+ masuk, - keluar), angka yang dijurnal
+  value       Decimal @default(0) @db.Decimal(18, 2) // total bertanda (+ masuk, - keluar), angka yang dijurnal
   docLineId   Int? // DocumentLine asal (tanpa relasi Prisma, dijaga layanan)
   stockLineId Int? // StockDocumentLine asal (tanpa relasi Prisma)
 
@@ -629,25 +655,25 @@ model StockMovement {
 // ---------- AKUNTANSI ----------
 
 model Account {
-  id           Int                   @id @default(autoincrement())
-  code         String                @unique
-  name         String
-  type         AccountType
-  parentId     Int?
-  parent       Account?              @relation("AccountTree", fields: [parentId], references: [id])
-  children     Account[]             @relation("AccountTree")
-  journalLines JournalLine[]
-  mappings     AccountMapping[]
-  cashMain     CashTransaction[]     @relation("CashMain")
-  cashCounter  CashTransactionLine[] @relation("CashCounter")
-  bankDebit    Bank[]                @relation("BankDebit")
-  bankCredit   Bank[]                @relation("BankCredit")
-  eMoney       EMoneyProduct[]
-  itemInventory    Item[] @relation("ItemInventoryAccount")
-  itemCogs         Item[] @relation("ItemCogsAccount")
-  itemRevenue      Item[] @relation("ItemRevenueAccount")
-  itemService      Item[] @relation("ItemServiceAccount")
-  itemNonInventory Item[] @relation("ItemNonInventoryAccount")
+  id               Int                   @id @default(autoincrement())
+  code             String                @unique
+  name             String
+  type             AccountType
+  parentId         Int?
+  parent           Account?              @relation("AccountTree", fields: [parentId], references: [id])
+  children         Account[]             @relation("AccountTree")
+  journalLines     JournalLine[]
+  mappings         AccountMapping[]
+  cashMain         CashTransaction[]     @relation("CashMain")
+  cashCounter      CashTransactionLine[] @relation("CashCounter")
+  bankDebit        Bank[]                @relation("BankDebit")
+  bankCredit       Bank[]                @relation("BankCredit")
+  eMoney           EMoneyProduct[]
+  itemInventory    Item[]                @relation("ItemInventoryAccount")
+  itemCogs         Item[]                @relation("ItemCogsAccount")
+  itemRevenue      Item[]                @relation("ItemRevenueAccount")
+  itemService      Item[]                @relation("ItemServiceAccount")
+  itemNonInventory Item[]                @relation("ItemNonInventoryAccount")
 
   // --- Modul 2 ---
   active     Boolean @default(true)
@@ -802,6 +828,19 @@ model ReturnOffset {
   @@id([returnDocumentId, targetDocumentId])
 }
 
+// --- Modul 6 ---
+// Uang muka pesanan yang dipotong di faktur. Hanya faktur POSTED yang dihitung, jadi DP kembali tersedia saat faktur dibatalkan.
+model DepositUsage {
+  orderDocumentId   Int
+  invoiceDocumentId Int
+  amount            Decimal  @db.Decimal(18, 2)
+  orderDocument     Document @relation("DepositOrder", fields: [orderDocumentId], references: [id])
+  invoiceDocument   Document @relation("DepositInvoice", fields: [invoiceDocumentId], references: [id])
+
+  @@id([orderDocumentId, invoiceDocumentId])
+  @@index([invoiceDocumentId])
+}
+
 model CashDrawerEntry {
   id      Int          @id @default(autoincrement())
   shiftId Int
@@ -867,8 +906,8 @@ model StockLayerUsage {
   layer      StockLayer?   @relation(fields: [layerId], references: [id])
 
   // --- Modul 4 ---
-  coveredQty  Decimal @default(0) @db.Decimal(18, 4) // bagian layerId=null yang sudah ditutup barang masuk
-  coveredCost Decimal @default(0) @db.Decimal(18, 2) // biaya nyata penutupnya
+  coveredQty    Decimal @default(0) @db.Decimal(18, 4) // bagian layerId=null yang sudah ditutup barang masuk
+  coveredCost   Decimal @default(0) @db.Decimal(18, 2) // biaya nyata penutupnya
   sourceUsageId Int? // pengembalian (retur/void): menunjuk usage pengeluaran asal (tanpa relasi Prisma)
 
   @@index([movementId])

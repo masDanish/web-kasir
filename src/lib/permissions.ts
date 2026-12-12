@@ -9,6 +9,8 @@ export const MENUS = [
   "kasir",
   // kasirset: pengaturan printer struk, customer display, dan pajak kasir
   "kasirset",
+  // pembelian: view = lihat, create = buat dan posting, update = ubah draf, delete = hapus draf dan batalkan
+  "pesananbeli", "pembelian", "returbeli",
 ];
 export const ACTIONS = ["view", "create", "update", "delete"];
 export const ALL = MENUS.flatMap((m) => ACTIONS.map((a) => `${m}.${a}`));
