@@ -5,6 +5,10 @@ export const MENUS = [
   "akun", "perkiraan",
   "item", "promo",
   "saldoawal", "jurnal",
+  // kasir: view = buka layar, create = jual dan shift, update = ubah diskon manual, delete = batalkan nota
+  "kasir",
+  // kasirset: pengaturan printer struk, customer display, dan pajak kasir
+  "kasirset",
 ];
 export const ACTIONS = ["view", "create", "update", "delete"];
 export const ALL = MENUS.flatMap((m) => ACTIONS.map((a) => `${m}.${a}`));
