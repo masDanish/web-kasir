@@ -1,0 +1,23 @@
+import { posSearch } from "@/lib/pos-catalog";
+import { prisma } from "@/lib/prisma";
+import { denied, reply } from "../../pembelian/context";
+import { salesContext } from "../context";
+
+const angka = (v: string) => Number(v).toLocaleString("id-ID", { maximumFractionDigits: 4 });
+
+// Pencarian item bergambar untuk pesanan dan faktur penjualan, dengan stok gudang yang dipilih.
+export async function GET(req: Request) {
+  const ctx = await salesContext();
+  if (!ctx) return denied();
+  const params = new URL(req.url).searchParams;
+  const wh = Number(params.get("gudang"));
+  const ok = Number.isInteger(wh) && wh > 0 && wh <= 2147483647 && (await prisma.warehouse.count({ where: { id: wh, branchId: ctx.branch.id } })) > 0;
+  if (!ok) return Response.json({ message: "Gudang tidak valid." }, { status: 400 });
+  const items = await posSearch(params.get("q") ?? "", wh);
+  return reply({
+    items: items.map((i) => {
+      const unit = i.units.find((u) => u.id === i.unitId) ?? i.units[0];
+      return { ...i, info: [unit.price === null ? "harga belum diatur" : `Rp${angka(unit.price)} / ${unit.name}`, i.stock !== null && `stok ${angka(i.stock)}`].filter(Boolean).join(" · ") };
+    }),
+  });
+}

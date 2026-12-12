@@ -181,7 +181,7 @@ export function PurchaseEditor({ id, order = null, basePath, initial, warehouses
         <div className="ipos-card-body flex flex-col gap-4">
           {order
             ? <p>Menerima barang dari pesanan <b>{order.number}</b>. Ubah jumlah sesuai barang yang datang; isi 0 bila barang belum datang.</p>
-            : <ItemSearch inputRef={searchRef} onPick={add} />}
+            : <ItemSearch<PurchaseItem> endpoint="/api/pembelian/item" inputRef={searchRef} onPick={add} />}
           <div className="ipos-table-wrap ipos-table-scroll">
             <table className="ipos-table ipos-buy-table" aria-label="Barang">
               <thead><tr><th>Item</th>{order && <th className="text-right">Sisa pesanan</th>}<th>Jumlah</th><th>Satuan</th><th>Harga (Rp)</th><th>Diskon (%)</th><th className="text-right">Jumlah Rp</th>{!order && <th><span className="sr-only">Hapus</span></th>}</tr></thead>

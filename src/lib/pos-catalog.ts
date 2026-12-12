@@ -8,7 +8,7 @@ import { prisma } from "./prisma";
 
 const D = Prisma.Decimal;
 
-export type PosUnit = { id: number; name: string; price: string | null }; // price: harga umum untuk 1 satuan
+export type PosUnit = { id: number; name: string; conversion: string; price: string | null }; // price: harga umum untuk 1 satuan
 export type PosItem = {
   itemId: number;
   code: string;
@@ -18,6 +18,7 @@ export type PosItem = {
   unitId: number; // satuan yang dipindai, atau satuan dasar
   stock: string | null; // satuan dasar; null = bukan barang berstok
   exact: boolean; // barcode atau kode persis: langsung masuk keranjang
+  blocked: string | null; // alasan item tidak bisa dijual
 };
 
 const CATALOG = 24;
@@ -28,6 +29,11 @@ export async function posSearch(q: string, warehouseId: number): Promise<PosItem
     ? (await searchItems(q, { limit: CATALOG, sellableOnly: true })).map((h) => ({ id: h.itemId, scanned: h.scannedUnitRowId, exact: h.rank === "barcode" || h.rank === "code" }))
     : (await prisma.item.findMany({ where: { active: true, forSale: true }, select: { id: true }, orderBy: [{ name: "asc" }, { id: "asc" }], take: CATALOG }))
         .map((i) => ({ id: i.id, scanned: null, exact: false }));
+  return posItems(hits, warehouseId);
+}
+
+/** Data item untuk layar jual, urut sesuai hits. Item nonaktif tetap dikembalikan, dengan alasannya di `blocked`. */
+export async function posItems(hits: { id: number; scanned: number | null; exact: boolean }[], warehouseId: number): Promise<PosItem[]> {
   const items = await prisma.item.findMany({
     where: { id: { in: hits.map((h) => h.id) } },
     include: {
@@ -47,15 +53,30 @@ export async function posSearch(q: string, warehouseId: number): Promise<PosItem
       } catch {
         // harga belum diatur: ditampilkan sebagai "-" dan ditolak saat dihitung
       }
-      return { id: u.id, name: u.unit.name, price };
+      return { id: u.id, name: u.unit.name, conversion: u.conversion.toString(), price };
     });
     return [{
       itemId: item.id, code: item.code, name: item.name, imageVersion: item.image?.updatedAt.getTime() ?? null, units,
       unitId: h.scanned ?? (item.units.find((u) => u.conversion.eq(1)) ?? item.units[0]).id,
       stock: item.type === "GOODS" ? (item.balances[0]?.qty ?? new D(0)).toString() : null,
       exact: h.exact,
+      blocked: !item.active ? "nonaktif" : !item.forSale ? "tidak untuk dijual" : item.useSerial ? "bernomor seri, belum bisa dijual" : null,
     }];
   });
+}
+
+/** Pilihan pelanggan atau sales (20 teratas, hanya yang aktif). */
+export async function partyOptions(kind: "pelanggan" | "sales", text: string): Promise<{ id: number; name: string; info: string }[]> {
+  const q = text.trim().slice(0, 100);
+  const like = { contains: q, mode: "insensitive" as const };
+  const query = {
+    where: { active: true, ...(q ? { OR: [{ code: like }, { name: like }, { phone: like }] } : {}) },
+    orderBy: [{ name: "asc" as const }, { id: "asc" as const }],
+    take: 20,
+  };
+  return kind === "sales"
+    ? (await prisma.salesperson.findMany(query)).map((s) => ({ id: s.id, name: s.name, info: s.code }))
+    : (await prisma.customer.findMany({ ...query, include: { group: true } })).map((c) => ({ id: c.id, name: c.name, info: [c.code, c.phone, c.group?.name].filter(Boolean).join(" · ") }));
 }
 
 export type QuoteLine = { price: string; discount: string; source: string | null; net: string; short: boolean };

@@ -1,0 +1,10 @@
+import { apiContext } from "@/lib/auth";
+
+/** Pencarian dan pratinjau penjualan: cukup salah satu hak membuat atau mengubah pesanan atau faktur. */
+export async function salesContext() {
+  for (const p of ["pesananjual.create", "pesananjual.update", "penjualan.create", "penjualan.update"]) {
+    const ctx = await apiContext(p);
+    if (ctx) return ctx;
+  }
+  return null;
+}

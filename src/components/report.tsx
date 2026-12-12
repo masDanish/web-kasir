@@ -1,13 +1,16 @@
 import Link from "next/link";
 import { PrintButton } from "@/components/print-button";
 
-const css = `
+/** Gaya cetak A4: hanya isi .report yang ikut tercetak. */
+export const reportCss = `
 .report { color: var(--text, #111); }
 .report-head { margin-bottom: 12px; }
 .report-table { width: 100%; border-collapse: collapse; font-size: 12px; }
 .report-table th, .report-table td { border: 1px solid #999; padding: 4px 6px; text-align: left; vertical-align: top; }
+.report-table .num { text-align: right; font-variant-numeric: tabular-nums; }
 .report-table thead { display: table-header-group; }
 .report-table tr { break-inside: avoid; }
+.report-table tfoot td { padding: 4px 6px !important; }
 @media print {
   .ipos-sidebar, .ipos-topbar, .ipos-footer, .ipos-page-heading, .no-print { display: none !important; }
   .ipos-shell { display: block !important; }
@@ -34,7 +37,7 @@ export function Report({
 }) {
   return (
     <div className="report">
-      <style>{css}</style>
+      <style>{reportCss}</style>
       <div className="no-print mb-4 flex items-center gap-3">
         <PrintButton />
         <Link href={backHref} className="underline">Kembali</Link>

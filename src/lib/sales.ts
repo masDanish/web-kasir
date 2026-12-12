@@ -6,6 +6,7 @@ import type { BranchRef } from "./journal";
 import { advisoryLock } from "./lock";
 import { nextNumber } from "./numbering";
 import { localDate } from "./opening";
+import { PosError } from "./pos-pricing";
 import { readSales } from "./pos-sale";
 import { documentDate, lockDocument } from "./purchase";
 import { parseSalesPricing, priceSale, SalesError, type Approved, type OrderPrice, type PricedSale, type SalesPricingInput } from "./sales-pricing";
@@ -141,6 +142,24 @@ export async function deleteSalesDraft(tx: Tx, ctx: SalesCtx, kind: SalesKind, i
   await tx.document.delete({ where: { id } });
 }
 
+const discountText = (l: { discountTiers: string[] }) => (l.discountTiers.some((t) => Number(t) > 0) ? l.discountTiers.join("+") : null);
+
+/**
+ * Harga dan diskon yang berlaku untuk draf saat ini, termasuk promo dan diskon otomatis yang belum tersimpan di barisnya.
+ * problem terisi bila draf tidak bisa diposting apa adanya; saat itu `lines` memakai angka yang tersimpan.
+ */
+export async function previewSalesDraft(db: Tx, timezone: string, doc: SalesDoc, order: SalesDoc | null = null) {
+  const saved = doc.lines.map((l) => ({ price: l.price, discount: l.discount, total: l.total }));
+  try {
+    const priced = await priceSale(db, storedSalesDraft(doc, timezone), { timezone, at: doc.date, canPrice: true, orderLines: orderPrices(order) });
+    if (!priced.total.eq(doc.total)) return { lines: saved, problem: `Harga atau promo berubah sejak draf disimpan: total ${doc.total.toFixed(2)} menjadi ${priced.total.toFixed(2)}. Ubah, lalu simpan ulang drafnya.` };
+    return { lines: priced.lines.map((l) => ({ price: l.unitPrice, discount: discountText(l), total: l.net })), problem: null };
+  } catch (e) {
+    if (e instanceof PosError) return { lines: saved, problem: e.message };
+    throw e;
+  }
+}
+
 /**
  * Hitung ulang draf yang akan diposting, lalu kunci harga dan diskon yang dipakai ke tiap baris.
  * Bila harga master atau promo berubah sehingga totalnya lain, posting ditolak supaya pengguna melihat angka barunya dulu.
@@ -157,8 +176,7 @@ export async function settleSalesDraft(tx: Tx, ctx: SalesCtx, kind: SalesKind, d
     throw new SalesError(`Harga atau promo berubah sejak draf disimpan: total ${doc.total.toFixed(2)} menjadi ${priced.total.toFixed(2)}. Simpan ulang drafnya.`);
   }
   for (const [i, l] of priced.lines.entries()) {
-    const discount = l.discountTiers.some((t) => Number(t) > 0) ? l.discountTiers.join("+") : null;
-    await tx.documentLine.update({ where: { id: doc.lines[i].id }, data: { price: l.unitPrice, discount, total: l.net } });
+    await tx.documentLine.update({ where: { id: doc.lines[i].id }, data: { price: l.unitPrice, discount: discountText(l), total: l.net } });
   }
   return priced;
 }

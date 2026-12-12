@@ -2,19 +2,22 @@
 
 import { useEffect, useId, useState } from "react";
 import { ScanBarcode } from "lucide-react";
-import type { PurchaseItem } from "@/lib/purchase-catalog";
+import { ItemImage } from "@/components/item-image";
 
-const load = async (q: string, signal?: AbortSignal): Promise<PurchaseItem[]> => {
-  const res = await fetch(`/api/pembelian/item?q=${encodeURIComponent(q)}`, { signal });
+/** info = keterangan di daftar; imageVersion hanya dikirim layar yang menampilkan gambar; exact = barcode atau kode persis. */
+type Found = { itemId: number; code: string; name: string; units: { name: string }[]; blocked: string | null; info?: string; imageVersion?: number | null; exact?: boolean };
+
+const load = async <T extends Found>(endpoint: string, q: string, signal?: AbortSignal): Promise<T[]> => {
+  const res = await fetch(`${endpoint}${endpoint.includes("?") ? "&" : "?"}q=${encodeURIComponent(q)}`, { signal });
   if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { message?: string }).message ?? "Gagal mencari item.");
-  return ((await res.json()) as { items: PurchaseItem[] }).items;
+  return ((await res.json()) as { items: T[] }).items;
 };
 
 /** Cari atau pindai item, lalu Enter. Daftar tampil di bawah isian. */
-export function ItemSearch({ inputRef, onPick }: { inputRef: React.RefObject<HTMLInputElement | null>; onPick: (item: PurchaseItem) => void }) {
+export function ItemSearch<T extends Found>({ inputRef, onPick, endpoint }: { inputRef: React.RefObject<HTMLInputElement | null>; onPick: (item: T) => void; endpoint: string }) {
   const listId = useId();
   const [q, setQ] = useState("");
-  const [found, setFound] = useState<{ q: string; items: PurchaseItem[] }>({ q: "", items: [] });
+  const [found, setFound] = useState<{ q: string; items: T[] }>({ q: "", items: [] });
   const [cursor, setCursor] = useState(0);
   const [message, setMessage] = useState<string | null>(null);
   const text = q.trim();
@@ -24,7 +27,7 @@ export function ItemSearch({ inputRef, onPick }: { inputRef: React.RefObject<HTM
     if (!text) return;
     const ctrl = new AbortController();
     const t = setTimeout(() => {
-      load(text, ctrl.signal).then((r) => {
+      load<T>(endpoint, text, ctrl.signal).then((r) => {
         setFound({ q: text, items: r });
         setCursor(0);
         setMessage(r.length === 0 ? `"${text}" tidak ditemukan.` : null);
@@ -34,9 +37,9 @@ export function ItemSearch({ inputRef, onPick }: { inputRef: React.RefObject<HTM
       clearTimeout(t);
       ctrl.abort();
     };
-  }, [text]);
+  }, [text, endpoint]);
 
-  const pick = (item: PurchaseItem | undefined) => {
+  const pick = (item: T | undefined) => {
     if (!item) return;
     if (item.blocked) return setMessage(`${item.code}: ${item.blocked}.`);
     setQ("");
@@ -48,10 +51,10 @@ export function ItemSearch({ inputRef, onPick }: { inputRef: React.RefObject<HTM
     if (found.q === text) return pick(items[cursor]);
     // scanner lebih cepat daripada daftar: cari langsung, dan hanya pilih bila hasilnya satu
     try {
-      const r = await load(text);
+      const r = await load<T>(endpoint, text);
       setFound({ q: text, items: r });
       setCursor(0);
-      if (r.length === 1) pick(r[0]);
+      if (r.length === 1 || r[0]?.exact) pick(r[0]);
       else if (r.length === 0) setMessage(`"${text}" tidak ditemukan.`);
     } catch (e) {
       setMessage((e as Error).message);
@@ -80,7 +83,8 @@ export function ItemSearch({ inputRef, onPick }: { inputRef: React.RefObject<HTM
           {items.map((it, i) => (
             <li key={it.itemId} id={`${listId}-${i}`} role="option" aria-selected={i === cursor}>
               <button type="button" tabIndex={-1} className="ipos-palette-row ipos-palette-button" data-active={i === cursor} onMouseEnter={() => setCursor(i)} onClick={() => pick(it)}>
-                <span style={{ minWidth: 0, flex: 1, textAlign: "left" }}><strong>{it.name}</strong><small>{it.code} · {it.blocked ?? it.units.map((u) => u.name).join(", ")}</small></span>
+                {it.imageVersion !== undefined && <ItemImage itemId={it.itemId} version={it.imageVersion} name={it.name} />}
+                <span style={{ minWidth: 0, flex: 1, textAlign: "left" }}><strong>{it.name}</strong><small>{it.code} · {it.blocked ?? it.info ?? it.units.map((u) => u.name).join(", ")}</small></span>
               </button>
             </li>
           ))}
