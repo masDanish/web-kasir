@@ -495,6 +495,16 @@ async function main() {
   }
   cek("retur bersamaan dengan pembatalan nota, 6 kali: uang hanya kembali sekali", `${[...new Set(menang)]} ${await saldo("KSR_TUNAI") === "0" ? "" : ""}${new D(await saldo("KSR_TUNAI")).add(await saldo("RJ_TUNAI"))}`, "1 0");
 
+  // jasa tidak punya stok, jadi hanya kunci penjualan asal yang mencegah retur ganda
+  const ganda2: string[] = [];
+  for (let i = 0; i < 6; i++) {
+    const f = await faktur([{ itemUnitId: J.unit, qty: "1" }], {}, "0", tunai("20000"));
+    const [b0] = await brsDari(f.id);
+    const x = await Promise.allSettled([1, 2].map(() => retur(f.id, [{ sourceLineId: b0, qty: "1" }], tunai("20000"))));
+    ganda2.push(`${x.filter((y) => y.status === "fulfilled").length}`);
+  }
+  cek("dua retur jasa bersamaan, 6 kali: uang kembali sekali", [...new Set(ganda2)], "1");
+
   console.log("-- 14. penolakan dan akun");
   const g8 = await faktur([{ itemUnitId: E.unit, qty: "2" }]);
   const [l8] = await brsDari(g8.id);
