@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { AlertCircle, AlertTriangle, ArrowLeft, Pause, ScanBarcode, Trash2, UserRound, Users, X } from "lucide-react";
+import { AlertCircle, AlertTriangle, ArrowLeft, Monitor, Pause, ScanBarcode, Trash2, UserRound, Users, X } from "lucide-react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ItemImage } from "@/components/item-image";
 import type { PosItem, Quote } from "@/lib/pos-catalog";
@@ -11,6 +11,7 @@ import { addItem, changeUnit, emptyCart, isDiscount, isQty, loadCart, MAX_SALES,
 import { HeldDialog, HoldDialog } from "./held";
 import { PaidDialog, PayDialog, type Option, type Paid, type PaymentOut } from "./pay-dialog";
 import { Picker } from "./picker";
+import { openCustomerDisplay, useCustomerDisplay } from "./use-customer-display";
 
 export type PosProps = {
   storageKey: string;
@@ -172,6 +173,16 @@ export function Pos({ storageKey, branchName, cashier, shiftSince, warehouses, c
   const quote = fresh ? answer.quote : null;
   const problem = badQty ? "Ada jumlah yang belum benar." : badDisc ? "Format diskon salah. Contoh: 10+5+2" : fresh ? answer.error : null;
 
+  // ---------- layar pelanggan ----------
+  useCustomerDisplay(storageKey, dialog === "paid" && paid ? { kind: "paid", total: paid.total, change: paid.change }
+    : rows.length === 0 ? { kind: "idle" }
+    : !quote ? null
+    : dialog === "pay" ? { kind: "pay", total: quote.total }
+    : {
+        kind: "cart", active: at, total: quote.total,
+        lines: rows.map((r, i) => ({ name: r.name, qty: r.qty, unit: r.units.find((u) => u.id === r.itemUnitId)?.name ?? "", price: quote.lines[i].price, net: quote.lines[i].net })),
+      });
+
   // ---------- aksi keranjang ----------
   const remove = (i: number) => {
     setRows(rows.filter((_, x) => x !== i));
@@ -316,6 +327,7 @@ export function Pos({ storageKey, branchName, cashier, shiftSince, warehouses, c
             </select>
           </label>
         )}
+        <button type="button" className="ipos-btn" onClick={() => { if (!openCustomerDisplay()) setMessage("Jendela layar pelanggan diblokir browser. Izinkan pop-up untuk situs ini."); }}><Monitor size={15} /> Layar pelanggan</button>
         <button type="button" className="ipos-btn" onClick={() => setDialog("held")}><Pause size={15} /> Ditahan ({held})</button>
         <Link href="/kasir/shift" className="ipos-btn">Shift dan kas laci</Link>
       </header>

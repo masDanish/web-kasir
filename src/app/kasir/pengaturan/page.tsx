@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Suspense } from "react";
 import { Printer } from "lucide-react";
 import { ActionForm } from "@/components/action-form";
@@ -5,6 +6,8 @@ import { AppShell } from "@/components/app-shell";
 import { Field, inputClass } from "@/components/field";
 import { Skeleton } from "@/components/skeleton";
 import { can, requirePermission } from "@/lib/auth";
+import { DEFAULT_DISPLAY } from "@/lib/display-layout";
+import { listDisplayTypes } from "@/lib/display-types";
 import { readPosSettings } from "@/lib/pos-settings";
 import { prisma } from "@/lib/prisma";
 import { readCompany, sampleReceipt } from "@/lib/receipt";
@@ -15,6 +18,7 @@ async function Isi() {
   const { user, branch } = await requirePermission("kasirset.view");
   const canEdit = can(user.role.permissions, "kasirset.update");
   const s = await readPosSettings(prisma, branch.id);
+  const displays = [DEFAULT_DISPLAY, ...(await listDisplayTypes(prisma))];
   const sample = sampleReceipt(await readCompany(prisma), branch.name, { mode: s.taxMode, rate: s.taxRate });
   const fields = (
     <fieldset key={JSON.stringify(s)} className="flex flex-col gap-5" disabled={!canEdit}>
@@ -41,13 +45,21 @@ async function Isi() {
         </Field>
         <Field label="Tarif pajak (%)"><input name="taxRate" inputMode="decimal" maxLength={6} defaultValue={s.taxRate} className={inputClass} /></Field>
       </div>
+      <div className="ipos-form-grid">
+        <Field label="Tipe layar pelanggan">
+          <select name="displayType" defaultValue={s.displayType} className={inputClass}>
+            {displays.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+          </select>
+        </Field>
+        <div className="flex items-end"><Link href="/kasir/pengaturan/display" className="ipos-btn">Atur tipe layar</Link></div>
+      </div>
       <p className="ipos-muted">Pajak berlaku untuk transaksi berikutnya. Nota yang sudah tersimpan tidak berubah.</p>
     </fieldset>
   );
   return (
     <div className="ipos-struk-setting">
       <section className="ipos-card">
-        <div className="ipos-card-title">Struk dan pajak, {branch.name}</div>
+        <div className="ipos-card-title">Struk, pajak, dan layar pelanggan, {branch.name}</div>
         <div className="ipos-card-body">
           {canEdit ? <ActionForm action={saveSettings} label="Simpan pengaturan">{fields}</ActionForm> : fields}
         </div>
@@ -65,7 +77,7 @@ async function Isi() {
 
 export default function Page() {
   return (
-    <AppShell active="/kasir/pengaturan" title="Pengaturan Kasir" description="Struk dan pajak untuk cabang yang sedang aktif. Nama, alamat, dan telepon diambil dari Data Perusahaan.">
+    <AppShell active="/kasir/pengaturan" title="Pengaturan Kasir" description="Struk, pajak, dan layar pelanggan untuk cabang yang sedang aktif. Nama, alamat, dan telepon diambil dari Data Perusahaan.">
       <Suspense fallback={<Skeleton />}><Isi /></Suspense>
     </AppShell>
   );

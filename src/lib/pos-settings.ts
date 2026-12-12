@@ -1,5 +1,6 @@
-// Pengaturan kasir per cabang: struk dan pajak. Disimpan di tabel Setting, kunci "pos:<branchId>".
+// Pengaturan kasir per cabang: struk, pajak, dan tipe layar pelanggan. Disimpan di tabel Setting, kunci "pos:<branchId>".
 import type { Prisma } from "../generated/prisma/client";
+import { listDisplayTypes } from "./display-types";
 import { PosError } from "./pos-pricing";
 import type { TaxMode } from "./pricing";
 
@@ -14,10 +15,11 @@ export type PosSettings = {
   footer: string;
   taxMode: TaxMode;
   taxRate: string; // persen
+  displayType: string; // id tipe layar pelanggan, "" = bawaan
 };
 
 export const DEFAULT_POS_SETTINGS: PosSettings = {
-  paper: 58, copies: 1, autoPrint: true, showSales: false, header: "", footer: "Terima kasih", taxMode: "NONE", taxRate: "0",
+  paper: 58, copies: 1, autoPrint: true, showSales: false, header: "", footer: "Terima kasih", taxMode: "NONE", taxRate: "0", displayType: "",
 };
 const MAX_TEXT = 200;
 const MAX_LINES = 5;
@@ -45,6 +47,7 @@ export function parsePosSettings(raw: Record<string, unknown>): PosSettings {
     paper, copies, taxMode, taxRate: taxMode === "NONE" ? "0" : rate,
     autoPrint: raw.autoPrint === true || raw.autoPrint === "on", showSales: raw.showSales === true || raw.showSales === "on",
     header: text(raw.header, "Teks atas"), footer: text(raw.footer, "Teks bawah"),
+    displayType: typeof raw.displayType === "string" ? raw.displayType.slice(0, 40) : "",
   };
 }
 
@@ -59,5 +62,6 @@ export async function savePosSettings(db: Prisma.TransactionClient, branchId: nu
   if (value.taxMode !== "NONE" && !(await db.accountMapping.findFirst({ where: { branchId, key: "KSR_PAJAK" } }))) {
     throw new PosError("Akun pajak kasir belum diatur. Isi Setting Perkiraan, bagian Kasir, baris Pajak.");
   }
+  if (value.displayType && !(await listDisplayTypes(db)).some((t) => t.id === value.displayType)) throw new PosError("Tipe layar pelanggan tidak ditemukan.");
   await db.setting.upsert({ where: { key: keyOf(branchId) }, update: { value }, create: { key: keyOf(branchId), value } });
 }
