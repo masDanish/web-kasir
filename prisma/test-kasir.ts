@@ -1,0 +1,237 @@
+// Uji simpan nota kasir, Modul 5 Tugas 4 dan 5. Memakai cabang uji sendiri (UJI5), dihapus otomatis.
+//   npx tsx prisma/test-kasir.ts
+import "dotenv/config";
+import { randomUUID } from "node:crypto";
+import { Prisma } from "../src/generated/prisma/client";
+import { JournalError } from "../src/lib/journal";
+import { PosError } from "../src/lib/pos-pricing";
+import { allocate, parseSale, postSale } from "../src/lib/pos-sale";
+import { prisma } from "../src/lib/prisma";
+import { closeShift, openShift, shiftSummary } from "../src/lib/shift";
+import { postStockIn, verifyBalances, verifyLayers } from "../src/lib/stock";
+
+const D = Prisma.Decimal;
+let gagal = 0;
+function cek(nama: string, hasil: unknown, harapan: unknown) {
+  const ok = String(hasil) === String(harapan);
+  if (!ok) gagal++;
+  console.log(`${ok ? "OK   " : "GAGAL"} ${nama}: ${hasil}${ok ? "" : ` (seharusnya ${harapan})`}`);
+}
+async function tolak(nama: string, fn: () => unknown, potongan: string) {
+  try {
+    await fn();
+    gagal++;
+    console.log(`GAGAL ${nama}: seharusnya ditolak`);
+  } catch (e) {
+    const ok = (e instanceof PosError || e instanceof JournalError) && e.message.includes(potongan);
+    if (!ok) gagal++;
+    console.log(`${ok ? "OK   " : "GAGAL"} ${nama}: ${e instanceof Error ? e.message : String(e)}`);
+  }
+}
+
+async function bersihkan() {
+  const branch = { code: { startsWith: "UJI5" } };
+  const item = { code: { startsWith: "UJI5" } };
+  await prisma.paymentAllocation.deleteMany({ where: { payment: { branch } } });
+  await prisma.payment.deleteMany({ where: { branch } });
+  await prisma.documentLineComponent.deleteMany({ where: { documentLine: { document: { branch } } } });
+  await prisma.documentLine.deleteMany({ where: { document: { branch } } });
+  await prisma.documentSales.deleteMany({ where: { document: { branch } } });
+  await prisma.document.deleteMany({ where: { branch } });
+  await prisma.cashDrawerEntry.deleteMany({ where: { shift: { branch } } });
+  await prisma.cashierShift.deleteMany({ where: { branch } });
+  await prisma.journalLine.deleteMany({ where: { journal: { branch } } });
+  await prisma.journal.deleteMany({ where: { branch } });
+  const refs = await prisma.stockMovement.findMany({ where: { item }, select: { refType: true, refNo: true }, distinct: ["refType", "refNo"] });
+  for (const r of refs) await prisma.stockPosting.deleteMany({ where: r });
+  await prisma.stockLayerUsage.deleteMany({ where: { movement: { item } } });
+  await prisma.stockMovement.deleteMany({ where: { item } });
+  await prisma.stockLayer.deleteMany({ where: { item } });
+  await prisma.stockBalance.deleteMany({ where: { item } });
+  await prisma.assemblyPart.deleteMany({ where: { assembly: item } });
+  await prisma.itemPrice.deleteMany({ where: { itemUnit: { item } } });
+  await prisma.itemUnit.deleteMany({ where: { item } });
+  await prisma.item.deleteMany({ where: item });
+  await prisma.unit.deleteMany({ where: { name: { startsWith: "UJI5" } } });
+  await prisma.salesperson.deleteMany({ where: { code: { startsWith: "UJI5" } } });
+  await prisma.bank.deleteMany({ where: { name: { startsWith: "UJI5" } } });
+  await prisma.eMoneyProduct.deleteMany({ where: { name: { startsWith: "UJI5" } } });
+  await prisma.accountMapping.deleteMany({ where: { branch } });
+  await prisma.account.deleteMany({ where: { code: { startsWith: "UJI5" } } });
+  await prisma.numberSequence.deleteMany({ where: { branch } });
+  await prisma.warehouse.deleteMany({ where: { branch } });
+  await prisma.user.deleteMany({ where: { username: { startsWith: "uji5" } } });
+  await prisma.role.deleteMany({ where: { name: { startsWith: "UJI5" } } });
+  await prisma.branch.deleteMany({ where: branch });
+}
+
+async function main() {
+  await bersihkan();
+  const cab = await prisma.branch.create({ data: { code: "UJI5", name: "Cabang uji" } });
+  const lain = await prisma.branch.create({ data: { code: "UJI5B", name: "Cabang uji lain" } });
+  const gd = await prisma.warehouse.create({ data: { code: "UJI5-GD", name: "Gudang uji", branchId: cab.id } });
+  const gdLain = await prisma.warehouse.create({ data: { code: "UJI5-GL", name: "Gudang lain", branchId: lain.id } });
+  const role = await prisma.role.create({ data: { name: "UJI5-kasir", permissions: [] } });
+  const u1 = await prisma.user.create({ data: { username: "uji5a", passwordHash: "-", roleId: role.id } });
+  const u2 = await prisma.user.create({ data: { username: "uji5b", passwordHash: "-", roleId: role.id } });
+  const unit = await prisma.unit.create({ data: { name: "UJI5-pcs" } });
+  const akun: Record<string, number> = {};
+  for (const k of ["KSR_TUNAI", "KSR_POT", "KSR_PAJAK", "ITEM_PERS", "ITEM_HPP", "ITEM_JUAL", "ITEM_JASA", "BANK", "EMONEY"]) {
+    akun[k] = (await prisma.account.create({ data: { code: `UJI5-${k}`, name: k, type: "ASSET" } })).id;
+    if (!["BANK", "EMONEY"].includes(k)) await prisma.accountMapping.create({ data: { branchId: cab.id, key: k, accountId: akun[k] } });
+  }
+  const bank = await prisma.bank.create({ data: { name: "UJI5-bank", debitAccountId: akun.BANK } });
+  const em = await prisma.eMoneyProduct.create({ data: { name: "UJI5-em", accountId: akun.EMONEY } });
+  const sales: number[] = [];
+  for (const [i, rate] of ["1", "2", "0", "5"].entries()) sales.push((await prisma.salesperson.create({ data: { code: `UJI5-S${i}`, name: `S${i}`, commissionRate: rate } })).id);
+
+  const mk = async (code: string, type: "GOODS" | "SERVICE" | "ASSEMBLY", price: string, costPrice = "0") => {
+    const it = await prisma.item.create({
+      data: { code: `UJI5-${code}`, name: code, type, costPrice, units: { create: { unitId: unit.id, conversion: "1", prices: { create: { price } } } } },
+      include: { units: true },
+    });
+    return { id: it.id, unit: it.units[0].id };
+  };
+  const A = await mk("A", "GOODS", "10000", "700");
+  const B = await mk("B", "GOODS", "2500", "500");
+  const J = await mk("J", "SERVICE", "15000");
+  const R = await mk("R", "ASSEMBLY", "30000");
+  await prisma.assemblyPart.createMany({ data: [{ assemblyId: R.id, componentId: A.id, qty: "2" }, { assemblyId: R.id, componentId: B.id, qty: "1" }] });
+  const kosong = await mk("RK", "ASSEMBLY", "1000");
+  const ref = { id: cab.id, code: cab.code, timezone: cab.timezone };
+  const masuk = (refNo: string, itemId: number, qty: string, unitCost: string) => prisma.$transaction((tx) =>
+    postStockIn(tx, { branch: ref, refType: "UJI5", refNo, date: new Date(), lines: [{ itemId, warehouseId: gd.id, qty, unitCost }] }));
+  await masuk("A1", A.id, "10", "6000");
+  await masuk("A2", A.id, "100", "7000");
+  await masuk("B1", B.id, "100", "1000");
+
+  type Bayar = { method: string; amount: string; bankId?: number; eMoneyId?: number };
+  type Opsi = { key?: string; user?: number; warehouseId?: number; discount?: string; canDiscount?: boolean; sales?: number[]; taxMode?: "EXCLUDE" | "INCLUDE"; baris?: object };
+  const jual = (lines: { unit: number; qty: string }[], total: string, payments: Bayar[], o: Opsi = {}) =>
+    prisma.$transaction((tx) => postSale(tx,
+      { branch: ref, userId: o.user ?? u1.id, canDiscount: o.canDiscount ?? false, taxMode: o.taxMode, taxRate: o.taxMode ? "11" : undefined },
+      parseSale({
+        clientKey: o.key ?? randomUUID(), warehouseId: o.warehouseId ?? gd.id, discount: o.discount, sales: o.sales, expectedTotal: total, payments,
+        lines: lines.map((l) => ({ itemUnitId: l.unit, qty: l.qty, ...o.baris })),
+      })), { timeout: 30_000, maxWait: 20_000 });
+  const tunai = (amount: string): Bayar[] => [{ method: "CASH", amount }];
+  const jurnal = async (no: string) => {
+    const j = await prisma.journal.findFirst({ where: { refType: "POS_SALE", refNo: no }, include: { lines: { include: { account: true } } } });
+    return j ? j.lines.map((l) => `${l.account.code.slice(5)} ${l.debit.sub(l.credit).toFixed(0)}`).sort().join(", ") : "tidak ada";
+  };
+  const isiDb = async () => [await prisma.document.count({ where: { branchId: cab.id } }), await prisma.payment.count({ where: { branchId: cab.id } }), await prisma.journal.count({ where: { branchId: cab.id } }), await prisma.stockMovement.count({ where: { refType: "POS_SALE", item: { code: { startsWith: "UJI5" } } } })].join("/");
+  const stok = async (id: number) => (await prisma.stockBalance.findFirstOrThrow({ where: { itemId: id, warehouseId: gd.id } })).qty.toFixed(0);
+
+  await tolak("tanpa shift", () => jual([{ unit: A.unit, qty: "1" }], "10000", tunai("10000")), "Belum ada shift");
+  for (const userId of [u1.id, u2.id]) await prisma.$transaction((tx) => openShift(tx, { branchId: cab.id, userId, openingCash: new D("100000") }));
+
+  // ---- 1. tunai + QRIS, FIFO melewati dua lapisan, 4 sales
+  const n1 = await jual([{ unit: A.unit, qty: "12" }], "120000", [{ method: "QRIS", amount: "50000", bankId: bank.id }, ...tunai("100000")], { sales });
+  cek("total / kembalian", `${n1.total.toFixed(0)}/${n1.change.toFixed(0)}`, "120000/30000");
+  const alok = await prisma.paymentAllocation.aggregate({ where: { documentId: n1.documentId }, _sum: { amount: true } });
+  cek("tunai + QRIS: jumlah alokasi = total", alok._sum.amount!.toFixed(0), "120000");
+  cek("jurnal", await jurnal(n1.number), "BANK 50000, ITEM_HPP 74000, ITEM_JUAL -120000, ITEM_PERS -74000, KSR_TUNAI 70000");
+  const b1 = await prisma.documentLine.findFirstOrThrow({ where: { documentId: n1.documentId } });
+  cek("HPP baris (10 x 6000 + 2 x 7000)", b1.cost.toFixed(0), "74000");
+  const k1 = await prisma.documentSales.findMany({ where: { documentId: n1.documentId }, orderBy: { position: "asc" } });
+  cek("4 sales dan komisi", k1.map((k) => `${k.position}:${k.commission.toFixed(0)}`).join(" "), "1:300 2:600 3:0 4:1500");
+  cek("nomor nota", n1.number.startsWith("0001/KSR/UJI5/"), true);
+
+  // ---- 2. klik ganda
+  const key = randomUUID();
+  const sebelum = await isiDb();
+  const ganda = await Promise.all([1, 2, 3, 4, 5].map(() => jual([{ unit: B.unit, qty: "2" }], "5000", tunai("10000"), { key })));
+  cek("5 klik bersamaan: nomor sama", new Set(ganda.map((g) => g.number)).size, 1);
+  cek("5 klik: hanya satu yang menyimpan", ganda.filter((g) => !g.alreadyPosted).length, 1);
+  cek("5 klik: kembalian sama", [...new Set(ganda.map((g) => g.change.toFixed(0)))].join(), "5000");
+  cek("5 klik: dokumen/bayar/jurnal/stok bertambah satu", await isiDb(), sebelum.split("/").map((x) => Number(x) + 1).join("/"));
+  await tolak("kunci dipakai kasir lain", () => jual([{ unit: B.unit, qty: "2" }], "5000", tunai("10000"), { key, user: u2.id }), "kasir lain");
+
+  // ---- 3. dua kasir menjual item yang sama bersamaan
+  const stokA = Number(await stok(A.id));
+  const ramai = await Promise.allSettled(Array.from({ length: 12 }, (_, i) =>
+    jual(i % 2 ? [{ unit: A.unit, qty: "1" }, { unit: B.unit, qty: "1" }] : [{ unit: B.unit, qty: "1" }, { unit: A.unit, qty: "1" }], "12500", tunai("12500"), { user: i % 2 ? u1.id : u2.id })));
+  for (const r of ramai) if (r.status === "rejected") console.log("   ", String(r.reason));
+  cek("12 nota serentak: semua berhasil", ramai.filter((r) => r.status === "fulfilled").length, 12);
+  cek("12 nota serentak: nomor berbeda", new Set(ramai.map((r) => (r.status === "fulfilled" ? r.value.number : ""))).size, 12);
+  cek("12 nota serentak: stok", await stok(A.id), stokA - 12);
+
+  // ---- 4. harga palsu
+  await tolak("total palsu", () => jual([{ unit: A.unit, qty: "1" }], "1", tunai("1")), "Total berubah menjadi 10000.00");
+  const palsu = await jual([{ unit: A.unit, qty: "1" }], "10000", tunai("10000"), { baris: { price: "1", total: "1", cost: "0" } });
+  const bp = await prisma.documentLine.findFirstOrThrow({ where: { documentId: palsu.documentId } });
+  cek("harga palsu diabaikan", `${bp.price.toFixed(0)}/${bp.total.toFixed(0)}/${bp.cost.toFixed(0)}`, "10000/10000/7000");
+
+  // ---- 5. rakitan dan jasa
+  const r1 = await jual([{ unit: R.unit, qty: "2" }], "60000", [{ method: "EMONEY", amount: "60000", eMoneyId: em.id }]);
+  cek("rakitan: jurnal", await jurnal(r1.number), "EMONEY 60000, ITEM_HPP 30000, ITEM_JUAL -60000, ITEM_PERS -30000");
+  const kom = await prisma.documentLineComponent.findMany({ where: { documentLine: { documentId: r1.documentId } }, orderBy: { componentId: "asc" } });
+  cek("rakitan: komponen", kom.map((k) => `${k.qty.toFixed(0)}@${k.cost.toFixed(0)}`).join(" "), "4@28000 2@2000");
+  await tolak("rakitan tanpa komponen", () => jual([{ unit: kosong.unit, qty: "1" }], "1000", tunai("1000")), "belum punya komponen");
+  const j1 = await jual([{ unit: J.unit, qty: "1" }], "15000", tunai("15000"));
+  cek("jasa saja: jurnal", await jurnal(j1.number), "ITEM_JASA -15000, KSR_TUNAI 15000");
+  cek("jasa saja: tanpa pergerakan stok", await prisma.stockMovement.count({ where: { refType: "POS_SALE", refNo: j1.number } }), 0);
+
+  // ---- 6. diskon nota dan pajak
+  const d1 = await jual([{ unit: J.unit, qty: "2" }], "27000", tunai("27000"), { discount: "10", canDiscount: true });
+  cek("diskon nota: jurnal", await jurnal(d1.number), "ITEM_JASA -30000, KSR_POT 3000, KSR_TUNAI 27000");
+  const p1 = await jual([{ unit: J.unit, qty: "1" }], "16650", tunai("20000"), { taxMode: "EXCLUDE" });
+  cek("pajak di luar: jurnal", await jurnal(p1.number), "ITEM_JASA -15000, KSR_PAJAK -1650, KSR_TUNAI 16650");
+  const p2 = await jual([{ unit: J.unit, qty: "1" }], "15000", tunai("15000"), { taxMode: "INCLUDE" });
+  cek("pajak termasuk: jurnal", await jurnal(p2.number), "ITEM_JASA -13514, KSR_PAJAK -1486, KSR_TUNAI 15000");
+  cek("bagi sisa pembulatan", allocate(new D("100"), [new D(1), new D(1), new D(1)]).map((x) => x.toFixed(2)).join(" "), "33.34 33.33 33.33");
+  const g1 = await jual([{ unit: J.unit, qty: "1" }], "0", [], { discount: "100", canDiscount: true });
+  cek("diskon 100%: tanpa pembayaran", await prisma.paymentAllocation.count({ where: { documentId: g1.documentId } }), 0);
+
+  // ---- 7. stok minus boleh, dengan peringatan
+  const sisaB = Number(await stok(B.id));
+  const m1 = await jual([{ unit: B.unit, qty: String(sisaB + 3) }], String((sisaB + 3) * 2500), tunai(String((sisaB + 3) * 2500)));
+  cek("stok minus boleh", `${await stok(B.id)} ${m1.shortages.map((s) => `${s.code} ${s.qty.toFixed(0)}`).join()}`, "-3 UJI5-B 3");
+
+  // ---- 8. penolakan tidak meninggalkan apa pun
+  const tetap = await isiDb();
+  const satu = [{ unit: A.unit, qty: "1" }];
+  await tolak("bayar kurang", () => jual(satu, "10000", tunai("9999")), "kurang 1.00");
+  await tolak("tanpa pembayaran", () => jual(satu, "10000", []), "kurang 10000.00");
+  await tolak("QRIS melebihi total", () => jual(satu, "10000", [{ method: "QRIS", amount: "10001", bankId: bank.id }]), "melebihi total");
+  await tolak("QRIS pas + tunai", () => jual(satu, "10000", [{ method: "QRIS", amount: "10000", bankId: bank.id }, ...tunai("5000")]), "sudah lunas");
+  await tolak("tunai dua baris", () => jual(satu, "10000", [...tunai("5000"), ...tunai("5000")]), "satu baris");
+  await tolak("deposit belum didukung", () => jual(satu, "10000", [{ method: "DEPOSIT", amount: "10000" }]), "tidak dikenal");
+  await tolak("QRIS tanpa bank", () => jual(satu, "10000", [{ method: "QRIS", amount: "10000" }]), "pilih bank");
+  await tolak("gudang cabang lain", () => jual(satu, "10000", tunai("10000"), { warehouseId: gdLain.id }), "bukan milik cabang");
+  await tolak("5 sales", () => jual(satu, "10000", tunai("10000"), { sales: [...sales, 1] }), "Maksimal 4");
+  await tolak("sales ganda", () => jual(satu, "10000", tunai("10000"), { sales: [sales[0], sales[0]] }), "lebih dari sekali");
+  await tolak("diskon tanpa hak", () => jual(satu, "9000", tunai("9000"), { discount: "10" }), "hak memberi diskon");
+  await tolak("kunci tidak sah", () => jual(satu, "10000", tunai("10000"), { key: "x" }), "Kunci transaksi");
+  // gagal di langkah terakhir (jurnal): dokumen, stok, dan pembayaran ikut batal
+  await prisma.accountMapping.delete({ where: { branchId_key: { branchId: cab.id, key: "ITEM_JUAL" } } });
+  const stokTetap = await stok(A.id);
+  await tolak("perkiraan belum diatur", () => jual(satu, "10000", tunai("10000")), "ITEM_JUAL");
+  cek("tidak ada yang tersimpan", `${await isiDb()} ${await stok(A.id)}`, `${tetap} ${stokTetap}`);
+
+  // ---- 9. konsistensi dan tutup shift
+  cek("saldo = jumlah movement", JSON.stringify(await verifyBalances(prisma, [A.id, B.id])), "[]");
+  cek("sisa lapisan = saldo", JSON.stringify(await verifyLayers(prisma, [A.id, B.id])), "[]");
+  const akunTunai = await prisma.journalLine.aggregate({ where: { accountId: akun.KSR_TUNAI }, _sum: { debit: true, credit: true } });
+  const shifts = await prisma.cashierShift.findMany({ where: { branchId: cab.id } });
+  let laci = new D(0);
+  for (const s of shifts) laci = laci.add((await shiftSummary(prisma, s.id)).cashSales);
+  cek("tunai semua shift = akun kas di jurnal", laci.toFixed(2), akunTunai._sum.debit!.sub(akunTunai._sum.credit!).toFixed(2));
+  const s1 = await shiftSummary(prisma, shifts.find((s) => s.userId === u1.id)!.id);
+  const t = await prisma.$transaction((tx) => closeShift(tx, { branchId: cab.id, userId: u1.id, closingCash: s1.expectedCash.sub(500), note: null }));
+  cek("selisih tutup shift", t.difference.toFixed(0), "-500");
+  await tolak("jual setelah tutup", () => jual([{ unit: J.unit, qty: "1" }], "15000", tunai("15000")), "Belum ada shift");
+
+  await bersihkan();
+  console.log("Data uji dihapus.");
+  console.log(gagal === 0 ? "SEMUA LULUS" : `${gagal} GAGAL`);
+  process.exitCode = gagal === 0 ? 0 : 1;
+}
+
+main()
+  .catch(async (e) => {
+    console.error(e);
+    await bersihkan().catch((x) => console.error(x));
+    process.exitCode = 1;
+  })
+  .finally(() => prisma.$disconnect());
