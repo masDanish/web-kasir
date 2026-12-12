@@ -10,6 +10,7 @@ import { StatusBadge } from "@/components/status-badge";
 import { can, requirePermission } from "@/lib/auth";
 import { baseUnitOf, TYPE_LABEL } from "@/lib/item";
 import { pageInfo, readParams } from "@/lib/paging";
+import { countItems, pageItemIds } from "@/lib/item-search";
 import { prisma } from "@/lib/prisma";
 import { submit } from "./actions";
 import Link from "next/link";
@@ -27,20 +28,15 @@ async function Isi({ searchParams }: { searchParams: SP }) {
   const sp = await searchParams;
   const { q, page } = readParams(sp);
   const saved = sp.saved === "1";
-  const like = (v: string) => ({ contains: v, mode: "insensitive" as const });
-  const where = q
-    ? { OR: [{ code: like(q) }, { name: like(q) }, { units: { some: { barcode: like(q) } } }] }
-    : {};
 
-  const total = await prisma.item.count({ where });
+  const total = await countItems(q);
   const info = pageInfo(total, page);
-  const rows = await prisma.item.findMany({
-    where,
+  const ids = await pageItemIds(q, info.skip, info.take);
+  const found = await prisma.item.findMany({
+    where: { id: { in: ids } },
     include: { category: true, units: { include: { unit: true } }, image: { select: { updatedAt: true } } },
-    orderBy: [{ name: "asc" }, { id: "asc" }],
-    skip: info.skip,
-    take: info.take,
   });
+  const rows = found.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id)); // urutan dari pageItemIds
 
   return (
     <div className="flex flex-col gap-5">

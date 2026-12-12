@@ -322,6 +322,10 @@ model Item {
   serviceAccount        Account?   @relation("ItemServiceAccount", fields: [serviceAccountId], references: [id])
   nonInventoryAccount   Account?   @relation("ItemNonInventoryAccount", fields: [nonInventoryAccountId], references: [id])
   image                 ItemImage?
+
+  // pencarian "mengandung kata" (butuh ekstensi pg_trgm, dibuat di migrasi pencarian_item)
+  @@index([code(ops: raw("gin_trgm_ops"))], type: Gin, map: "Item_code_trgm_idx")
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "Item_name_trgm_idx")
 }
 
 // gambar item disimpan terpisah agar daftar item tidak ikut menarik data gambar
@@ -349,6 +353,7 @@ model ItemUnit {
   promos          PromoItem[]
 
   @@unique([itemId, unitId])
+  @@index([barcode(ops: raw("gin_trgm_ops"))], type: Gin, map: "ItemUnit_barcode_trgm_idx")
 }
 
 model ItemPrice {

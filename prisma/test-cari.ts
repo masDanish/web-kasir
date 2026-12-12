@@ -3,7 +3,7 @@
 //   npx tsx prisma/test-cari.ts uji     -> ukur waktu pencarian
 //   npx tsx prisma/test-cari.ts hapus   -> hapus semua item uji
 import "dotenv/config";
-import { searchItems } from "../src/lib/item-search";
+import { countItems, pageItemIds, searchItems } from "../src/lib/item-search";
 import { prisma } from "../src/lib/prisma";
 
 const N = 20000;
@@ -51,7 +51,6 @@ async function ukur(nama: string, fn: () => Promise<unknown>) {
 async function uji() {
   const total = await prisma.item.count({ where: { code: { startsWith: "DMY" } } });
   console.log(`Item uji di database: ${total}${total < N ? " (belum 20.000, jalankan 'isi' dulu)" : ""}\n`);
-  const like = { mode: "insensitive" as const };
   const hasil: number[] = [];
   hasil.push(await ukur("barcode persis 899012000", () => searchItems("899012000")));
   hasil.push(await ukur("kode persis DMY12000", () => searchItems("DMY12000")));
@@ -62,13 +61,12 @@ async function uji() {
   hasil.push(await ukur("mengandung angka '1999'", () => searchItems("1999")));
   hasil.push(await ukur("tanpa hasil 'zzzzzz'", () => searchItems("zzzzzz")));
   hasil.push(await ukur("daftar item: hitung + halaman 1 (cari 'sedang')", async () => {
-    const where = { OR: [{ code: { contains: "sedang", ...like } }, { name: { contains: "sedang", ...like } }, { units: { some: { barcode: { contains: "sedang", ...like } } } }] };
-    await prisma.item.count({ where });
-    await prisma.item.findMany({ where, orderBy: [{ name: "asc" }, { id: "asc" }], take: 20 });
+    await countItems("sedang");
+    await pageItemIds("sedang", 0, 20);
   }));
   hasil.push(await ukur("daftar item tanpa pencarian (halaman 1)", async () => {
-    await prisma.item.count();
-    await prisma.item.findMany({ orderBy: [{ name: "asc" }, { id: "asc" }], take: 20 });
+    await countItems("");
+    await pageItemIds("", 0, 20);
   }));
 
   // kebenaran hasil
@@ -78,6 +76,7 @@ async function uji() {
   console.log(`${b.length === 1 && b[0].code === "DMY12000" && b[0].rank === "barcode" ? "OK   " : "GAGAL"} barcode menghasilkan tepat satu item DMY12000`);
   console.log(`${k[0]?.code === "DMY12000" && k[0].rank === "code" ? "OK   " : "GAGAL"} kode persis (huruf kecil) berada di urutan pertama`);
   console.log(`${(await searchItems("zzzzzz")).length === 0 ? "OK   " : "GAGAL"} kata tak dikenal tidak menghasilkan apa pun`);
+  console.log(`${(await searchItems("%")).length === 0 && (await searchItems("DMY_2000")).length === 0 ? "OK   " : "GAGAL"} tanda % dan _ dicari apa adanya, bukan sebagai wildcard`);
   console.log(`\nWaktu terburuk dari median: ${Math.max(...hasil).toFixed(0)} ms. ${Math.max(...hasil) < 300 ? "Tidak perlu indeks tambahan." : "Ada yang lambat: kirim hasil ini, kita tambah indeks."}`);
 }
 
