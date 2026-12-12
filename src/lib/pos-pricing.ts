@@ -1,0 +1,155 @@
+// Harga keranjang kasir. Browser hanya mengirim satuan, jumlah, dan diskon manual;
+// harga, promo, dan diskon otomatis selalu dibaca dari database di sini.
+import { Prisma } from "../generated/prisma/client";
+import { checkDiscount } from "./discount";
+import { baseUnitOf } from "./item";
+import { computeLine, computeTotals, pickGroupItemDiscount, scalePrices, type LineResult, type TaxMode, type Totals } from "./pricing";
+import { localParts, pickPromoDiscount } from "./promo";
+
+const D = Prisma.Decimal;
+type Db = Prisma.TransactionClient;
+
+/** Kesalahan kasir yang aman ditampilkan ke pengguna. */
+export class PosError extends Error {}
+
+export const MAX_LINES = 200;
+
+export type CartLine = {
+  itemUnitId: number;
+  qty: string; // satuan transaksi
+  discount: string | null; // diskon manual; null = otomatis, "0" = sengaja tanpa diskon
+};
+export type Cart = { customerId: number | null; discount: string | null; lines: CartLine[] };
+
+const isId = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v > 0 && v <= 2147483647;
+
+function readDiscount(v: unknown, where: string): string | null {
+  if (v === null || v === undefined || v === "") return null;
+  if (typeof v !== "string") throw new PosError(`${where}: diskon tidak valid.`);
+  const text = v.replace(/\s+/g, "");
+  const bad = checkDiscount(text);
+  if (bad) throw new PosError(`${where}: ${bad}`);
+  return text || null;
+}
+
+/** Periksa bentuk keranjang dari browser. Field lain (misalnya harga) sengaja dibuang. */
+export function parseCart(raw: unknown): Cart {
+  if (typeof raw !== "object" || raw === null) throw new PosError("Keranjang tidak valid.");
+  const c = raw as Record<string, unknown>;
+  if (!Array.isArray(c.lines) || c.lines.length === 0) throw new PosError("Keranjang masih kosong.");
+  if (c.lines.length > MAX_LINES) throw new PosError(`Maksimal ${MAX_LINES} baris per nota.`);
+  const customerId = c.customerId ?? null;
+  if (customerId !== null && !isId(customerId)) throw new PosError("Pelanggan tidak valid.");
+
+  const lines = c.lines.map((x: unknown, i): CartLine => {
+    const where = `Baris ${i + 1}`;
+    if (typeof x !== "object" || x === null) throw new PosError(`${where}: tidak valid.`);
+    const l = x as Record<string, unknown>;
+    if (!isId(l.itemUnitId)) throw new PosError(`${where}: satuan tidak valid.`);
+    // hanya teks: angka JavaScript adalah float
+    if (typeof l.qty !== "string" || !/^\d{1,9}(\.\d{1,4})?$/.test(l.qty) || new D(l.qty).isZero()) {
+      throw new PosError(`${where}: jumlah harus lebih dari 0, maksimal 4 angka desimal.`);
+    }
+    return { itemUnitId: l.itemUnitId, qty: l.qty, discount: readDiscount(l.discount, where) };
+  });
+  return { customerId, discount: readDiscount(c.discount, "Diskon nota"), lines };
+}
+
+export type PricedLine = LineResult & {
+  itemId: number;
+  itemUnitId: number;
+  code: string;
+  name: string;
+  type: "GOODS" | "SERVICE" | "ASSEMBLY" | "NON_INVENTORY";
+  unitName: string;
+  qty: Prisma.Decimal;
+  conversion: Prisma.Decimal;
+};
+export type PricedCart = Totals & {
+  customerId: number | null;
+  discount: string | null;
+  taxMode: TaxMode;
+  taxRate: Prisma.Decimal;
+  lines: PricedLine[];
+};
+
+/** Hitung seluruh keranjang dari data database. Hasil `lines` searah dengan `cart.lines`. */
+export async function priceCart(
+  db: Db,
+  cart: Cart,
+  ctx: { timezone: string; at: Date; canDiscount: boolean; taxMode?: TaxMode; taxRate?: Prisma.Decimal | string },
+): Promise<PricedCart> {
+  if (!ctx.canDiscount && (cart.discount !== null || cart.lines.some((l) => l.discount !== null))) {
+    throw new PosError("Anda tidak punya hak memberi diskon manual.");
+  }
+
+  const customer = cart.customerId === null ? null : await db.customer.findUnique({ where: { id: cart.customerId }, include: { group: true } });
+  if (cart.customerId !== null && !customer) throw new PosError("Pelanggan tidak ditemukan.");
+  if (customer && !customer.active) throw new PosError(`Pelanggan ${customer.name} nonaktif.`);
+  const groupId = customer?.groupId ?? null;
+
+  const rows = await db.itemUnit.findMany({
+    where: { id: { in: [...new Set(cart.lines.map((l) => l.itemUnitId))] } },
+    include: {
+      unit: true,
+      item: { include: { units: { include: { prices: true } }, groupDiscounts: { where: { groupId: groupId ?? -1 } } } },
+    },
+  });
+  const byUnit = new Map(rows.map((r) => [r.id, r]));
+  const itemIds = [...new Set(rows.map((r) => r.itemId))];
+  const promos = await db.promo.findMany({
+    where: { active: true, items: { some: { itemId: { in: itemIds } } } },
+    include: { items: { where: { itemId: { in: itemIds } } } },
+  });
+  const now = localParts(ctx.at, ctx.timezone);
+
+  const lines = cart.lines.map((l, i): PricedLine => {
+    const row = byUnit.get(l.itemUnitId);
+    if (!row) throw new PosError(`Baris ${i + 1}: satuan item tidak ditemukan.`);
+    const { item } = row;
+    if (!item.active) throw new PosError(`Item ${item.code} nonaktif.`);
+    if (!item.forSale) throw new PosError(`Item ${item.code} tidak untuk dijual.`);
+    if (item.useSerial) throw new PosError(`Item ${item.code} memakai nomor seri, belum didukung di kasir.`);
+
+    // mode SINGLE menyimpan harga hanya di satuan dasar
+    const prices = item.priceMode === "SINGLE"
+      ? scalePrices(baseUnitOf(item.units)?.prices ?? [], row.conversion)
+      : (item.units.find((u) => u.id === row.id)?.prices ?? []);
+
+    let result: LineResult;
+    try {
+      result = computeLine({
+        qty: l.qty,
+        conversion: row.conversion,
+        priceMode: item.priceMode,
+        prices,
+        level: customer?.group?.priceLevel ?? 1,
+        discounts: [
+          { source: "MANUAL", discount: l.discount },
+          { source: "PROMO", discount: pickPromoDiscount(promos, item.id, row.id, now)?.discount },
+          { source: "GROUP_ITEM", discount: pickGroupItemDiscount(item.groupDiscounts, groupId, l.qty) },
+          { source: "GROUP", discount: customer?.group?.discount },
+          { source: "ITEM", discount: item.discount },
+        ],
+      });
+    } catch (e) {
+      throw new PosError(`Item ${item.code}: ${(e as Error).message}`);
+    }
+    return {
+      ...result,
+      itemId: item.id,
+      itemUnitId: row.id,
+      code: item.code,
+      name: item.name,
+      type: item.type,
+      unitName: row.unit.name,
+      qty: new D(l.qty),
+      conversion: row.conversion,
+    };
+  });
+
+  const taxMode = ctx.taxMode ?? "NONE";
+  const taxRate = new D(taxMode === "NONE" ? 0 : (ctx.taxRate ?? 0));
+  const totals = computeTotals({ nets: lines.map((l) => l.net), discount: cart.discount, taxMode, taxRate });
+  return { ...totals, customerId: cart.customerId, discount: cart.discount, taxMode, taxRate, lines };
+}

@@ -1,7 +1,7 @@
 // SATU-SATUNYA tempat aturan harga dan diskon. Semua transaksi wajib memanggil computeLine.
 // Aturan sementara (belum terverifikasi di iPOS), semuanya ada di berkas ini:
 //  1. Harga: tingkat jumlah = minQty terbesar yang <= jumlah beli; level tidak ada -> level 1.
-//  2. Diskon: HANYA satu sumber dipakai, urutan: promo > diskon grup per item > diskon grup > diskon item.
+//  2. Diskon: HANYA satu sumber dipakai, urutan: manual (diketik kasir) > promo > diskon grup per item > diskon grup > diskon item.
 //  3. Diskon bertingkat dihitung berurutan; pembulatan 2 desimal (half up) hanya di akhir baris.
 import { Prisma } from "../generated/prisma/client";
 import { checkDiscount } from "./discount";
@@ -13,10 +13,10 @@ export type Num = Dec | string;
 
 export type PriceMode = "SINGLE" | "BY_QUANTITY" | "BY_LEVEL" | "BY_UNIT";
 export type PriceRow = { level: number; minQty: Num; price: Num };
-export type DiscountSource = "PROMO" | "GROUP_ITEM" | "GROUP" | "ITEM";
+export type DiscountSource = "MANUAL" | "PROMO" | "GROUP_ITEM" | "GROUP" | "ITEM";
 export type DiscountInput = { source: DiscountSource; discount: string | null | undefined };
 
-export const SOURCE_ORDER: DiscountSource[] = ["PROMO", "GROUP_ITEM", "GROUP", "ITEM"];
+export const SOURCE_ORDER: DiscountSource[] = ["MANUAL", "PROMO", "GROUP_ITEM", "GROUP", "ITEM"];
 
 export const roundMoney = (v: Dec) => v.toDecimalPlaces(2, D.ROUND_HALF_UP);
 
@@ -128,4 +128,31 @@ export function computeLine(input: LineInput): LineResult {
     net,
     baseQty: toBaseQty(qty, input.conversion),
   };
+}
+
+export type TaxMode = "NONE" | "EXCLUDE" | "INCLUDE";
+export type TotalsInput = {
+  nets: Num[]; // net tiap baris
+  discount?: string | null; // diskon nota bertingkat, setelah diskon baris
+  otherCost?: Num;
+  taxMode: TaxMode;
+  taxRate: Num; // persen
+};
+export type Totals = { subtotal: Dec; discountAmount: Dec; tax: Dec; total: Dec };
+
+/**
+ * Total nota. Pajak dihitung dari nilai setelah diskon nota (biaya lain tidak kena pajak).
+ * EXCLUDE: pajak ditambahkan. INCLUDE: total tetap, pajak hanya dipisahkan dari dalamnya.
+ * Tanpa pembulatan total (belum diverifikasi di iPOS).
+ */
+export function computeTotals(input: TotalsInput): Totals {
+  const subtotal = input.nets.reduce<Dec>((s, n) => s.add(new D(n)), new D(0));
+  const base = roundMoney(applyDiscount(subtotal, parseDiscount(input.discount)));
+  const rate = new D(input.taxRate);
+  if (rate.isNegative() || rate.gt(100)) throw new Error("Tarif pajak harus 0 sampai 100.");
+  let tax = new D(0);
+  if (input.taxMode === "EXCLUDE") tax = roundMoney(base.mul(rate).div(100));
+  if (input.taxMode === "INCLUDE") tax = roundMoney(base.mul(rate).div(rate.add(100)));
+  const withTax = input.taxMode === "EXCLUDE" ? base.add(tax) : base;
+  return { subtotal, discountAmount: subtotal.sub(base), tax, total: withTax.add(new D(input.otherCost ?? 0)) };
 }
