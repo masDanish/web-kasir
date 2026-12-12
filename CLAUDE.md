@@ -21,18 +21,21 @@ Terakhir diperbarui: 2026-12-12. Tanda **[perlu dicek]** berarti belum terverifi
 - Halaman master (Modul 2): supplier, pelanggan, grup, wilayah, sales, satuan, jenis, merek, bank, emoney, gudang, daftar-akun, perkiraan, pengguna, role, perusahaan, nomor, `cetak/[master]` (cetak daftar, `reports.ts`), login, pilih-cabang, ditolak.
 - Modul 3: `item/` (+ satuan, harga, diskon, rakitan, foto, cari), `promo/`, `api/item/cari`.
 - Modul 4: `saldo-awal/`, `kartu-stok/`, `jurnal/`.
+- Modul 5: `kasir/` (layar POS: `pos.tsx`, `cart-store.ts`, `pay-dialog.tsx`, `held.tsx`, `picker.tsx`), `kasir/{shift,nota,struk,display,pengaturan}`, `api/kasir/{cari,hitung,pilihan,tahan}`.
 - `src/components/`: app-shell (menu samping, sudah direstyle pengguna), action-form, data-table, field, print-button, item-image, dan komponen gaya baru pengguna (page-intro, row-actions, status-badge, skeleton). Kelas CSS `ipos-*` (card, table, btn, form-grid, field).
 - `src/lib/` inti: `auth.ts` (`requirePermission`, `can`), `session.ts`, `permissions.ts` (MENUS x ACTIONS), `prisma.ts`, `numbering.ts` (`nextNumber`), `paging.ts`, `account-keys.ts` (kunci Setting Perkiraan).
 - `src/lib/` harga dan item (Modul 3): `pricing.ts` (`computeLine`), `discount.ts`, `promo.ts`, `assembly.ts`, `item*.ts`.
 - `src/lib/` mesin stok dan jurnal (Modul 4), satu-satunya jalan mengubah stok:
   - `journal.ts` (`postJournal`, `reverseJournal`, `reverseJournalById`, `mappedAccounts`, `assertPeriodOpen`), `lock.ts` (kunci advisory).
   - `stock.ts` (`postStockIn`, `postStockOut`, `verifyBalances`, `verifyLayers`), `stock-return.ts` (`postStockReturn`, `voidStock`), `stock-transfer.ts`, `stock-journal.ts` (penyesuaian HPP), `stock-card.ts`, `opening.ts`, `journal-view.ts`.
-- `prisma/schema.prisma` (schema v3 + blok Modul 3 dan 4), `prisma/test-*.ts` (skrip uji ke database).
+- `src/lib/` kasir (Modul 5): `pos-pricing.ts` dan `pos-catalog.ts` (hitung keranjang), `pos-sale.ts` (`postSale`), `pos-void.ts` (`voidSale`), `pos-held.ts`, `pos-settings.ts` (Setting `pos:<branchId>`), `receipt.ts`, `display-types.ts` (Setting `display-types`), `display-layout.ts`.
+- `prisma/schema.prisma` (schema v3 + blok Modul 3 sampai 5), `prisma/test-*.ts` (skrip uji ke database).
 
 ## 4. Perintah penting
 - Jalankan: `npm run dev`. Build: `npm run build`. Lint: `npm run lint`. Tipe: `npx tsc --noEmit`.
 - Prisma (selalu dengan config): `npx prisma validate --config prisma7.config.ts`, `npx prisma migrate dev --name <nama> --config prisma7.config.ts`, `npx prisma generate --config prisma7.config.ts`.
-- Uji: `npx tsx prisma/<berkas>.ts`. Murni: test-harga, test-promo, test-rakitan, test-gambar. Database: test-item, test-cari, test-journal (di proyek bernama ini, bukan test-jurnal), test-stok, test-fifo, test-tutup, test-void, test-transfer, test-kartu, test-jurnal-balik, test-modul4. Data uji berawalan `UJI3`/`UJI4` dihapus otomatis. Sisa data `DMY` dibersihkan dengan `test-cari.ts hapus`.
+- Uji: `npx tsx prisma/<berkas>.ts`. Murni: test-harga, test-promo, test-rakitan, test-gambar. Database: test-cari, test-jurnal, test-stok, test-fifo, test-tutup, test-void, test-transfer, test-kartu, test-jurnal-balik, test-modul4, test-shift, test-kasir-harga, test-kasir, test-display. Data uji berawalan `UJI3`/`UJI4` dihapus otomatis. Sisa data `DMY` dibersihkan dengan `test-cari.ts hapus`.
+- Data contoh kasir: `npx tsx prisma/data-contoh.ts` (kode `CTH...`, hanya database lokal, aman diulang). Naskah peragaan: `docs/peragaan-kasir.md`.
 - Setelah `prisma generate` atau galat tipe aneh: hentikan dev, hapus `.next`, jalankan ulang, restart TS Server.
 
 ## 5. Konvensi
@@ -47,7 +50,7 @@ Terakhir diperbarui: 2026-12-12. Tanda **[perlu dicek]** berarti belum terverifi
 - Jangan mengarang perilaku iPOS: bila tidak pasti tulis "perlu dicek di iPOS". Jangan mengarang nama library atau API.
 - **Keamanan**: password di-hash; rahasia hanya di `.env` yang tidak masuk Git. Jangan pernah meminta isi `.env`, password, atau database iPOS. Sebelum commit, `git status` tidak boleh menampilkan `.env`.
 - Cara kerja dengan pemilik: satu tugas kecil per balasan, berkas **lengkap dengan lokasi dan penanda BARU/GANTI**, lalu daftar verifikasi (perintah dan uji manual) dan minta keluarannya. Balasan pertama tiap modul **tanpa kode**: tabel fitur, usulan schema, maksimal 5 pertanyaan, daftar tugas dengan estimasi. Pemilik berkata "lanjut" untuk tugas berikutnya. Jawaban pertanyaan aturan disesuaikan dengan iPOS, bila tidak bisa dicek pakai default yang ditandai belum diverifikasi.
-- Lingkungan asisten tidak punya jaringan: tidak bisa menjalankan npm, tsc, Next, atau Prisma di proyek. Semua hasil uji datang dari pemilik.
+- Di Claude Code asisten menjalankan sendiri `tsc`, lint, build, dan skrip uji. Pemilik membalas "commit, lanjut"; asisten lalu commit tugas itu dan mengerjakan tugas berikutnya. Push dilakukan pemilik.
 
 ## 6. Keputusan penting
 - HPP FIFO (`StockLayer`, `StockLayerUsage`). Penjualan boleh membuat stok minus; kekurangan memakai `Item.costPrice` dengan `layerId` kosong.
@@ -59,26 +62,33 @@ Terakhir diperbarui: 2026-12-12. Tanda **[perlu dicek]** berarti belum terverifi
 - Saldo Awal Item: dokumen `OPENING`, jurnal Dr Persediaan, Kr kunci `SA_HPP`. Item berseri belum didukung.
 - Akun per item (5 FK opsional); kosong berarti Setting Perkiraan (`ITEM_PERS`, `ITEM_HPP`, `ITEM_JUAL`, `ITEM_JASA`, `ITEM_NONINVENTORY`).
 - Harga dan diskon (Modul 3), semuanya sementara **[perlu dicek di iPOS]**: batas jumlah bertingkat memakai `minQty` tertinggi yang ≤ jumlah; hanya satu sumber diskon, urutan Promo > Grup-item > Grup > Item; maksimal 4 tingkat; level harga maksimal 10; pembulatan half-up hanya di akhir; promo global (bukan per cabang) dan hanya per item.
+- Kasir (Modul 5), semuanya **[perlu dicek di iPOS]**: harga terkunci; diskon manual butuh `kasir.update` dan menggantikan diskon otomatis; total tanpa pembulatan; pajak per cabang; stok kurang hanya peringatan; item berseri ditolak; maksimal 4 sales.
+- Urutan kunci penjualan: kunci klien (`pos:<clientKey>`, mencegah simpan ganda), shift, stok, nomor. Kembalian hanya dari tunai; `Payment` tunai menyimpan nilai yang melunasi nota.
+- Nontunai kasir memakai akun dari Bank (`debitAccountId`/`creditAccountId`) atau produk e-money.
+- Pembatalan nota: hak `kasir.delete`, seluruh nota, stok dan jurnal dibalik, tunai keluar dari laci shift terbuka milik pembatal. Nontunai hanya dicatat (`Payment` arah `OUT`).
+- Komisi sales: total sebelum pajak dibagi rata x `commissionRate`, tanpa jurnal. Laporan komisi harus mengecualikan nota VOID.
+- Customer display: jendela browser kedua dengan format teks; port serial tidak didukung.
 - Gambar item disimpan di database (JPEG/PNG/WebP, maks. 300 KB). Satu satuan dasar (konversi 1) per item, dijaga kode server.
 - Desain mengikuti gaya halaman `nomor` milik pemilik (kelas `ipos-*`); pemilik sudah merestyle sebagian UI sendiri.
 
 ## 7. Progres
-- Modul 0 sampai 2 (fondasi, login/sesi/cabang/hak akses, master data) sudah dikirim; uji Modul 2 (A sampai I) dan `build` **[perlu dicek]**.
-- Modul 3 (Item) selesai dibuat, 12 tugas. `test-harga` lulus (dilaporkan pemilik). Uji lain, `tsc`, dan uji manual **[perlu dicek]**.
-- Modul 4 (mesin stok dan jurnal): Tugas 1 sampai 10 dan 12 sudah dikirim (schema, pembuat jurnal, barang masuk, FIFO keluar, penutupan stok minus, void dan retur, transfer, layar Saldo Awal, Kartu Stok, layar Jurnal, uji akhir `test-modul4.ts`).
-- Hasil uji terkonfirmasi: hanya `test-journal.ts` (lulus, sebelum `reverseJournalById` ditambah, perlu dijalankan ulang). Uji stok lain belum dilaporkan.
+- Modul 0 sampai 4 selesai, kecuali Modul 4 Tugas 11 (hitung ulang FIFO tanggal mundur).
+- Modul 5 (Kasir) selesai, 12 tugas: schema, harga, shift, simpan nota, layar POS, tahan, pembayaran, struk, layar pelanggan, pembatalan, uji akhir.
+- Per 2026-12-12: `tsc`, lint, build, dan semua skrip uji lulus; semua halaman dibuka di Chrome tanpa galat; hak akses dan batas cabang kasir diuji dengan lima akun.
 
 ## 8. Masalah terbuka
-- Hasil `tsc`, `npm run build`, dan semua uji Modul 3 dan 4 belum dilaporkan **[perlu dicek]**.
+- Kasir: printer, scanner, dan monitor kedua sungguhan belum dicoba. Selisih shift dan kas laci belum dijurnal (Modul 9). Supervisor belum bisa menutup shift kasir lain. Retur sebagian belum ada (Modul 7). Biaya MDR QRIS/kartu belum dicatat.
+- Nama "iPos Web" di menu, login, judul tab, dan footer melanggar aturan merek di bagian 1; menunggu nama pengganti dari pemilik.
+- Hosting harus mengizinkan ekstensi PostgreSQL `pg_trgm`.
 - **Hitung ulang FIFO untuk tanggal mundur belum ada (Modul 4 Tugas 11).** Sementara, transaksi stok yang tanggalnya lebih awal dari transaksi stok lain pada item dan gudang yang sama ditolak dengan pesan jelas. Penutupan stok minus tidak memperbarui `DocumentLine.cost` penjualan lama (hanya jurnal penyesuaian).
 - Belum terverifikasi di iPOS: aturan diskon dan pembulatan, batas jumlah bertingkat, level harga maksimal, komisi (persen atau nominal), 62 label kunci perkiraan, promo per jenis atau merek dan nominal, pelanggan dan supplier per cabang.
-- Sisa lama: belum ada dialog konfirmasi hapus, Posting, dan Void; dashboard "hari ini" memakai waktu server; kode `SA` belum tampil di layar Nomor Transaksi; menu Saldo Awal, Kartu Stok, dan Jurnal harus ditambah manual di `app-shell.tsx`; `/item/cari` belum ada di menu; pelanggan umum untuk Kasir belum ada; indeks pg_trgm hanya bila pencarian lambat.
+- Sisa lama: dashboard "hari ini" memakai waktu server; kode `SA` belum tampil di layar Nomor Transaksi; `/item/cari` belum ada di menu.
 - Menu `app-shell.tsx` dan `item/page.tsx` pemilik berbeda dari kiriman asisten; jangan menimpa tanpa meminta berkas terbaru.
-- Layar Saldo Awal, Kartu Stok, dan Jurnal belum dilihat di browser; halamannya memakai kelas `ipos-*` sehingga bisa berbeda dari gaya baru pemilik.
+- `test-cari` bisa melaporkan LAMBAT tepat setelah `isi` 20.000 item; jalankan `uji` sekali lagi sebelum menyimpulkan.
 
 ## 9. Tugas berikutnya (urut prioritas)
-1. Pemilik menjalankan `tsc`, `build`, dan semua uji, lalu melaporkan keluarannya. Perbaiki bila ada yang gagal. Pastikan `git status` tanpa `.env`, lalu commit.
-2. Modul 5, Kasir (15 sampai 16 Des). Pemilik mengirim berkas prompt Modul 5; balasan pertama tanpa kode.
+1. Pemilik memeriksa aturan bertanda **[perlu dicek di iPOS]** dan mencoba printer bila ada.
+2. Modul 6, Pembelian. Pemilik mengirim prompt modul; balasan pertama tanpa kode.
 3. Jadwal berikutnya: Modul 6 Pembelian (17 Des), 7 Penjualan (18), 8 Persediaan (19), 9 Keuangan (20), 10 Fitur khusus (21), 11 Laporan (22), 12 Utilitas (23), 13 Final (24).
 4. Saat Modul 6: kolom tanggal faktur bawaan "sekarang"; tanggal mundur ditolak sampai Tugas 11 selesai.
 5. Penyangga 25 sampai 31 Des: Modul 4 Tugas 11, verifikasi aturan terhadap iPOS, rapikan tampilan, promo per jenis atau merek dan nominal bila waktu ada.

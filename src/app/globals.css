@@ -761,7 +761,7 @@ button { transition: background .18s ease, border-color .18s ease, box-shadow .1
 .ipos-pos-held-main { flex: 1; min-width: 0; text-align: left; cursor: pointer; }
 .ipos-pos-held-main small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); }
 .ipos-pos-now { display: flex; align-items: center; gap: 14px; padding: 10px 14px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); }
-.ipos-pos-now strong, .ipos-pos-now span { display: block; }
+.ipos-pos-now > div > strong, .ipos-pos-now > div > span { display: block; }
 .ipos-pos-now strong { font-size: 17px; }
 .ipos-pos-cart { flex: 1; min-height: 120px; overflow: auto; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); }
 .ipos-pos-cart thead th { position: sticky; top: 0; z-index: 1; }
