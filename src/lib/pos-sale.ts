@@ -2,11 +2,12 @@
 // Pemanggil: prisma.$transaction((tx) => postSale(tx, ...)). Kesalahan apa pun membatalkan semuanya.
 import { Prisma, type PayMethod } from "../generated/prisma/client";
 import { explodeAssembly, type Parts } from "./assembly";
+import { commissionBase, splitCommission } from "./commission";
 import { mappedAccounts, postJournal, type BranchRef, type JournalLineInput } from "./journal";
 import { advisoryLock } from "./lock";
 import { nextNumber } from "./numbering";
 import { parseCart, PosError, priceCart, type Cart, type PricedCart } from "./pos-pricing";
-import { allocate, roundMoney, type TaxMode } from "./pricing";
+import { allocate, type TaxMode } from "./pricing";
 import { lockOpenShift, METHOD_LABEL, readMoney } from "./shift";
 import { lockStock, postStockOut } from "./stock";
 import { itemAccounts } from "./stock-journal";
@@ -139,7 +140,7 @@ export async function stockNeeds(tx: Tx, cart: PricedCart): Promise<Leaf[]> {
   return raw.map((r) => {
     const item = byId.get(r.itemId)!;
     if (item.type === "ASSEMBLY") throw new PosError(`Rakitan ${item.code} belum punya komponen.`);
-    if (item.useSerial) throw new PosError(`Item ${item.code} memakai nomor seri, belum didukung di kasir.`);
+    if (item.useSerial) throw new PosError(`Item ${item.code} memakai nomor seri, belum bisa dijual.`);
     return { ...r, qty: r.qty.toDecimalPlaces(4, D.ROUND_HALF_UP), stocked: item.type === "GOODS" };
   });
 }
@@ -273,11 +274,10 @@ export async function postSale(
 
   // 7. sales: nilai sebelum pajak dibagi rata, dikali persen komisi masing-masing (BELUM diverifikasi di iPOS)
   if (input.sales.length > 0) {
-    const share = cart.total.sub(cart.tax).div(input.sales.length);
+    const commissions = splitCommission(commissionBase(cart), input.sales.map((id) => people.find((p) => p.id === id)!.commissionRate));
     await tx.documentSales.createMany({
       data: input.sales.map((salespersonId, i) => ({
-        documentId, position: i + 1, salespersonId,
-        commission: roundMoney(share.mul(people.find((p) => p.id === salespersonId)!.commissionRate).div(100)),
+        documentId, position: i + 1, salespersonId, commission: commissions[i],
       })),
     });
   }

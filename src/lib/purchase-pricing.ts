@@ -4,7 +4,7 @@
 //  2. Pajak dihitung dari nilai setelah diskon nota dan tidak masuk HPP (dicatat sebagai pajak masukan).
 //  3. Biaya lain tidak kena pajak dan menambah HPP, dibagi menurut nilai barang yang punya stok.
 import { Prisma } from "../generated/prisma/client";
-import { allocate, applyDiscount, computeTotals, parseDiscount, roundMoney, toBaseQty, type Num, type TaxMode, type Totals } from "./pricing";
+import { allocate, applyDiscount, computeTotals, parseDiscount, roundMoney, splitTotals, toBaseQty, type Num, type TaxMode, type Totals } from "./pricing";
 
 const D = Prisma.Decimal;
 type Dec = Prisma.Decimal;
@@ -60,17 +60,15 @@ export function computePurchase(input: PurchaseInput): Purchase {
   });
 
   const totals = computeTotals({ nets: rows.map((r) => r.net), discount: input.discount, otherCost, taxMode: input.taxMode, taxRate: input.taxRate });
-  const discounts = allocate(totals.discountAmount, rows.map((r) => r.net));
-  const bases = rows.map((r, i) => r.net.sub(discounts[i]));
-  const taxes = allocate(totals.tax, bases);
-  const goods = rows.map((_, i) => (input.taxMode === "INCLUDE" ? bases[i].sub(taxes[i]) : bases[i]));
+  const parts = splitTotals(rows.map((r) => r.net), totals, input.taxMode);
+  const goods = parts.map((p) => p.goods);
 
   const extra = allocate(otherCost, costWeights(rows, goods));
   const lines = rows.map((r, i): PurchaseLine => {
     const cost = goods[i].add(extra[i]);
     const unitCost = cost.div(r.baseQty).toDecimalPlaces(6, D.ROUND_HALF_UP);
     const stockValue = r.stocked ? roundMoney(r.baseQty.mul(unitCost)) : zero;
-    return { gross: r.gross, net: r.net, baseQty: r.baseQty, goods: goods[i], tax: taxes[i], cost, unitCost, stockValue, rounding: r.stocked ? cost.sub(stockValue) : zero };
+    return { gross: r.gross, net: r.net, baseQty: r.baseQty, goods: goods[i], tax: parts[i].tax, cost, unitCost, stockValue, rounding: r.stocked ? cost.sub(stockValue) : zero };
   });
   return { ...totals, otherCost, lines };
 }

@@ -18,6 +18,7 @@ export type CartLine = {
   itemUnitId: number;
   qty: string; // satuan transaksi
   discount: string | null; // diskon manual; null = otomatis, "0" = sengaja tanpa diskon
+  price?: string | null; // harga manual, hanya dari penjualan back office; parseCart tidak pernah mengisinya
 };
 export type Cart = { customerId: number | null; discount: string | null; lines: CartLine[] };
 
@@ -89,11 +90,12 @@ export function pricesOfUnit(
 export async function priceCart(
   db: Db,
   cart: Cart,
-  ctx: { timezone: string; at: Date; canDiscount: boolean; taxMode?: TaxMode; taxRate?: Prisma.Decimal | string },
+  ctx: { timezone: string; at: Date; canDiscount: boolean; taxMode?: TaxMode; taxRate?: Prisma.Decimal | string; otherCost?: string },
 ): Promise<PricedCart> {
   if (!ctx.canDiscount && (cart.discount !== null || cart.lines.some((l) => l.discount !== null))) {
     throw new PosError("Anda tidak punya hak memberi diskon manual.");
   }
+  if (!ctx.canDiscount && cart.lines.some((l) => (l.price ?? null) !== null)) throw new PosError("Anda tidak punya hak mengubah harga.");
 
   const customer = cart.customerId === null ? null : await db.customer.findUnique({ where: { id: cart.customerId }, include: { group: true } });
   if (cart.customerId !== null && !customer) throw new PosError("Pelanggan tidak ditemukan.");
@@ -121,15 +123,16 @@ export async function priceCart(
     const { item } = row;
     if (!item.active) throw new PosError(`Item ${item.code} nonaktif.`);
     if (!item.forSale) throw new PosError(`Item ${item.code} tidak untuk dijual.`);
-    if (item.useSerial) throw new PosError(`Item ${item.code} memakai nomor seri, belum didukung di kasir.`);
+    if (item.useSerial) throw new PosError(`Item ${item.code} memakai nomor seri, belum bisa dijual.`);
 
+    const manual = l.price ?? null;
     let result: LineResult;
     try {
       result = computeLine({
         qty: l.qty,
         conversion: row.conversion,
-        priceMode: item.priceMode,
-        prices: pricesOfUnit(item, row.id),
+        priceMode: manual === null ? item.priceMode : "SINGLE",
+        prices: manual === null ? pricesOfUnit(item, row.id) : [{ level: 1, minQty: "0", price: manual }],
         level: customer?.group?.priceLevel ?? 1,
         discounts: [
           { source: "MANUAL", discount: l.discount },
@@ -157,6 +160,6 @@ export async function priceCart(
 
   const taxMode = ctx.taxMode ?? "NONE";
   const taxRate = new D(taxMode === "NONE" ? 0 : (ctx.taxRate ?? 0));
-  const totals = computeTotals({ nets: lines.map((l) => l.net), discount: cart.discount, taxMode, taxRate });
+  const totals = computeTotals({ nets: lines.map((l) => l.net), discount: cart.discount, otherCost: ctx.otherCost, taxMode, taxRate });
   return { ...totals, customerId: cart.customerId, discount: cart.discount, taxMode, taxRate, lines };
 }

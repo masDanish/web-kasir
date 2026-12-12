@@ -157,6 +157,14 @@ export function computeTotals(input: TotalsInput): Totals {
   return { subtotal, discountAmount: subtotal.sub(base), tax, total: withTax.add(new D(input.otherCost ?? 0)) };
 }
 
+/** Uraikan total nota ke tiap baris: goods = nilai setelah diskon nota tanpa pajak, tax = bagian pajaknya. Tepat sampai sen. */
+export function splitTotals(nets: Dec[], totals: Totals, taxMode: TaxMode): { goods: Dec; tax: Dec }[] {
+  const discounts = allocate(totals.discountAmount, nets);
+  const bases = nets.map((n, i) => n.sub(discounts[i]));
+  const taxes = allocate(totals.tax, bases);
+  return bases.map((b, i) => ({ goods: taxMode === "INCLUDE" ? b.sub(taxes[i]) : b, tax: taxes[i] }));
+}
+
 /**
  * Bagi nilai (2 desimal, >= 0) menurut bobot. Jumlah hasilnya selalu tepat sama dengan nilai,
  * dan tiap bagian meleset kurang dari satu sen: sen sisa dibagikan ke pecahan terbesar lebih dulu.
