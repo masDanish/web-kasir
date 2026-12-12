@@ -2,11 +2,14 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { AlertCircle, AlertTriangle, ArrowLeft, ScanBarcode, Trash2, X } from "lucide-react";
+import { AlertCircle, AlertTriangle, ArrowLeft, Pause, ScanBarcode, Trash2, UserRound, Users, X } from "lucide-react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ItemImage } from "@/components/item-image";
 import type { PosItem, Quote } from "@/lib/pos-catalog";
-import { addItem, changeUnit, emptyCart, isDiscount, isQty, loadCart, saveCart, type CartRow, type CartState } from "./cart-store";
+import { hold } from "./actions";
+import { addItem, changeUnit, emptyCart, isDiscount, isQty, loadCart, MAX_SALES, saveCart, type CartRow, type CartState } from "./cart-store";
+import { HeldDialog, HoldDialog } from "./held";
+import { Picker } from "./picker";
 
 export type PosProps = {
   storageKey: string;
@@ -15,6 +18,7 @@ export type PosProps = {
   shiftSince: string;
   warehouses: { id: number; name: string }[];
   canDiscount: boolean;
+  heldCount: number;
 };
 
 const rp = (v: string | null | undefined) => (v == null ? "-" : Number(v).toLocaleString("id-ID", { maximumFractionDigits: 2 }));
@@ -28,7 +32,7 @@ async function fetchItems(q: string, warehouseId: number, signal?: AbortSignal):
   return data.items;
 }
 
-export function Pos({ storageKey, branchName, cashier, shiftSince, warehouses, canDiscount }: PosProps) {
+export function Pos({ storageKey, branchName, cashier, shiftSince, warehouses, canDiscount, heldCount }: PosProps) {
   const [cart, setCart] = useState<CartState>(() => loadCart(storageKey, warehouses.map((w) => w.id)));
   const [activeId, setActiveId] = useState<number | null>(null); // itemUnitId baris aktif
   const [q, setQ] = useState("");
@@ -36,7 +40,9 @@ export function Pos({ storageKey, branchName, cashier, shiftSince, warehouses, c
   const [cursor, setCursor] = useState(-1); // -1 = belum memilih dengan panah
   const [message, setMessage] = useState<string | null>(null);
   const [answer, setAnswer] = useState<{ key: string; quote: Quote | null; error: string | null }>({ key: "", quote: null, error: null });
-  const [confirming, setConfirming] = useState(false);
+  const [dialog, setDialog] = useState<"clear" | "customer" | "sales" | "hold" | "held" | null>(null);
+  const [held, setHeld] = useState(heldCount);
+  const [holding, setHolding] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
 
   const searchRef = useRef<HTMLInputElement>(null);
   const qtyRef = useRef<HTMLInputElement>(null);
@@ -135,7 +141,7 @@ export function Pos({ storageKey, branchName, cashier, shiftSince, warehouses, c
   const badQty = rows.some((r) => !isQty(r.qty));
   const badDisc = !isDiscount(cart.discount) || rows.some((r) => !isDiscount(r.discount));
   const request = rows.length === 0 || badQty || badDisc ? "" : JSON.stringify({
-    customerId: null, warehouseId, discount: cart.discount || null,
+    customerId: cart.customer?.id ?? null, warehouseId, discount: cart.discount || null,
     lines: rows.map((r) => ({ itemUnitId: r.itemUnitId, qty: r.qty, discount: r.discount || null })),
   });
   useEffect(() => {
@@ -172,27 +178,68 @@ export function Pos({ storageKey, branchName, cashier, shiftSince, warehouses, c
   const clear = () => {
     setCart(emptyCart(warehouseId));
     setActiveId(null);
-    setConfirming(false);
+    setDialog(null);
     setMessage(null);
     toSearch();
+  };
+  const close = () => {
+    setDialog(null);
+    toSearch();
+  };
+
+  // ---------- tahan dan lanjutkan ----------
+  const askHold = () => {
+    if (!request) return setMessage(problem ?? "Keranjang masih kosong.");
+    setHolding({ busy: false, error: null });
+    setDialog("hold");
+  };
+  const doHold = async (note: string) => {
+    setHolding({ busy: true, error: null });
+    try {
+      const r = await hold({ ...JSON.parse(request), clientKey: cart.clientKey, sales: cart.sales.map((s) => s.id), note });
+      if (!r.ok) return setHolding({ busy: false, error: r.message });
+      clear();
+      window.dispatchEvent(new CustomEvent("ipos:success", { detail: "Transaksi ditahan." }));
+      const res = await fetch("/api/kasir/tahan");
+      if (res.ok) setHeld(((await res.json()) as { rows: unknown[] }).rows.length);
+    } catch {
+      setHolding({ busy: false, error: "Gagal menghubungi server. Keranjang masih ada, coba lagi." });
+    }
+  };
+  const resume = async (id: number): Promise<string | null> => {
+    if (rows.length > 0) return "Keranjang masih berisi. Tahan atau kosongkan dulu sebelum melanjutkan yang lain.";
+    const res = await fetch(`/api/kasir/tahan?id=${id}`);
+    const data = (await res.json().catch(() => ({}))) as { cart?: CartState; message?: string };
+    if (!res.ok || !data.cart) return data.message ?? "Gagal memuat transaksi.";
+    setCart(data.cart);
+    setActiveId(null);
+    close();
+    return null;
   };
 
   // ---------- pintasan keyboard ----------
   const onKey = (e: KeyboardEvent) => {
-    if (confirming) return;
+    if (dialog) return;
     const row = rows[at];
     const focus = (el: HTMLInputElement | null) => {
       el?.focus();
       el?.select();
     };
+    const ctrl = e.ctrlKey && !e.shiftKey && !e.altKey;
     if (e.key === "F2") toSearch();
+    else if (e.key === "F3") setDialog("customer");
+    else if (e.key === "F7") {
+      if (cart.sales.length < MAX_SALES) setDialog("sales");
+      else setMessage(`Maksimal ${MAX_SALES} sales per nota.`);
+    } else if (ctrl && e.key.toLowerCase() === "s") askHold();
+    else if (ctrl && e.key.toLowerCase() === "o") setDialog("held");
     else if (e.key === "F4" && row) focus(qtyRef.current);
     else if (e.key === "F6" && row && row.units.length > 1) unit(at, row.units[(row.units.findIndex((u) => u.id === row.itemUnitId) + 1) % row.units.length].id);
     else if (e.key === "F8" && row && canDiscount) focus(rowDiscRef.current);
     else if (e.key === "F9" && row && canDiscount) focus(noteDiscRef.current);
     else if (e.key === "PageDown" && rows.length) setActive((at + 1) % rows.length);
     else if (e.key === "PageUp" && rows.length) setActive((at - 1 + rows.length) % rows.length);
-    else if (e.key === "Delete" && e.ctrlKey && e.shiftKey && rows.length) setConfirming(true);
+    else if (e.key === "Delete" && e.ctrlKey && e.shiftKey && rows.length) setDialog("clear");
     else if (e.key === "Delete" && e.ctrlKey && !e.shiftKey && row) remove(at);
     else if (!["F2", "F4", "F6", "F8", "F9"].includes(e.key)) return;
     e.preventDefault();
@@ -235,6 +282,7 @@ export function Pos({ storageKey, branchName, cashier, shiftSince, warehouses, c
             </select>
           </label>
         )}
+        <button type="button" className="ipos-btn" onClick={() => setDialog("held")}><Pause size={15} /> Ditahan ({held})</button>
         <Link href="/kasir/shift" className="ipos-btn">Shift dan kas laci</Link>
       </header>
 
@@ -286,6 +334,19 @@ export function Pos({ storageKey, branchName, cashier, shiftSince, warehouses, c
         </section>
 
         <section className="ipos-pos-right" aria-label="Keranjang">
+          <div className="ipos-pos-people">
+            <button type="button" className="ipos-btn" onClick={() => setDialog("customer")}>
+              <UserRound size={15} /> {cart.customer ? cart.customer.name : "Pelanggan umum"} <kbd className="ipos-kbd">F3</kbd>
+            </button>
+            {cart.customer && <button type="button" className="ipos-icon-btn" aria-label="Hapus pelanggan" onClick={() => { setCart((c) => ({ ...c, customer: null })); toSearch(); }}><X size={15} /></button>}
+            {cart.sales.map((s, i) => (
+              <span key={s.id} className="ipos-pos-chip">{i + 1}. {s.name}
+                <button type="button" aria-label={`Hapus sales ${s.name}`} onClick={() => { setCart((c) => ({ ...c, sales: c.sales.filter((x) => x.id !== s.id) })); toSearch(); }}><X size={13} /></button>
+              </span>
+            ))}
+            {cart.sales.length < MAX_SALES && <button type="button" className="ipos-btn" onClick={() => setDialog("sales")}><Users size={15} /> Tambah sales <kbd className="ipos-kbd">F7</kbd></button>}
+            {cart.note && <span className="ipos-pos-chip">{cart.note}</span>}
+          </div>
           {shown && (
             <div className="ipos-pos-now">
               <ItemImage itemId={shown.itemId} version={shown.imageVersion} name={shown.name} size={72} />
@@ -355,7 +416,10 @@ export function Pos({ storageKey, branchName, cashier, shiftSince, warehouses, c
               {quote && Number(quote.tax) > 0 && <><dt>Pajak</dt><dd>{rp(quote.tax)}</dd></>}
             </dl>
             <div className="ipos-pos-total" aria-live="polite"><span>Total</span><strong>{rows.length === 0 ? "0" : quote ? rp(quote.total) : "..."}</strong></div>
-            <button type="button" className="ipos-btn" disabled={rows.length === 0} onClick={() => setConfirming(true)}><Trash2 size={15} /> Kosongkan</button>
+            <div className="flex gap-3">
+              <button type="button" className="ipos-btn" disabled={rows.length === 0} onClick={() => setDialog("clear")}><Trash2 size={15} /> Kosongkan</button>
+              <button type="button" className="ipos-btn" disabled={!request} onClick={askHold}><Pause size={15} /> Tahan</button>
+            </div>
           </div>
         </section>
       </main>
@@ -366,13 +430,24 @@ export function Pos({ storageKey, branchName, cashier, shiftSince, warehouses, c
         <span><kbd className="ipos-kbd">F4</kbd> jumlah</span>
         <span><kbd className="ipos-kbd">F6</kbd> satuan</span>
         {canDiscount && <><span><kbd className="ipos-kbd">F8</kbd> diskon baris</span><span><kbd className="ipos-kbd">F9</kbd> diskon nota</span></>}
+        <span><kbd className="ipos-kbd">Ctrl+S</kbd> tahan</span>
+        <span><kbd className="ipos-kbd">Ctrl+O</kbd> daftar ditahan</span>
         <span><kbd className="ipos-kbd">Ctrl+Del</kbd> hapus baris</span>
         <span><kbd className="ipos-kbd">Ctrl+Shift+Del</kbd> kosongkan</span>
       </footer>
 
-      {confirming && (
-        <ConfirmDialog title="Kosongkan keranjang?" message="Semua baris di keranjang ini akan dihapus." confirmLabel="Kosongkan" onConfirm={clear} onCancel={() => { setConfirming(false); toSearch(); }} />
+      {dialog === "clear" && (
+        <ConfirmDialog title="Kosongkan keranjang?" message="Semua baris di keranjang ini akan dihapus. Transaksi yang sudah ditahan tidak ikut terhapus." confirmLabel="Kosongkan" onConfirm={clear} onCancel={close} />
       )}
+      {dialog === "customer" && (
+        <Picker label="Pilih pelanggan" kind="pelanggan" onClose={close} onPick={(c) => { setCart((x) => ({ ...x, customer: { id: c.id, name: c.name, info: c.info } })); close(); }} />
+      )}
+      {dialog === "sales" && (
+        <Picker label={`Pilih sales ke-${cart.sales.length + 1}`} kind="sales" exclude={cart.sales.map((s) => s.id)} onClose={close}
+          onPick={(p) => { setCart((x) => (x.sales.length >= MAX_SALES ? x : { ...x, sales: [...x.sales, { id: p.id, name: p.name }] })); close(); }} />
+      )}
+      {dialog === "hold" && <HoldDialog note={cart.note} busy={holding.busy} error={holding.error} onHold={doHold} onClose={close} />}
+      {dialog === "held" && <HeldDialog onResume={resume} onChanged={setHeld} onClose={close} />}
     </div>
   );
 }

@@ -4,6 +4,7 @@ import "dotenv/config";
 import { randomUUID } from "node:crypto";
 import { Prisma } from "../src/generated/prisma/client";
 import { JournalError } from "../src/lib/journal";
+import { holdSale, listHeld, loadHeld, parseHold, removeHeld } from "../src/lib/pos-held";
 import { PosError } from "../src/lib/pos-pricing";
 import { allocate, parseSale, postSale } from "../src/lib/pos-sale";
 import { prisma } from "../src/lib/prisma";
@@ -187,6 +188,34 @@ async function main() {
   const sisaB = Number(await stok(B.id));
   const m1 = await jual([{ unit: B.unit, qty: String(sisaB + 3) }], String((sisaB + 3) * 2500), tunai(String((sisaB + 3) * 2500)));
   cek("stok minus boleh", `${await stok(B.id)} ${m1.shortages.map((s) => `${s.code} ${s.qty.toFixed(0)}`).join()}`, "-3 UJI5-B 3");
+
+  // ---- 7b. tahan, lanjutkan, bayar
+  const tahanKey = randomUUID();
+  const tahan = (key: string, qty: string, o: { user?: number; discount?: string; canDiscount?: boolean } = {}) =>
+    prisma.$transaction((tx) => holdSale(tx, { branch: ref, userId: o.user ?? u1.id, canDiscount: o.canDiscount ?? false }, parseHold({
+      clientKey: key, warehouseId: gd.id, sales: [sales[1], sales[0]], note: "Meja 4", lines: [{ itemUnitId: A.unit, qty, discount: o.discount }, { itemUnitId: J.unit, qty: "1" }],
+    })));
+  const [dok0, bayar0, jur0, gerak0] = (await isiDb()).split("/");
+  const nomor0 = (await prisma.numberSequence.findFirstOrThrow({ where: { branchId: cab.id, code: "KSR" } })).lastNo;
+  const h1 = await tahan(tahanKey, "1");
+  const h2 = await tahan(tahanKey, "3", { discount: "10", canDiscount: true });
+  cek("tahan dua kali: dokumen sama", h1.id === h2.id, true);
+  cek("tahan: hanya dokumen bertambah", await isiDb(), [Number(dok0) + 1, bayar0, jur0, gerak0].join("/"));
+  cek("tahan: nomor KSR tidak terpakai", (await prisma.numberSequence.findFirstOrThrow({ where: { branchId: cab.id, code: "KSR" } })).lastNo, nomor0);
+  cek("daftar ditahan", (await listHeld(prisma, cab.id, u1.id)).map((x) => `${x.note} ${x.total} ${x.items}`).join(), "Meja 4 42000.00 3 A, 1 J");
+  cek("kasir lain tidak melihat", `${(await listHeld(prisma, cab.id, u2.id)).length} ${await loadHeld(prisma, cab.id, u2.id, h1.id)}`, "0 null");
+  const isi = (await loadHeld(prisma, cab.id, u1.id, h1.id))!;
+  cek("lanjutkan: isi kembali", `${isi.rows.map((r) => `${r.qty}:${r.discount || "auto"}`).join(" ")} ${isi.sales.map((s) => s.name).join()}`, "3:10 1:auto S1,S0");
+  await tolak("kasir lain menghapus", () => prisma.$transaction((tx) => removeHeld(tx, cab.id, u2.id, h1.id)), "tidak ditemukan");
+  await tolak("tutup shift saat ada yang ditahan", () => prisma.$transaction((tx) => closeShift(tx, { branchId: cab.id, userId: u1.id, closingCash: new D(0), note: null })), "ditahan");
+  const lunas = await jual([{ unit: A.unit, qty: "2" }], "20000", tunai("20000"), { key: tahanKey });
+  cek("bayar yang ditahan: dokumen sama, jadi nota", `${lunas.documentId === h1.id} ${lunas.number.includes("/KSR/")} ${await prisma.documentLine.count({ where: { documentId: h1.id } })}`, "true true 1");
+  cek("daftar ditahan kosong", (await listHeld(prisma, cab.id, u1.id)).length, 0);
+  await tolak("menahan nota yang sudah dibayar", () => tahan(tahanKey, "1"), "sudah menjadi nota");
+  await tolak("menghapus nota yang sudah dibayar", () => prisma.$transaction((tx) => removeHeld(tx, cab.id, u1.id, h1.id)), "tidak ditemukan");
+  const h3 = await tahan(randomUUID(), "1");
+  await prisma.$transaction((tx) => removeHeld(tx, cab.id, u1.id, h3.id));
+  cek("hapus yang ditahan", await prisma.document.count({ where: { id: h3.id } }), 0);
 
   // ---- 8. penolakan tidak meninggalkan apa pun
   const tetap = await isiDb();

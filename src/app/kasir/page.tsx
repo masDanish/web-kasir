@@ -33,6 +33,7 @@ async function Isi() {
   if (!shift) return <Info title="Shift belum dibuka" text="Penjualan hanya bisa dilakukan saat shift terbuka." href="/kasir/shift" label="Buka shift" />;
   const warehouses = await prisma.warehouse.findMany({ where: { branchId: branch.id, active: true }, select: { id: true, name: true }, orderBy: { id: "asc" } });
   if (warehouses.length === 0) return <Info title="Gudang belum ada" text="Cabang ini belum punya gudang aktif, jadi stok tidak bisa dikurangi." href="/gudang" label="Atur gudang" />;
+  const heldCount = await prisma.document.count({ where: { type: "POS_SALE", status: "DRAFT", branchId: branch.id, userId: user.id } });
   return (
     <PosLoader
       storageKey={`kasir:${branch.id}:${user.id}`}
@@ -41,6 +42,7 @@ async function Isi() {
       shiftSince={waktu(shift.openedAt, branch.timezone)}
       warehouses={warehouses}
       canDiscount={can(user.role.permissions, "kasir.update")}
+      heldCount={heldCount}
     />
   );
 }

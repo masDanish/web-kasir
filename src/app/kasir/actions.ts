@@ -2,6 +2,7 @@
 
 import { can, requirePermission } from "@/lib/auth";
 import { JournalError } from "@/lib/journal";
+import { holdSale, parseHold, removeHeld } from "@/lib/pos-held";
 import { PosError } from "@/lib/pos-pricing";
 import { parseSale, postSale } from "@/lib/pos-sale";
 import { prisma } from "@/lib/prisma";
@@ -27,6 +28,34 @@ export async function pay(raw: unknown): Promise<PayResult> {
     };
   } catch (e) {
     if (e instanceof PosError || e instanceof StockError || e instanceof JournalError) return { ok: false, message: e.message };
+    throw e;
+  }
+}
+
+export type SimpleResult = { ok: true } | { ok: false; message: string };
+
+/** Tahan keranjang sebagai DRAFT. */
+export async function hold(raw: unknown): Promise<SimpleResult> {
+  const { user, branch } = await requirePermission("kasir.create");
+  const cab = { id: branch.id, code: branch.code, timezone: branch.timezone };
+  try {
+    const input = parseHold(raw);
+    await prisma.$transaction((tx) => holdSale(tx, { branch: cab, userId: user.id, canDiscount: can(user.role.permissions, "kasir.update") }, input), { timeout: 15_000 });
+    return { ok: true };
+  } catch (e) {
+    if (e instanceof PosError) return { ok: false, message: e.message };
+    throw e;
+  }
+}
+
+export async function dropHeld(id: unknown): Promise<SimpleResult> {
+  const { user, branch } = await requirePermission("kasir.create");
+  if (typeof id !== "number" || !Number.isInteger(id) || id < 1 || id > 2147483647) return { ok: false, message: "Transaksi tidak valid." };
+  try {
+    await prisma.$transaction((tx) => removeHeld(tx, branch.id, user.id, id));
+    return { ok: true };
+  } catch (e) {
+    if (e instanceof PosError) return { ok: false, message: e.message };
     throw e;
   }
 }

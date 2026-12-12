@@ -11,7 +11,16 @@ export type CartRow = {
   qty: string;
   discount: string; // kosong = otomatis
 };
-export type CartState = { clientKey: string; warehouseId: number; rows: CartRow[]; discount: string };
+export const MAX_SALES = 4;
+export type CartState = {
+  clientKey: string;
+  warehouseId: number;
+  rows: CartRow[];
+  discount: string;
+  customer: { id: number; name: string; info: string } | null;
+  sales: { id: number; name: string }[]; // urutan = posisi 1 sampai 4
+  note: string; // nama atau nomor meja saat ditahan
+};
 
 // jumlah memakai bilangan bulat skala 10.000 agar 0,1 + 0,2 tetap 0,3
 const ZERO = BigInt(0);
@@ -29,7 +38,7 @@ export function addQty(a: string, b: string): string {
 
 export const isDiscount = (v: string) => v === "" || /^\d{1,3}(\.\d{1,2})?(\+\d{1,3}(\.\d{1,2})?){0,3}$/.test(v);
 
-export const emptyCart = (warehouseId: number): CartState => ({ clientKey: crypto.randomUUID(), warehouseId, rows: [], discount: "" });
+export const emptyCart = (warehouseId: number): CartState => ({ clientKey: crypto.randomUUID(), warehouseId, rows: [], discount: "", customer: null, sales: [], note: "" });
 
 /** Item dan satuan yang sama digabung ke barisnya, agar harga per jumlah ikut berlaku. */
 export function addItem(rows: CartRow[], item: PosItem, qty: string): CartRow[] {
@@ -53,7 +62,9 @@ export function loadCart(key: string, warehouseIds: number[]): CartState {
   try {
     const c = JSON.parse(localStorage.getItem(key) ?? "null") as CartState | null;
     if (c && typeof c.clientKey === "string" && Array.isArray(c.rows) && typeof c.discount === "string" && warehouseIds.includes(c.warehouseId)
-      && c.rows.every((r) => Number.isInteger(r.itemUnitId) && typeof r.qty === "string" && typeof r.discount === "string" && Array.isArray(r.units))) return c;
+      && c.rows.every((r) => Number.isInteger(r.itemUnitId) && typeof r.qty === "string" && typeof r.discount === "string" && Array.isArray(r.units))) {
+      return { ...emptyCart(c.warehouseId), ...c };
+    }
   } catch {
     // penyimpanan rusak atau diblokir: mulai dengan keranjang kosong
   }
