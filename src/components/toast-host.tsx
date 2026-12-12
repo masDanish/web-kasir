@@ -20,19 +20,23 @@ export function ToastHost() {
       id: Date.now(),
       message,
     });
-
-    window.setTimeout(() => {
-      setToast(null);
-    }, 3500);
   }, []);
 
+  // tiap pesan punya penghitung sendiri, pesan baru tidak ikut ditutup penghitung pesan lama
   useEffect(() => {
-    const stored = sessionStorage.getItem(STORAGE_KEY);
+    if (!toast) return;
+    const timer = window.setTimeout(() => setToast(null), 3500);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
 
-    if (stored) {
+  useEffect(() => {
+    // pesan yang disimpan sebelum halaman dimuat ulang; ditampilkan setelah efek selesai
+    const startup = window.setTimeout(() => {
+      const stored = sessionStorage.getItem(STORAGE_KEY);
+      if (!stored) return;
       sessionStorage.removeItem(STORAGE_KEY);
       showToast(stored);
-    }
+    }, 0);
 
     const handleToast = (event: Event) => {
       const customEvent = event as CustomEvent<string>;
@@ -46,6 +50,7 @@ export function ToastHost() {
     window.addEventListener("ipos:success", handleToast);
 
     return () => {
+      window.clearTimeout(startup);
       window.removeEventListener("ipos:success", handleToast);
     };
   }, [showToast]);

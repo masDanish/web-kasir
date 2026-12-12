@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ActionForm } from "@/components/action-form";
 import { AppShell } from "@/components/app-shell";
-import { TableCard, type Column } from "@/components/data-table";
+import { TableCard } from "@/components/data-table";
 import { EditLink, RowActions } from "@/components/row-actions";
 import { Skeleton } from "@/components/skeleton";
 import { can, requirePermission } from "@/lib/auth";
