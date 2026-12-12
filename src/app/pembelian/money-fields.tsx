@@ -2,13 +2,16 @@
 
 import { useState } from "react";
 
+const TRANSFER = [{ value: "TRANSFER", label: "Transfer bank" }];
+
 /** Isian uang keluar atau masuk: cara bayar, bank bila transfer, jumlah, dan referensi. */
-export function MoneyFields({ banks, amount, amountLabel, optional = false, onAmount }: {
+export function MoneyFields({ banks, amount, amountLabel, optional = false, onAmount, methods = TRANSFER }: {
   banks: { id: number; name: string }[];
   amount: string;
   amountLabel: string;
   optional?: boolean;
   onAmount?: (text: string) => void;
+  methods?: { value: string; label: string }[]; // cara bayar lewat bank, selain tunai
 }) {
   const [method, setMethod] = useState("CASH");
   return (
@@ -17,10 +20,10 @@ export function MoneyFields({ banks, amount, amountLabel, optional = false, onAm
       <label className="ipos-field"><span>Cara bayar</span>
         <select name="method" value={method} onChange={(e) => setMethod(e.target.value)}>
           <option value="CASH">Tunai</option>
-          <option value="TRANSFER" disabled={banks.length === 0}>Transfer bank{banks.length === 0 ? " (belum ada bank)" : ""}</option>
+          {methods.map((m) => <option key={m.value} value={m.value} disabled={banks.length === 0}>{m.label}{banks.length === 0 ? " (belum ada bank)" : ""}</option>)}
         </select>
       </label>
-      {method === "TRANSFER" && <>
+      {method !== "CASH" && <>
         <label className="ipos-field"><span>Bank</span><select name="bankId">{banks.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
         <label className="ipos-field"><span>Referensi</span><input name="reference" maxLength={60} autoComplete="off" /></label>
       </>}

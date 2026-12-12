@@ -13,7 +13,18 @@ export async function salesEditorLines(warehouseId: number, lines: Line[]): Prom
     const { code, name, units, imageVersion } = items.get(l.itemId)!;
     return {
       itemId: l.itemId, code, name, units, imageVersion, itemUnitId: l.itemUnitId, qty: l.qty.toString().replace(".", ","),
-      price: l.priceManual ? editable(l.price.toFixed(2)) : "", discount: l.discount ?? "",
+      price: l.priceManual ? editable(l.price.toFixed(2)) : "", discount: l.discount ?? "", sourceLineId: l.sourceLineId,
     };
+  });
+}
+
+/** Baris pesanan yang masih bersisa, harga dan diskonnya dikosongkan supaya mengikuti pesanan. draft = baris faktur draf yang sedang diubah. */
+export async function shipLines(warehouseId: number, orderLines: Line[], draft: Line[] | null): Promise<SalesEditorLine[]> {
+  const open = orderLines.filter((l) => l.qty.gt(l.fulfilledQty) || draft?.some((x) => x.sourceLineId === l.id));
+  const saved = draft ? await salesEditorLines(warehouseId, draft) : [];
+  return (await salesEditorLines(warehouseId, open)).map((line, i) => {
+    const left = open[i].qty.sub(open[i].fulfilledQty);
+    const mine = saved.find((x) => x.sourceLineId === open[i].id);
+    return { ...line, sourceLineId: open[i].id, left: left.toString(), qty: draft ? (mine?.qty ?? "0") : left.toString().replace(".", ","), price: mine?.price ?? "", discount: mine?.discount ?? "" };
   });
 }

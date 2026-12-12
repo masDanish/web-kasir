@@ -1,7 +1,7 @@
 // Data yang dibaca layar kasir: pencarian item bergambar dan hitungan keranjang beserta peringatan stok.
 import { Prisma } from "../generated/prisma/client";
 import { searchItems } from "./item-search";
-import { pricesOfUnit, priceCart, type Cart } from "./pos-pricing";
+import { pricesOfUnit, priceCart, type Cart, type PricedCart } from "./pos-pricing";
 import { stockNeeds } from "./sale-goods";
 import { pickUnitPrice, type TaxMode } from "./pricing";
 import { prisma } from "./prisma";
@@ -88,16 +88,7 @@ export async function quoteCart(
   ctx: { timezone: string; canDiscount: boolean; warehouseId: number; taxMode: TaxMode; taxRate: string },
 ): Promise<Quote> {
   const priced = await priceCart(prisma, cart, { timezone: ctx.timezone, at: new Date(), canDiscount: ctx.canDiscount, taxMode: ctx.taxMode, taxRate: ctx.taxRate });
-  const needs = (await stockNeeds(prisma, priced)).filter((n) => n.stocked);
-  const need = new Map<number, Prisma.Decimal>();
-  for (const n of needs) need.set(n.itemId, (need.get(n.itemId) ?? new D(0)).add(n.qty));
-  const items = await prisma.item.findMany({
-    where: { id: { in: [...need.keys()] } },
-    select: { id: true, code: true, name: true, balances: { where: { warehouseId: ctx.warehouseId } } },
-  });
-  const short = items.filter((i) => need.get(i.id)!.gt(i.balances[0]?.qty ?? 0));
-  const shortIds = new Set(short.map((i) => i.id));
-  const shortLines = new Set(needs.filter((n) => shortIds.has(n.itemId)).map((n) => n.line));
+  const { warnings, shortLines } = await stockWarnings(priced, ctx.warehouseId);
   return {
     lines: priced.lines.map((l, i) => ({
       price: l.unitPrice.toFixed(2), discount: l.discountTiers.join("+"), source: l.discountSource, net: l.net.toFixed(2), short: shortLines.has(i),
@@ -108,6 +99,24 @@ export async function quoteCart(
     taxMode: priced.taxMode,
     taxRate: priced.taxRate.toString(),
     total: priced.total.toFixed(2),
+    warnings,
+  };
+}
+
+/** Barang yang stoknya kurang di satu gudang, dengan isi rakitan diurai. Hanya peringatan; penjualan tetap boleh. */
+export async function stockWarnings(priced: Pick<PricedCart, "lines">, warehouseId: number): Promise<{ warnings: string[]; shortLines: Set<number> }> {
+  const needs = (await stockNeeds(prisma, priced)).filter((n) => n.stocked);
+  const need = new Map<number, Prisma.Decimal>();
+  for (const n of needs) need.set(n.itemId, (need.get(n.itemId) ?? new D(0)).add(n.qty));
+  const items = await prisma.item.findMany({
+    where: { id: { in: [...need.keys()] } },
+    select: { id: true, code: true, name: true, balances: { where: { warehouseId } } },
+  });
+  const short = items.filter((i) => need.get(i.id)!.gt(i.balances[0]?.qty ?? 0));
+  const shortIds = new Set(short.map((i) => i.id));
+  const shortLines = new Set(needs.filter((n) => shortIds.has(n.itemId)).map((n) => n.line));
+  return {
+    shortLines,
     warnings: short.map((i) => `Stok ${i.name} (${i.code}) tersisa ${(i.balances[0]?.qty ?? new D(0)).toString()}, dibutuhkan ${need.get(i.id)!.toString()}.`),
   };
 }

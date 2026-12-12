@@ -3,7 +3,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { apiContext } from "@/lib/auth";
 import { JournalError } from "@/lib/journal";
 import { prisma } from "@/lib/prisma";
-import { parseMoneyInput, PurchaseError, type MoneyInput, type PurchaseCtx } from "@/lib/purchase";
+import { parseMoneyInput, PurchaseError, type MoneyInput, type MoneyMethod, type PurchaseCtx } from "@/lib/purchase";
 import { StockError } from "@/lib/stock";
 import { readPrice } from "./input";
 
@@ -31,10 +31,10 @@ export function readId(v: unknown): number {
 }
 
 /** Isian uang dari <MoneyFields>. */
-export function formMoney(form: FormData): MoneyInput {
+export function formMoney(form: FormData, allowed?: readonly MoneyMethod[]): MoneyInput {
   return parseMoneyInput({
     method: form.get("method"), bankId: Number(form.get("bankId") || 0), reference: form.get("reference"), amount: readPrice(String(form.get("amount") ?? "")) ?? "",
-  });
+  }, allowed);
 }
 
 export const toResult = (r: Done<{ message: string }>): Result => ({ ok: r.ok, message: r.message });

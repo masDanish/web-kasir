@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { ArrowLeft, Pencil, Printer } from "lucide-react";
+import { ArrowLeft, Pencil, Printer, Truck } from "lucide-react";
 import { ActionForm } from "@/components/action-form";
 import { AppShell } from "@/components/app-shell";
 import { ItemImage } from "@/components/item-image";
@@ -80,6 +80,7 @@ async function Isi({ params }: { params: Params }) {
           </div>
           {draft?.problem && <p className="ipos-danger-text" role="alert">{draft.problem}</p>}
           <div className="flex flex-wrap gap-3">
+            {waiting && can(user.role.permissions, "penjualan.create") && <Link href={`/penjualan/faktur/baru?pesanan=${d.id}`} className="ipos-btn ipos-btn-primary"><Truck size={15} /> Kirim barang</Link>}
             <Link href={`/penjualan/pesanan/${d.id}/cetak?jenis=penawaran`} className="ipos-btn"><Printer size={15} /> Cetak penawaran</Link>
             <Link href={`/penjualan/pesanan/${d.id}/cetak`} className="ipos-btn"><Printer size={15} /> Cetak pesanan</Link>
           </div>
