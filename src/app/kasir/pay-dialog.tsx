@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { CheckCircle2, Plus, Trash2 } from "lucide-react";
+import { CheckCircle2, Plus, Printer, Trash2 } from "lucide-react";
 import { cashHints, senText, senView, toSen } from "./money";
 import { PosDialog } from "./picker";
+import { printReceipt } from "./print-receipt";
 
 export type Option = { id: number; name: string };
 export type PaymentOut = { method: string; amount: string; bankId?: number; eMoneyId?: number; reference?: string };
-export type Paid = { number: string; total: string; change: string; alreadyPosted: boolean; shortages: { code: string; qty: string }[] };
+export type Paid = { documentId: number; number: string; total: string; change: string; alreadyPosted: boolean; shortages: { code: string; qty: string }[] };
 
 const METHODS = [
   { value: "QRIS", label: "QRIS" }, { value: "DEBIT_CARD", label: "Kartu debit" }, { value: "CREDIT_CARD", label: "Kartu kredit" },
@@ -154,17 +155,39 @@ export function PayDialog({ total, banks, wallets, busy, error, onPay, onClose }
 }
 
 /** Hasil pembayaran. Scan berikutnya langsung masuk ke kotak pencarian tanpa perlu menutup dialog. */
-export function PaidDialog({ paid, onClose }: { paid: Paid; onClose: () => void }) {
+export function PaidDialog({ paid, autoPrint, onClose }: { paid: Paid; autoPrint: boolean; onClose: () => void }) {
   const change = toSen(paid.change) ?? 0;
+  const [failed, setFailed] = useState(false);
+  const nextRef = useRef<HTMLButtonElement>(null);
+  const printed = useRef(false);
+  const print = async () => {
+    setFailed(!(await printReceipt(paid.documentId)));
+    nextRef.current?.focus();
+  };
+  useEffect(() => {
+    if (!autoPrint || printed.current) return;
+    printed.current = true;
+    printReceipt(paid.documentId).then((ok) => setFailed(!ok));
+  }, [autoPrint, paid.documentId]);
+  const onKey = (e: React.KeyboardEvent) => {
+    if (e.ctrlKey && e.key.toLowerCase() === "p") {
+      e.preventDefault();
+      if (!e.repeat) print();
+    } else if (e.key.length === 1 && e.key !== " " && !e.ctrlKey && !e.altKey && !e.metaKey) onClose();
+  };
   return (
     <PosDialog label="Transaksi selesai" onClose={onClose}>
-      <div className="ipos-pos-form ipos-pos-paid" onKeyDown={(e) => { if (e.key.length === 1 && e.key !== " " && !e.ctrlKey && !e.altKey && !e.metaKey) onClose(); }}>
+      <div className="ipos-pos-form ipos-pos-paid" onKeyDown={onKey}>
         <h2><CheckCircle2 size={20} /> Transaksi selesai</h2>
         <p>Nota <b>{paid.number}</b> · total {senView(toSen(paid.total) ?? 0)}</p>
         {paid.alreadyPosted && <p className="ipos-muted">Nota ini sudah tersimpan pada percobaan sebelumnya. Tidak ada transaksi ganda.</p>}
         <div className="ipos-pos-change"><span>Kembalian</span><strong>{senView(change)}</strong></div>
         {paid.shortages.length > 0 && <p className="ipos-pos-warn">Stok tidak cukup, dicatat minus: {paid.shortages.map((s) => `${s.code} kurang ${s.qty}`).join(", ")}</p>}
-        <button type="button" autoFocus className="ipos-btn ipos-btn-primary self-end" onClick={onClose}>Transaksi baru (Enter)</button>
+        {failed && <p className="ipos-danger-text" role="alert">Struk gagal dimuat. Nota tetap tersimpan; tekan Cetak struk untuk mencoba lagi.</p>}
+        <div className="flex justify-end gap-3">
+          <button type="button" className="ipos-btn" onClick={print}><Printer size={15} /> Cetak struk <kbd className="ipos-kbd">Ctrl+P</kbd></button>
+          <button ref={nextRef} type="button" autoFocus className="ipos-btn ipos-btn-primary" onClick={onClose}>Transaksi baru (Enter)</button>
+        </div>
       </div>
     </PosDialog>
   );

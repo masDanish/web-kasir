@@ -744,7 +744,7 @@ button { transition: background .18s ease, border-color .18s ease, box-shadow .1
 .ipos-pos-people { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .ipos-pos-chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; font-size: 13px; font-weight: 600; color: var(--text-active); background: var(--primary-soft); border-radius: 999px; }
 .ipos-pos-chip button { display: inline-flex; padding: 2px; cursor: pointer; }
-.ipos-pos-form { display: flex; flex-direction: column; gap: 14px; padding: 18px; }
+.ipos-pos-form { min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; padding: 18px; }
 .ipos-pos-form h2 { font-size: 17px; font-weight: 700; }
 .ipos-pos-paybtn { margin-left: auto; min-width: 160px; justify-content: center; }
 .ipos-pos-form .ipos-pos-paytotal { border-top: 0; padding-top: 0; }
@@ -788,4 +788,30 @@ button { transition: background .18s ease, border-color .18s ease, box-shadow .1
   .ipos-pos-body { grid-template-columns: minmax(0, 1fr); }
   .ipos-pos-grid { max-height: 44vh; }
   .ipos-pos-keys { display: none; }
+}
+
+/* ---------- Struk kasir: selalu hitam di atas putih, lebar = kertas ---------- */
+.ipos-struk { box-sizing: border-box; width: 58mm; padding: 2mm 5mm 4mm; overflow-wrap: anywhere; font: 11px/1.35 Arial, Helvetica, sans-serif; color: #000; background: #fff; }
+.ipos-struk[data-paper="80"] { width: 80mm; padding: 2mm 4mm 4mm; font-size: 13px; }
+.ipos-struk header, .ipos-struk footer { text-align: center; }
+.ipos-struk header strong { display: block; font-size: 1.25em; }
+.ipos-struk hr { margin: 1.5mm 0; border: 0; border-top: 1px dashed #000; }
+.ipos-struk-text { white-space: pre-line; }
+.ipos-struk-mark { font-weight: 700; text-align: center; }
+.ipos-struk-item { margin-bottom: 1mm; }
+.ipos-struk-row { display: flex; justify-content: space-between; gap: 2mm; }
+.ipos-struk-row > :last-child { flex-shrink: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.ipos-struk-row[data-strong="true"] { margin: 1mm 0; font-size: 1.3em; font-weight: 700; }
+.ipos-struk-page { display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 20px; }
+.ipos-struk-sheets { display: flex; flex-direction: column; gap: 16px; }
+.ipos-struk-sheets .ipos-struk, .ipos-struk-setting .ipos-struk { box-shadow: 0 1px 8px rgb(0 0 0 / .25); }
+.ipos-struk-setting { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 20px; align-items: start; }
+@media (max-width: 1000px) { .ipos-struk-setting { grid-template-columns: minmax(0, 1fr); } }
+@media print {
+  body:has(.ipos-struk-page) { display: block; min-height: 0; background: #fff; }
+  body:has(.ipos-struk-page) > :not(.ipos-struk-page) { display: none !important; }
+  .ipos-struk-page, .ipos-struk-sheets { display: block; padding: 0; }
+  .ipos-struk-tools { display: none; }
+  .ipos-struk-sheets .ipos-struk { box-shadow: none; break-inside: avoid; }
+  .ipos-struk-sheets .ipos-struk + .ipos-struk { break-before: page; }
 }

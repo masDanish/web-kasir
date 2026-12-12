@@ -98,7 +98,13 @@ export function ActionForm({
     (label === "Keluarkan" ? "Data akan dikeluarkan dari daftar ini." : "Data yang dihapus tidak dapat dikembalikan.");
 
   return (
-    <form ref={formRef} action={formAction} className="ipos-form w-full">
+    <form
+      ref={formRef}
+      action={formAction}
+      // React mengosongkan form setelah aksi selesai; bila ditolak, ketikan pengguna harus tetap ada
+      onReset={(e) => { if (!state.ok) e.preventDefault(); }}
+      className="ipos-form w-full"
+    >
       {inlineError && showError && (
         <div ref={bannerRef} className="ipos-banner" role="alert">
           <AlertCircle size={17} />

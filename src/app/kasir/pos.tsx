@@ -22,6 +22,7 @@ export type PosProps = {
   heldCount: number;
   banks: Option[];
   wallets: Option[];
+  autoPrint: boolean;
 };
 
 const rp = (v: string | null | undefined) => (v == null ? "-" : Number(v).toLocaleString("id-ID", { maximumFractionDigits: 2 }));
@@ -35,7 +36,7 @@ async function fetchItems(q: string, warehouseId: number, signal?: AbortSignal):
   return data.items;
 }
 
-export function Pos({ storageKey, branchName, cashier, shiftSince, warehouses, canDiscount, heldCount, banks, wallets }: PosProps) {
+export function Pos({ storageKey, branchName, cashier, shiftSince, warehouses, canDiscount, heldCount, banks, wallets, autoPrint }: PosProps) {
   const [cart, setCart] = useState<CartState>(() => loadCart(storageKey, warehouses.map((w) => w.id)));
   const [activeId, setActiveId] = useState<number | null>(null); // itemUnitId baris aktif
   const [q, setQ] = useState("");
@@ -446,7 +447,7 @@ export function Pos({ storageKey, branchName, cashier, shiftSince, warehouses, c
                   onChange={(e) => setCart((c) => ({ ...c, discount: clean(e.target.value) }))} onKeyDown={enterBack} />
                   {quote && Number(quote.discount) > 0 && <span> -{rp(quote.discount)}</span>}</dd>
               </>}
-              {quote && Number(quote.tax) > 0 && <><dt>Pajak</dt><dd>{rp(quote.tax)}</dd></>}
+              {quote && Number(quote.tax) > 0 && <><dt>{quote.taxMode === "INCLUDE" ? "Termasuk pajak" : "Pajak"} {rp(quote.taxRate)}%</dt><dd>{rp(quote.tax)}</dd></>}
             </dl>
             <div className="ipos-pos-total" aria-live="polite"><span>Total</span><strong>{rows.length === 0 ? "0" : quote ? rp(quote.total) : "..."}</strong></div>
             <div className="flex flex-wrap gap-3">
@@ -482,7 +483,7 @@ export function Pos({ storageKey, branchName, cashier, shiftSince, warehouses, c
           onPick={(p) => { setCart((x) => (x.sales.length >= MAX_SALES ? x : { ...x, sales: [...x.sales, { id: p.id, name: p.name }] })); close(); }} />
       )}
       {dialog === "pay" && quote && <PayDialog total={quote.total} banks={banks} wallets={wallets} busy={paying.busy} error={paying.error} onPay={doPay} onClose={close} />}
-      {dialog === "paid" && paid && <PaidDialog paid={paid} onClose={close} />}
+      {dialog === "paid" && paid && <PaidDialog paid={paid} autoPrint={autoPrint} onClose={close} />}
       {dialog === "hold" && <HoldDialog note={cart.note} busy={holding.busy} error={holding.error} onHold={doHold} onClose={close} />}
       {dialog === "held" && <HeldDialog onResume={resume} onChanged={setHeld} onClose={close} />}
     </div>

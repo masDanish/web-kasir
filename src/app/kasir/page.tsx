@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { Skeleton } from "@/components/skeleton";
 import { can, requirePermission } from "@/lib/auth";
+import { readPosSettings } from "@/lib/pos-settings";
 import { prisma } from "@/lib/prisma";
 import { findOpenShift } from "@/lib/shift";
 import { PosLoader } from "./pos-loader";
@@ -37,6 +38,7 @@ async function Isi() {
   const pick = { where: { active: true }, select: { id: true, name: true }, orderBy: { name: "asc" as const } };
   const banks = await prisma.bank.findMany(pick);
   const wallets = await prisma.eMoneyProduct.findMany(pick);
+  const { autoPrint } = await readPosSettings(prisma, branch.id);
   return (
     <PosLoader
       storageKey={`kasir:${branch.id}:${user.id}`}
@@ -48,6 +50,7 @@ async function Isi() {
       heldCount={heldCount}
       banks={banks}
       wallets={wallets}
+      autoPrint={autoPrint}
     />
   );
 }

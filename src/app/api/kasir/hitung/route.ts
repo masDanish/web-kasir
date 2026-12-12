@@ -1,6 +1,7 @@
 import { apiContext, can } from "@/lib/auth";
 import { quoteCart } from "@/lib/pos-catalog";
 import { parseCart, PosError } from "@/lib/pos-pricing";
+import { readPosSettings } from "@/lib/pos-settings";
 import { prisma } from "@/lib/prisma";
 
 // Hitung keranjang. Hanya membaca; tidak ada yang disimpan.
@@ -15,8 +16,9 @@ export async function POST(req: Request) {
       ? await prisma.warehouse.findFirst({ where: { id: wh, branchId: ctx.branch.id, active: true } })
       : null;
     if (!warehouse) throw new PosError("Gudang tidak valid.");
+    const { taxMode, taxRate } = await readPosSettings(prisma, ctx.branch.id);
     const quote = await quoteCart(cart, {
-      timezone: ctx.branch.timezone, warehouseId: warehouse.id, canDiscount: can(ctx.user.role.permissions, "kasir.update"),
+      timezone: ctx.branch.timezone, warehouseId: warehouse.id, canDiscount: can(ctx.user.role.permissions, "kasir.update"), taxMode, taxRate,
     });
     return Response.json(quote, { headers: { "Cache-Control": "no-store" } });
   } catch (e) {

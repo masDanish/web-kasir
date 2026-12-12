@@ -3,7 +3,7 @@ import { Prisma } from "../generated/prisma/client";
 import { searchItems } from "./item-search";
 import { pricesOfUnit, priceCart, type Cart } from "./pos-pricing";
 import { stockNeeds } from "./pos-sale";
-import { pickUnitPrice } from "./pricing";
+import { pickUnitPrice, type TaxMode } from "./pricing";
 import { prisma } from "./prisma";
 
 const D = Prisma.Decimal;
@@ -59,14 +59,14 @@ export async function posSearch(q: string, warehouseId: number): Promise<PosItem
 }
 
 export type QuoteLine = { price: string; discount: string; source: string | null; net: string; short: boolean };
-export type Quote = { lines: QuoteLine[]; subtotal: string; discount: string; tax: string; total: string; warnings: string[] };
+export type Quote = { lines: QuoteLine[]; subtotal: string; discount: string; tax: string; taxMode: TaxMode; taxRate: string; total: string; warnings: string[] };
 
 /** Hitung keranjang untuk ditampilkan. Angka yang disimpan tetap dihitung ulang saat bayar. */
 export async function quoteCart(
   cart: Cart,
-  ctx: { timezone: string; canDiscount: boolean; warehouseId: number },
+  ctx: { timezone: string; canDiscount: boolean; warehouseId: number; taxMode: TaxMode; taxRate: string },
 ): Promise<Quote> {
-  const priced = await priceCart(prisma, cart, { timezone: ctx.timezone, at: new Date(), canDiscount: ctx.canDiscount });
+  const priced = await priceCart(prisma, cart, { timezone: ctx.timezone, at: new Date(), canDiscount: ctx.canDiscount, taxMode: ctx.taxMode, taxRate: ctx.taxRate });
   const needs = (await stockNeeds(prisma, priced)).filter((n) => n.stocked);
   const need = new Map<number, Prisma.Decimal>();
   for (const n of needs) need.set(n.itemId, (need.get(n.itemId) ?? new D(0)).add(n.qty));
@@ -84,6 +84,8 @@ export async function quoteCart(
     subtotal: priced.subtotal.toFixed(2),
     discount: priced.discountAmount.toFixed(2),
     tax: priced.tax.toFixed(2),
+    taxMode: priced.taxMode,
+    taxRate: priced.taxRate.toString(),
     total: priced.total.toFixed(2),
     warnings: short.map((i) => `Stok ${i.name} (${i.code}) tersisa ${(i.balances[0]?.qty ?? new D(0)).toString()}, dibutuhkan ${need.get(i.id)!.toString()}.`),
   };

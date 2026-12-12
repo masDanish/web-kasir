@@ -33,6 +33,7 @@ const navigation: NavSection[] = [
   { title: "Penjualan", links: [
     { label: "Kasir", href: "/kasir", icon: "cashier", permission: "kasir.create" },
     { label: "Shift Kasir", href: "/kasir/shift", icon: "shift", permission: "kasir.view" },
+    { label: "Pengaturan Kasir", href: "/kasir/pengaturan", icon: "settings", permission: "kasirset.view" },
   ]},
   { title: "PERSEDIAAN", links: [
     { label: "Saldo Awal Item", href: "/saldo-awal", icon: "▤", permission: "saldoawal.view" },

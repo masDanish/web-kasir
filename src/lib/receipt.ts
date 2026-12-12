@@ -1,0 +1,85 @@
+// Isi struk kasir, dibaca dari nota yang sudah tersimpan (bukan dari keranjang).
+import { Prisma } from "../generated/prisma/client";
+import type { TaxMode } from "./pricing";
+import { METHOD_LABEL } from "./shift";
+
+const D = Prisma.Decimal;
+
+export type ReceiptData = {
+  company: { name: string; address: string; phone: string; taxNumber: string };
+  branch: string;
+  number: string;
+  date: string;
+  cashier: string;
+  customer: string | null;
+  sales: string[];
+  note: string | null;
+  voided: boolean;
+  lines: { name: string; qty: string; unit: string; price: string; discount: string | null; total: string }[];
+  subtotal: string;
+  discount: string; // nilai diskon nota
+  discountText: string | null; // contoh "10+5"
+  taxMode: TaxMode;
+  taxRate: string;
+  tax: string;
+  total: string;
+  payments: { label: string; amount: string }[]; // tunai = uang yang diterima
+  change: string;
+};
+
+export async function readCompany(db: Prisma.TransactionClient): Promise<ReceiptData["company"]> {
+  const v = ((await db.setting.findUnique({ where: { key: "company" } }))?.value ?? {}) as Record<string, unknown>;
+  const text = (k: string) => (typeof v[k] === "string" ? (v[k] as string) : "");
+  return { name: text("name"), address: text("address"), phone: text("phone"), taxNumber: text("taxNumber") };
+}
+
+/** null = tidak ada, belum dibayar, atau bukan milik cabang ini. `userId` membatasi ke nota milik kasir itu. */
+export async function loadReceipt(
+  db: Prisma.TransactionClient,
+  branch: { id: number; name: string; timezone: string },
+  id: number,
+  userId?: number,
+): Promise<ReceiptData | null> {
+  const d = await db.document.findFirst({
+    where: { id, branchId: branch.id, type: "POS_SALE", status: { in: ["POSTED", "VOID"] }, ...(userId === undefined ? {} : { userId }) },
+    include: {
+      user: { select: { username: true } }, customer: { select: { name: true } },
+      sales: { include: { salesperson: { select: { name: true } } }, orderBy: { position: "asc" } },
+      lines: { include: { item: { select: { name: true } }, itemUnit: { include: { unit: true } } }, orderBy: { lineNo: "asc" } },
+      allocations: { include: { payment: { include: { bank: { select: { name: true } }, eMoney: { select: { name: true } } } } }, orderBy: { paymentId: "asc" } },
+    },
+  });
+  if (!d) return null;
+  const paid = d.allocations.map((a) => a.payment).filter((p) => p.direction === "IN");
+  const change = paid.reduce((s, p) => (p.tendered ? s.add(p.tendered).sub(p.amount) : s), new D(0));
+  const beforeTax = d.taxMode === "EXCLUDE" ? d.total.sub(d.tax) : d.total;
+  return {
+    company: await readCompany(db), branch: branch.name, number: d.number,
+    date: new Intl.DateTimeFormat("id-ID", { timeZone: branch.timezone, day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(d.date),
+    cashier: d.user.username, customer: d.customer?.name ?? null, sales: d.sales.map((s) => s.salesperson.name), note: d.note, voided: d.status === "VOID",
+    lines: d.lines.map((l) => ({ name: l.item.name, qty: l.qty.toString(), unit: l.itemUnit.unit.name, price: l.price.toFixed(2), discount: l.discount, total: l.total.toFixed(2) })),
+    subtotal: d.subtotal.toFixed(2), discount: d.subtotal.sub(beforeTax).toFixed(2), discountText: d.discount,
+    taxMode: d.taxMode, taxRate: d.taxRate.toString(), tax: d.tax.toFixed(2), total: d.total.toFixed(2),
+    payments: paid.map((p) => ({ label: [METHOD_LABEL[p.method], p.bank?.name ?? p.eMoney?.name].filter(Boolean).join(" "), amount: (p.tendered ?? p.amount).toFixed(2) })),
+    change: change.toFixed(2),
+  };
+}
+
+/** Contoh isi untuk pratinjau dan cetak uji. Bukan nota sungguhan. */
+export function sampleReceipt(company: ReceiptData["company"], branch: string, tax: { mode: TaxMode; rate: string }): ReceiptData {
+  const base = new D("46800");
+  const rate = new D(tax.rate);
+  const raw = tax.mode === "EXCLUDE" ? base.mul(rate).div(100) : tax.mode === "INCLUDE" ? base.mul(rate).div(rate.add(100)) : new D(0);
+  const value = raw.toDecimalPlaces(2);
+  const total = tax.mode === "EXCLUDE" ? base.add(value) : base;
+  return {
+    company, branch, number: "CETAK UJI", date: "31/12/2026, 09.30", cashier: "kasir", customer: null, sales: ["Andi", "Budi"], note: null, voided: false,
+    lines: [
+      { name: "Contoh barang", qty: "2", unit: "pcs", price: "4000.00", discount: null, total: "8000.00" },
+      { name: "Contoh barang dengan nama yang panjang sekali", qty: "12", unit: "pcs", price: "4000.00", discount: "10+5", total: "41040.00" },
+      { name: "Contoh gula timbang", qty: "0.25", unit: "kg", price: "11840.00", discount: null, total: "2960.00" },
+    ],
+    subtotal: "52000.00", discount: "5200.00", discountText: "10", taxMode: tax.mode, taxRate: rate.toString(), tax: value.toFixed(2), total: total.toFixed(2),
+    payments: [{ label: "Tunai", amount: "100000.00" }], change: new D(100000).sub(total).toFixed(2),
+  };
+}

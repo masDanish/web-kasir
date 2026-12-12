@@ -8,7 +8,9 @@ import { holdSale, listHeld, loadHeld, parseHold, removeHeld } from "../src/lib/
 import { PosError } from "../src/lib/pos-pricing";
 import { allocate, parseSale, postSale } from "../src/lib/pos-sale";
 import { cashHints, senText, toSen } from "../src/app/kasir/money";
+import { parsePosSettings, readPosSettings, savePosSettings } from "../src/lib/pos-settings";
 import { prisma } from "../src/lib/prisma";
+import { loadReceipt } from "../src/lib/receipt";
 import { closeShift, openShift, shiftSummary } from "../src/lib/shift";
 import { postStockIn, verifyBalances, verifyLayers } from "../src/lib/stock";
 
@@ -59,6 +61,7 @@ async function bersihkan() {
   await prisma.bank.deleteMany({ where: { name: { startsWith: "UJI5" } } });
   await prisma.eMoneyProduct.deleteMany({ where: { name: { startsWith: "UJI5" } } });
   await prisma.accountMapping.deleteMany({ where: { branch } });
+  await prisma.setting.deleteMany({ where: { key: { in: (await prisma.branch.findMany({ where: branch })).map((b) => `pos:${b.id}`) } } });
   await prisma.account.deleteMany({ where: { code: { startsWith: "UJI5" } } });
   await prisma.numberSequence.deleteMany({ where: { branch } });
   await prisma.warehouse.deleteMany({ where: { branch } });
@@ -193,6 +196,27 @@ async function main() {
   const sisaB = Number(await stok(B.id));
   const m1 = await jual([{ unit: B.unit, qty: String(sisaB + 3) }], String((sisaB + 3) * 2500), tunai(String((sisaB + 3) * 2500)));
   cek("stok minus boleh", `${await stok(B.id)} ${m1.shortages.map((s) => `${s.code} ${s.qty.toFixed(0)}`).join()}`, "-3 UJI5-B 3");
+
+  // ---- 7a. struk dan pengaturan kasir
+  const struk = (id: number, userId?: number, b: { id: number; name: string; timezone: string } = cab) => loadReceipt(prisma, b, id, userId);
+  const strukA = (await struk(n1.documentId))!;
+  cek("struk: tunai menampilkan uang diterima", `${strukA.payments.map((p) => `${p.label} ${p.amount}`).sort().join(", ")} kembali ${strukA.change}`, "QRIS UJI5-bank 50000.00, Tunai 100000.00 kembali 30000.00");
+  cek("struk: 4 sales berurutan", strukA.sales.join(), "S0,S1,S2,S3");
+  const strukB = (await struk(p1.documentId))!;
+  cek("struk: pajak di luar, tanpa diskon", `${strukB.subtotal} ${strukB.discount} ${strukB.tax} ${strukB.total} ${strukB.taxRate}`, "15000.00 0.00 1650.00 16650.00 11");
+  const strukC = (await struk(p2.documentId))!;
+  cek("struk: pajak termasuk, tanpa diskon", `${strukC.subtotal} ${strukC.discount} ${strukC.tax} ${strukC.total}`, "15000.00 0.00 1486.49 15000.00");
+  cek("struk: kasir lain dan cabang lain ditolak", `${await struk(n1.documentId, u2.id)} ${await struk(n1.documentId, undefined, lain)}`, "null null");
+  const isian = { paper: "80", copies: "2", autoPrint: "on", header: "a\r\nb", footer: "", taxMode: "EXCLUDE", taxRate: "11" };
+  cek("pengaturan bawaan", JSON.stringify(Object.values(await readPosSettings(prisma, cab.id)).slice(0, 4)), "[58,1,true,false]");
+  await savePosSettings(prisma, cab.id, parsePosSettings(isian));
+  const set = await readPosSettings(prisma, cab.id);
+  cek("pengaturan tersimpan", `${set.paper} ${set.copies} ${set.autoPrint} ${set.showSales} ${set.taxMode} ${set.taxRate} ${set.header.length}`, "80 2 true false EXCLUDE 11 3");
+  cek("pengaturan per cabang", (await readPosSettings(prisma, lain.id)).taxMode, "NONE");
+  await tolak("pajak tanpa akun pajak", () => savePosSettings(prisma, lain.id, parsePosSettings(isian)), "Akun pajak");
+  for (const [k, v, pesan] of [["taxRate", "0", "Tarif"], ["taxRate", "101", "Tarif"], ["taxRate", "x", "Tarif"], ["paper", "70", "58 atau 80"], ["copies", "9", "1 sampai 3"], ["taxMode", "X", "pajak"], ["footer", "1\n2\n3\n4\n5\n6", "5 baris"]]) {
+    await tolak(`pengaturan ${k}=${JSON.stringify(v)}`, async () => parsePosSettings({ ...isian, [k]: v }), pesan);
+  }
 
   // ---- 7b. tahan, lanjutkan, bayar
   const tahanKey = randomUUID();

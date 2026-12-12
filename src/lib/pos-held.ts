@@ -5,6 +5,7 @@ import type { BranchRef } from "./journal";
 import { advisoryLock } from "./lock";
 import { parseCart, PosError, priceCart, type Cart } from "./pos-pricing";
 import { readClientKey, readSales } from "./pos-sale";
+import type { TaxMode } from "./pricing";
 import { lockOpenShift } from "./shift";
 
 type Tx = Prisma.TransactionClient;
@@ -22,7 +23,7 @@ export function parseHold(raw: unknown): HoldInput {
 }
 
 /** Tahan keranjang. Menahan lagi transaksi yang sama menimpa isi lamanya. */
-export async function holdSale(tx: Tx, ctx: { branch: BranchRef; userId: number; canDiscount: boolean }, input: HoldInput): Promise<{ id: number }> {
+export async function holdSale(tx: Tx, ctx: { branch: BranchRef; userId: number; canDiscount: boolean; taxMode?: TaxMode; taxRate?: string }, input: HoldInput): Promise<{ id: number }> {
   const { branch, userId } = ctx;
   await advisoryLock(tx, `pos:${input.clientKey}`);
   const old = await tx.document.findUnique({ where: { clientKey: input.clientKey } });
@@ -32,11 +33,11 @@ export async function holdSale(tx: Tx, ctx: { branch: BranchRef; userId: number;
   const shift = await lockOpenShift(tx, branch.id, userId, "SHARE");
   if (!(await tx.warehouse.findFirst({ where: { id: input.warehouseId, branchId: branch.id, active: true } }))) throw new PosError("Gudang tidak ditemukan atau bukan milik cabang ini.");
   if ((await tx.salesperson.count({ where: { id: { in: input.sales }, active: true } })) !== input.sales.length) throw new PosError("Sales tidak ditemukan atau nonaktif.");
-  const cart = await priceCart(tx, input.cart, { timezone: branch.timezone, at: new Date(), canDiscount: ctx.canDiscount });
+  const cart = await priceCart(tx, input.cart, { timezone: branch.timezone, at: new Date(), canDiscount: ctx.canDiscount, taxMode: ctx.taxMode, taxRate: ctx.taxRate });
 
   const head = {
     date: new Date(), customerId: cart.customerId, warehouseId: input.warehouseId, shiftId: shift.id,
-    subtotal: cart.subtotal, discount: cart.discount, total: cart.total, note: input.note,
+    subtotal: cart.subtotal, discount: cart.discount, tax: cart.tax, taxMode: cart.taxMode, taxRate: cart.taxRate, total: cart.total, note: input.note,
   };
   if (old) {
     await tx.documentLine.deleteMany({ where: { documentId: old.id } });

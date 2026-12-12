@@ -5,6 +5,7 @@ import { JournalError } from "@/lib/journal";
 import { holdSale, parseHold, removeHeld } from "@/lib/pos-held";
 import { PosError } from "@/lib/pos-pricing";
 import { parseSale, postSale } from "@/lib/pos-sale";
+import { readPosSettings } from "@/lib/pos-settings";
 import { prisma } from "@/lib/prisma";
 import { StockError } from "@/lib/stock";
 
@@ -19,7 +20,10 @@ export async function pay(raw: unknown): Promise<PayResult> {
   try {
     const input = parseSale(raw);
     const r = await prisma.$transaction(
-      (tx) => postSale(tx, { branch: cab, userId: user.id, canDiscount: can(user.role.permissions, "kasir.update") }, input),
+      async (tx) => {
+        const { taxMode, taxRate } = await readPosSettings(tx, branch.id);
+        return postSale(tx, { branch: cab, userId: user.id, canDiscount: can(user.role.permissions, "kasir.update"), taxMode, taxRate }, input);
+      },
       { timeout: 30_000, maxWait: 10_000 },
     );
     return {
@@ -40,7 +44,10 @@ export async function hold(raw: unknown): Promise<SimpleResult> {
   const cab = { id: branch.id, code: branch.code, timezone: branch.timezone };
   try {
     const input = parseHold(raw);
-    await prisma.$transaction((tx) => holdSale(tx, { branch: cab, userId: user.id, canDiscount: can(user.role.permissions, "kasir.update") }, input), { timeout: 15_000 });
+    await prisma.$transaction(async (tx) => {
+      const { taxMode, taxRate } = await readPosSettings(tx, branch.id);
+      return holdSale(tx, { branch: cab, userId: user.id, canDiscount: can(user.role.permissions, "kasir.update"), taxMode, taxRate }, input);
+    }, { timeout: 15_000 });
     return { ok: true };
   } catch (e) {
     if (e instanceof PosError) return { ok: false, message: e.message };
