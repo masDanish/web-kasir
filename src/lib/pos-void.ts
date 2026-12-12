@@ -34,6 +34,8 @@ export async function voidSale(tx: Tx, ctx: { branch: BranchRef; userId: number 
   if (doc.status === "VOID") return { number: doc.number, cashBack, alreadyVoided: true };
   if (doc.status !== "POSTED") throw new PosError("Transaksi ini belum dibayar. Hapus dari daftar ditahan.");
 
+  if (await tx.document.count({ where: { sourceId: doc.id, type: "SALES_RETURN", status: "POSTED" } })) throw new PosError("Nota ini sudah punya retur. Batalkan returnya lebih dulu.");
+
   // urutan kunci sama dengan penjualan: nota, shift, stok, lalu nomor jurnal
   let shiftId: number | null = null;
   if (cashBack.gt(0)) {

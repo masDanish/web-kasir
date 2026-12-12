@@ -123,7 +123,7 @@ export async function voidSalesInvoice(tx: Tx, ctx: SalesCtx, id: number, reason
   if (doc.status === "VOID") throw new SalesError("Faktur ini sudah dibatalkan.");
   if (doc.sourceId !== null) await lockSalesOrder(tx, ctx, doc.sourceId);
   if (await tx.document.count({ where: { sourceId: id, type: "SALES_RETURN", status: "POSTED" } })) {
-    throw new SalesError("Faktur ini sudah punya retur, jadi tidak bisa dibatalkan.");
+    throw new SalesError("Faktur ini sudah punya retur. Batalkan returnya lebih dulu.");
   }
   const payments = (await tx.paymentAllocation.findMany({ where: { documentId: id }, include: { payment: true } })).map((a) => a.payment);
   // pembayaran saat posting ikut jurnal faktur; pelunasan sesudahnya punya jurnal sendiri dan harus dibatalkan lebih dulu

@@ -116,40 +116,47 @@ export async function issueGoods(
   return { leaves, costOf, shortages: short.map((d) => ({ code: codes.find((c) => c.id === d.itemId)!.code, qty: d.shortageQty })) };
 }
 
+type SoldItem = { itemId: number; type: PricedCart["lines"][number]["type"] };
+
+/** Akun pendapatan tiap baris. used = false untuk baris bernilai nol, supaya akun yang tidak dipakai tidak wajib diatur (hasilnya 0). */
+export async function revenueAccounts(tx: Tx, branchId: number, lines: (SoldItem & { used: boolean })[]): Promise<number[]> {
+  const items = new Map((await tx.item.findMany({ where: { id: { in: lines.map((l) => l.itemId) } } })).map((i) => [i.id, i]));
+  const found = lines.map((l) => {
+    const [field, key] = REVENUE[l.type];
+    return { id: items.get(l.itemId)![field], key, used: l.used };
+  });
+  const map: Record<string, number> = await mappedAccounts(tx, branchId, [...new Set(found.filter((f) => f.used && f.id === null).map((f) => f.key))]);
+  return found.map((f) => (f.used ? (f.id ?? map[f.key]) : 0));
+}
+
+/** Akun HPP dan persediaan tiap barang. HPP rakitan memakai akun HPP milik rakitan, bukan milik komponennya. */
+export async function goodsAccounts(tx: Tx, branchId: number, lines: SoldItem[], leaves: Leaf[]): Promise<Map<Leaf, { cogs: number; inventory: number }>> {
+  if (leaves.length === 0) return new Map();
+  const own = await itemAccounts(tx, branchId, leaves.map((l) => l.itemId));
+  const parentIds = [...new Set(leaves.map((l) => lines[l.line]).filter((p) => p.type === "ASSEMBLY").map((p) => p.itemId))];
+  const parents = new Map((await tx.item.findMany({ where: { id: { in: parentIds } }, select: { id: true, cogsAccountId: true } })).map((p) => [p.id, p.cogsAccountId]));
+  const fallback = [...parents.values()].includes(null) ? (await mappedAccounts(tx, branchId, ["ITEM_HPP"])).ITEM_HPP : 0;
+  return new Map(leaves.map((l) => {
+    const { cogs, inventory } = own.get(l.itemId)!;
+    const parent = lines[l.line];
+    return [l, { inventory, cogs: parent.type === "ASSEMBLY" ? (parents.get(parent.itemId) ?? fallback) : cogs }];
+  }));
+}
+
 /** Baris jurnal penjualan selain uang dan piutang: potongan, pajak, pendapatan tiap baris, serta HPP dan persediaan. */
 export async function saleJournalLines(tx: Tx, branchId: number, side: SaleSide, cart: PricedCart, goods: Issued): Promise<JournalLineInput[]> {
-  const items = await tx.item.findMany({ where: { id: { in: cart.lines.map((l) => l.itemId) } } });
-  const itemOf = new Map(items.map((i) => [i.id, i]));
-  const revenue = cart.lines.map((l) => {
-    const [field, key] = REVENUE[l.type];
-    return { accountId: itemOf.get(l.itemId)![field], key };
-  });
   const [discountKey, taxKey] = [`${side}_POT`, `${side}_PAJAK`];
-  const keys = new Set<string>(revenue.filter((r, i) => r.accountId === null && !cart.lines[i].net.isZero()).map((r) => r.key));
-  if (!cart.discountAmount.isZero()) keys.add(discountKey);
-  if (!cart.tax.isZero()) keys.add(taxKey);
-  // HPP rakitan memakai akun HPP milik rakitan, bukan milik komponennya
-  if (goods.leaves.some((l) => l.stocked && cart.lines[l.line].type === "ASSEMBLY" && itemOf.get(cart.lines[l.line].itemId)!.cogsAccountId === null)) keys.add("ITEM_HPP");
-  const map = await mappedAccounts(tx, branchId, [...keys]);
-
+  const map = await mappedAccounts(tx, branchId, [...(cart.discountAmount.isZero() ? [] : [discountKey]), ...(cart.tax.isZero() ? [] : [taxKey])]);
   const journal: JournalLineInput[] = [];
   if (!cart.discountAmount.isZero()) journal.push({ accountId: map[discountKey], debit: cart.discountAmount });
   if (!cart.tax.isZero()) journal.push({ accountId: map[taxKey], credit: cart.tax });
   // pajak termasuk harga: dikeluarkan dari pendapatan tiap baris secara proporsional
   const inside = allocate(cart.taxMode === "INCLUDE" ? cart.tax : new D(0), cart.lines.map((l) => l.net));
+  const revenue = await revenueAccounts(tx, branchId, cart.lines.map((l) => ({ itemId: l.itemId, type: l.type, used: !l.net.isZero() })));
   cart.lines.forEach((l, i) => {
-    if (!l.net.isZero()) journal.push({ accountId: revenue[i].accountId ?? map[revenue[i].key], credit: l.net.sub(inside[i]) });
+    if (!l.net.isZero()) journal.push({ accountId: revenue[i], credit: l.net.sub(inside[i]) });
   });
-  const out = goods.leaves.filter((l) => l.stocked);
-  if (out.length > 0) {
-    const acc = await itemAccounts(tx, branchId, out.map((l) => l.itemId));
-    for (const l of out) {
-      const cost = goods.costOf.get(l)!;
-      if (cost.isZero()) continue;
-      const parent = cart.lines[l.line];
-      const cogs = parent.type === "ASSEMBLY" ? (itemOf.get(parent.itemId)!.cogsAccountId ?? map.ITEM_HPP) : acc.get(l.itemId)!.cogs;
-      journal.push({ accountId: cogs, debit: cost }, { accountId: acc.get(l.itemId)!.inventory, credit: cost });
-    }
-  }
+  const accounts = await goodsAccounts(tx, branchId, cart.lines, goods.leaves.filter((l) => l.stocked && !goods.costOf.get(l)!.isZero()));
+  for (const [l, a] of accounts) journal.push({ accountId: a.cogs, debit: goods.costOf.get(l)! }, { accountId: a.inventory, credit: goods.costOf.get(l)! });
   return journal;
 }

@@ -12,7 +12,7 @@ const round2 = (v: Dec) => v.toDecimalPlaces(2, D.ROUND_HALF_UP);
 const round6 = (v: Dec) => v.toDecimalPlaces(6, D.ROUND_HALF_UP);
 
 type Ctx = { refType: string; refNo: string; date: Date };
-type Source = { itemId: number; warehouseId: number; refType: string; refNo: string };
+type Source = { itemId: number; warehouseId: number; refType: string; refNo: string; docLineId?: number }; // docLineId: hanya barang dari baris dokumen itu
 
 export type RestoreResult = {
   qty: Dec;
@@ -37,7 +37,7 @@ type Chunk =
  */
 async function restore(tx: Tx, ctx: Ctx, src: Source, qty: Dec | null, docLineId?: number): Promise<RestoreResult> {
   const usages = await tx.stockLayerUsage.findMany({
-    where: { qty: { gt: 0 }, movement: { refType: src.refType, refNo: src.refNo, itemId: src.itemId, warehouseId: src.warehouseId, qty: { lt: 0 } } },
+    where: { qty: { gt: 0 }, movement: { refType: src.refType, refNo: src.refNo, itemId: src.itemId, warehouseId: src.warehouseId, docLineId: src.docLineId, qty: { lt: 0 } } },
     include: { movement: { select: { date: true } } },
     orderBy: [{ movementId: "asc" }, { id: "asc" }],
   });
@@ -150,6 +150,7 @@ export type ReturnLine = {
   qty: Dec | string; // satuan dasar, > 0
   sourceRefType: string; // dokumen penjualan asal
   sourceRefNo: string;
+  sourceDocLineId?: number; // baris dokumen asal, supaya HPP yang kembali persis milik baris itu
   docLineId?: number;
 };
 export type ReturnDone = RestoreResult & { itemId: number; warehouseId: number };
@@ -166,7 +167,7 @@ export async function postStockReturn(
   for (const l of input.lines) {
     const q = new D(l.qty);
     if (!q.gt(0)) throw new StockError("Jumlah retur harus lebih dari nol.");
-    const r = await restore(tx, input, { itemId: l.itemId, warehouseId: l.warehouseId, refType: l.sourceRefType, refNo: l.sourceRefNo }, q, l.docLineId);
+    const r = await restore(tx, input, { itemId: l.itemId, warehouseId: l.warehouseId, refType: l.sourceRefType, refNo: l.sourceRefNo, docLineId: l.sourceDocLineId }, q, l.docLineId);
     done.push({ ...r, itemId: l.itemId, warehouseId: l.warehouseId });
   }
   await postAdjustmentJournal(tx, {
@@ -217,9 +218,11 @@ export async function voidStock(
 
   const ids = movements.map((m) => m.id);
   const isReturnDoc = await tx.stockLayerUsage.count({ where: { movementId: { in: ids }, sourceUsageId: { not: null } } });
-  if (isReturnDoc > 0) throw new StockError(`Dokumen ${refNo} adalah retur dan tidak bisa dibatalkan.`);
+  if (isReturnDoc > 0) throw new StockError(`Dokumen ${refNo} adalah retur; batalkan lewat voidStockReturn.`);
   const usageIds = (await tx.stockLayerUsage.findMany({ where: { movementId: { in: ids } }, select: { id: true } })).map((u) => u.id);
-  const hasReturns = usageIds.length > 0 && (await tx.stockLayerUsage.count({ where: { sourceUsageId: { in: usageIds } } })) > 0;
+  // retur yang sudah dibatalkan meninggalkan pasangan pengembalian dan penarikan, jadi dilihat jumlah bersihnya
+  const net = await tx.stockLayerUsage.groupBy({ by: ["sourceUsageId"], where: { sourceUsageId: { in: usageIds } }, _sum: { qty: true } });
+  const hasReturns = net.some((n) => !n._sum.qty!.isZero());
   if (hasReturns) throw new StockError(`Dokumen ${refNo} sudah memiliki retur, batalkan retur lebih dulu.`);
 
   const ctx: Ctx = { refType: `${refType}_VOID`, refNo, date: input.date };
@@ -275,4 +278,45 @@ export async function voidStock(
     adjustments: [...adjustments].map(([itemId, amount]) => ({ itemId, amount })),
   });
   return { alreadyVoided: false, restoredValue, adjustment };
+}
+
+/**
+ * Batalkan retur jual: barang keluar lagi dari lapisan tempat ia kembali, dengan biaya yang sama, dan jatah retur penjualannya terbuka lagi.
+ * Ditolak bila barangnya sudah terpakai atau returnya menyentuh stok minus, karena biayanya sudah berpindah ke transaksi lain.
+ * Jurnal dokumen retur dibalik oleh pemanggil.
+ */
+export async function voidStockReturn(tx: Tx, input: DocInput): Promise<void> {
+  const { branch, refType, refNo, date } = input;
+  await advisoryLock(tx, `posting:${refType}:${refNo}`);
+  const key = { refType_refNo: { refType, refNo } };
+  const posting = await tx.stockPosting.findUnique({ where: key });
+  if (!posting) throw new StockError(`Dokumen ${refNo} belum diposting.`);
+  if (posting.voidedAt) return;
+  await assertPeriodOpen(tx, branch, date);
+  const movements = await tx.stockMovement.findMany({ where: { refType, refNo }, include: { usages: true }, orderBy: { id: "desc" } });
+  await lockStock(tx, movements);
+  const items = new Map((await tx.item.findMany({ where: { id: { in: movements.map((m) => m.itemId) } }, select: { id: true, code: true } })).map((i) => [i.id, i.code]));
+  if (await tx.journal.findUnique({ where: { refType_refNo: { refType: `${refType}_SELISIH`, refNo } }, select: { id: true } })) {
+    throw new StockError(`Retur ${refNo} ikut mengubah HPP penjualan saat stok minus, jadi tidak bisa dibatalkan.`);
+  }
+  for (const m of movements) {
+    const code = items.get(m.itemId);
+    for (const u of m.usages) {
+      if (u.sourceUsageId === null) throw new StockError(`Dokumen ${refNo} bukan retur.`);
+      if (u.layerId === null) throw new StockError(`Item ${code}: barangnya dulu dijual saat stok minus, jadi retur ${refNo} tidak bisa dibatalkan.`);
+      const qty = u.qty.neg();
+      const layer = await tx.stockLayer.findUniqueOrThrow({ where: { id: u.layerId } });
+      // lapisan yang dibuat retur ini sendiri harus utuh: yang berkurang sudah dijual lagi atau menutup stok minus
+      if (layer.qtyRemaining.lt(qty)) throw new StockError(`Item ${code}: barang dari retur ${refNo} sudah terpakai lagi, jadi returnya tidak bisa dibatalkan.`);
+      await tx.stockLayer.update({ where: { id: layer.id }, data: { qtyRemaining: { decrement: qty } } });
+    }
+    await tx.stockMovement.create({
+      data: {
+        itemId: m.itemId, warehouseId: m.warehouseId, date, qty: m.qty.neg(), cost: m.cost, value: m.value.neg(), refType: `${refType}_VOID`, refNo, docLineId: m.docLineId,
+        usages: { create: m.usages.map((u) => ({ layerId: u.layerId, qty: u.qty.neg(), unitCost: u.unitCost, sourceUsageId: u.sourceUsageId })) },
+      },
+    });
+    await tx.stockBalance.update({ where: { itemId_warehouseId: { itemId: m.itemId, warehouseId: m.warehouseId } }, data: { qty: { decrement: m.qty } } });
+  }
+  await tx.stockPosting.update({ where: key, data: { voidedAt: new Date() } });
 }
