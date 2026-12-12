@@ -1,4 +1,4 @@
-// Data contoh untuk mencoba kasir. Aman diulang: yang sudah ada tidak diubah dan stok tidak ditambah lagi.
+// Data contoh untuk mencoba kasir, pembelian, dan penjualan. Aman diulang: yang sudah ada tidak diubah dan stok tidak ditambah lagi.
 //   npx tsx prisma/data-contoh.ts
 // Semua kode berawalan "CTH" (akun memakai kode angka). Hanya untuk database lokal.
 import "dotenv/config";
@@ -11,20 +11,23 @@ import { postStockIn } from "../src/lib/stock";
 import { itemAccounts } from "../src/lib/stock-journal";
 
 const AKUN = [
-  ["1100", "Kas Toko", "ASSET", ["PO_KAS", "BELI_TUNAI", "RB_TUNAI"]],
+  ["1100", "Kas Toko", "ASSET", ["PO_KAS", "BELI_TUNAI", "RB_TUNAI", "SO_KAS", "JUAL_TUNAI", "RJ_TUNAI"]],
   ["1101", "Kas Kasir", "ASSET", ["KSR_TUNAI"]],
-  ["1102", "Bank Contoh", "ASSET", ["KSR_DEBIT"]],
-  ["1103", "Piutang Kartu Kredit", "ASSET", ["KSR_KK"]],
+  ["1102", "Bank Contoh", "ASSET", ["KSR_DEBIT", "JUAL_DEBIT"]],
+  ["1103", "Piutang Kartu Kredit", "ASSET", ["KSR_KK", "JUAL_KK"]],
   ["1104", "Saldo E-Money", "ASSET", []],
   ["1105", "Uang Muka Pembelian", "ASSET", ["PO_DP"]],
   ["1106", "Pajak Masukan", "ASSET", ["BELI_PAJAK", "RB_PAJAK"]],
+  ["1107", "Piutang Usaha", "ASSET", ["JUAL_KREDIT", "RJ_KREDIT"]], // retur memakai akun piutang yang sama
   ["1301", "Persediaan Barang", "ASSET", ["ITEM_PERS"]],
-  ["2101", "Pajak Keluaran", "LIABILITY", ["KSR_PAJAK"]],
+  ["2101", "Pajak Keluaran", "LIABILITY", ["KSR_PAJAK", "JUAL_PAJAK", "RJ_PAJAK"]],
   ["2102", "Hutang Usaha", "LIABILITY", ["BELI_KREDIT", "RB_KREDIT"]], // retur memakai akun hutang yang sama
+  ["2103", "Uang Muka Penjualan", "LIABILITY", ["SO_DP"]],
   ["3101", "Modal Awal Persediaan", "EQUITY", ["SA_HPP"]],
   ["4101", "Penjualan", "REVENUE", ["ITEM_JUAL", "ITEM_NONINVENTORY"]],
   ["4102", "Pendapatan Jasa", "REVENUE", ["ITEM_JASA"]],
-  ["4103", "Potongan Penjualan", "REVENUE", ["KSR_POT"]],
+  ["4103", "Potongan Penjualan", "REVENUE", ["KSR_POT", "JUAL_POT", "RJ_POT"]],
+  ["4104", "Pendapatan Biaya Lain", "REVENUE", ["JUAL_BIAYA"]],
   ["5101", "Harga Pokok Penjualan", "COGS", ["ITEM_HPP"]],
 ] as const;
 
@@ -84,6 +87,7 @@ async function main() {
   const grosir = await prisma.customerGroup.upsert({ where: { name: "Grosir Contoh" }, update: {}, create: { name: "Grosir Contoh", priceLevel: 2, discount: "3" } });
   await prisma.customer.upsert({ where: { code: "CTHP1" }, update: {}, create: { code: "CTHP1", name: "Warung Makmur", phone: "0800000001", groupId: grosir.id } });
   await prisma.customer.upsert({ where: { code: "CTHP2" }, update: {}, create: { code: "CTHP2", name: "Ibu Sari", phone: "0800000002" } });
+  await prisma.customer.upsert({ where: { code: "CTHP3" }, update: {}, create: { code: "CTHP3", name: "Toko Berkah Contoh", phone: "0800000005", creditLimit: "1000000", creditDays: 14 } });
   await prisma.supplier.upsert({ where: { code: "CTHV1" }, update: {}, create: { code: "CTHV1", name: "Distributor Minuman Contoh", phone: "0800000003", creditDays: 30 } });
   await prisma.supplier.upsert({ where: { code: "CTHV2" }, update: {}, create: { code: "CTHV2", name: "Grosir Sembako Contoh", phone: "0800000004" } });
 

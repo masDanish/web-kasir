@@ -111,6 +111,7 @@ model User {
   failedLogins Int            @default(0)
   lockedUntil  DateTime?
   voidedDocs   Document[]     @relation("DocVoidedBy")
+  creditDocs   Document[]     @relation("DocCreditApprovedBy")
 }
 
 model Setting {
@@ -468,9 +469,14 @@ model Document {
   depositsUsed     DepositUsage[] @relation("DepositOrder") // pesanan: DP yang sudah dipotong di faktur
   depositsReceived DepositUsage[] @relation("DepositInvoice") // faktur: DP yang memotong tagihan
 
+  // --- Modul 7 ---
+  creditApprovedById Int? // pengguna yang mengizinkan faktur melewati limit kredit pelanggan
+  creditApprovedBy   User? @relation("DocCreditApprovedBy", fields: [creditApprovedById], references: [id], onDelete: Restrict)
+
   @@index([type, date])
   @@index([shiftId, status])
   @@index([supplierId])
+  @@index([customerId])
   @@index([sourceId])
 }
 
@@ -497,6 +503,9 @@ model DocumentLine {
   sourceLine   DocumentLine?           @relation("LineSource", fields: [sourceLineId], references: [id])
   derivedLines DocumentLine[]          @relation("LineSource")
   components   DocumentLineComponent[]
+
+  // --- Modul 7 ---
+  priceManual Boolean @default(false) // true = harga diketik pengguna, tidak dihitung ulang dari master
 
   @@index([documentId])
   @@index([itemId])

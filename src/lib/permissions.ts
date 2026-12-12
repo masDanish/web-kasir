@@ -11,6 +11,12 @@ export const MENUS = [
   "kasirset",
   // pembelian: view = lihat, create = buat dan posting, update = ubah draf, delete = hapus draf dan batalkan
   "pesananbeli", "pembelian", "returbeli",
+  // penjualan back office: arti aksi sama dengan pembelian
+  "pesananjual", "penjualan", "returjual",
+  // hargajual: update = ubah harga dan diskon manual di pesanan dan faktur penjualan (aksi lain tidak dipakai)
+  "hargajual",
+  // limitkredit: update = izinkan faktur melewati limit kredit pelanggan (aksi lain tidak dipakai)
+  "limitkredit",
 ];
 export const ACTIONS = ["view", "create", "update", "delete"];
 export const ALL = MENUS.flatMap((m) => ACTIONS.map((a) => `${m}.${a}`));
