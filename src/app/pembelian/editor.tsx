@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AlertCircle, LoaderCircle, Trash2, Truck } from "lucide-react";
 import type { PurchaseItem, PurchaseUnit } from "@/lib/purchase-catalog";
@@ -44,6 +44,7 @@ export function PurchaseEditor({ id, order = null, basePath, initial, warehouses
   save: (payload: unknown) => Promise<SaveResult>;
   history?: boolean; // boleh melihat history harga beli
 }) {
+  const uid = useId(); // halaman lain bisa masih tersimpan di dokumen, jadi id harus unik
   const router = useRouter();
   const [doc, setDoc] = useState(initial);
   const [rows, setRows] = useState<Row[]>(() => initial.lines.map((l, i) => ({ ...l, key: i })));
@@ -78,10 +79,10 @@ export function PurchaseEditor({ id, order = null, basePath, initial, warehouses
   // baris baru langsung difokuskan ke jumlahnya
   useEffect(() => {
     if (focusKey === null) return;
-    const el = document.getElementById(`beli-qty-${focusKey}`) as HTMLInputElement | null;
+    const el = document.getElementById(`${uid}-qty-${focusKey}`) as HTMLInputElement | null;
     el?.focus();
     el?.select();
-  }, [focusKey]);
+  }, [focusKey, uid]);
 
   // jangan sampai pesanan panjang hilang karena tab tertutup
   useEffect(() => {
@@ -161,9 +162,9 @@ export function PurchaseEditor({ id, order = null, basePath, initial, warehouses
       <section className="ipos-card">
         <div className="ipos-card-body">
           <div className="ipos-form-grid">
-            <div className="ipos-field"><span id="beli-supplier">Supplier *</span>
-              <button type="button" className="ipos-btn" disabled={order !== null} aria-labelledby="beli-supplier beli-supplier-nama" onClick={() => setPicking(true)} autoFocus={!doc.supplier}>
-                <Truck size={15} /> <span id="beli-supplier-nama">{doc.supplier?.name ?? "Pilih supplier"}</span>
+            <div className="ipos-field"><span id={`${uid}-supplier`}>Supplier *</span>
+              <button type="button" className="ipos-btn" disabled={order !== null} aria-labelledby={`${uid}-supplier ${uid}-nama`} onClick={() => setPicking(true)} autoFocus={!doc.supplier}>
+                <Truck size={15} /> <span id={`${uid}-nama`} data-supplier>{doc.supplier?.name ?? "Pilih supplier"}</span>
               </button>
             </div>
             <label className="ipos-field"><span>Tanggal *</span><input type="date" value={doc.date} max={today} required onChange={(e) => patch({ date: e.target.value, ...resetDue() })} /></label>
@@ -192,7 +193,7 @@ export function PurchaseEditor({ id, order = null, basePath, initial, warehouses
                     <tr key={r.key}>
                       <td>{r.name}<small className="ipos-muted block">{r.code}{history && <> · <a href={`/pembelian/harga?item=${encodeURIComponent(r.code)}`} target="_blank" rel="noreferrer" tabIndex={-1} className="ipos-link">History harga</a></>}</small></td>
                       {order && <td className="num">{Number(r.left).toLocaleString("id-ID", { maximumFractionDigits: 4 })}</td>}
-                      <td><input id={`beli-qty-${r.key}`} className="ipos-input ipos-buy-qty" inputMode="decimal" maxLength={14} aria-label={`Jumlah baris ${i + 1}`} aria-invalid={readQty(r.qty) === null && used.includes(r)} value={r.qty} onChange={(e) => patchRow(r.key, { qty: e.target.value })} onKeyDown={(e) => next(e, `beli-harga-${r.key}`)} /></td>
+                      <td><input id={`${uid}-qty-${r.key}`} className="ipos-input ipos-buy-qty" inputMode="decimal" maxLength={14} aria-label={`Jumlah baris ${i + 1}`} aria-invalid={readQty(r.qty) === null && used.includes(r)} value={r.qty} onChange={(e) => patchRow(r.key, { qty: e.target.value })} onKeyDown={(e) => next(e, `${uid}-harga-${r.key}`)} /></td>
                       <td>
                         <select className="ipos-input ipos-buy-unit" aria-label={`Satuan baris ${i + 1}`} value={r.itemUnitId} disabled={order !== null}
                           onChange={(e) => { const u = r.units.find((x) => x.id === Number(e.target.value))!; patchRow(r.key, { itemUnitId: u.id, price: editable(u.price) }); }}>
@@ -200,8 +201,8 @@ export function PurchaseEditor({ id, order = null, basePath, initial, warehouses
                         </select>
                         {unit && Number(unit.conversion) !== 1 && <small className="ipos-muted block">isi {Number(unit.conversion).toLocaleString("id-ID")}</small>}
                       </td>
-                      <td><input id={`beli-harga-${r.key}`} className="ipos-input ipos-buy-price" inputMode="decimal" maxLength={18} aria-label={`Harga baris ${i + 1}`} aria-invalid={readPrice(r.price) === null} value={r.price} onChange={(e) => patchRow(r.key, { price: e.target.value })} onKeyDown={(e) => next(e, `beli-diskon-${r.key}`)} /></td>
-                      <td><input id={`beli-diskon-${r.key}`} className="ipos-input ipos-buy-disc" maxLength={40} placeholder="10+5" aria-label={`Diskon baris ${i + 1}`} value={r.discount} onChange={(e) => patchRow(r.key, { discount: e.target.value })} onKeyDown={(e) => next(e, null)} /></td>
+                      <td><input id={`${uid}-harga-${r.key}`} className="ipos-input ipos-buy-price" inputMode="decimal" maxLength={18} aria-label={`Harga baris ${i + 1}`} aria-invalid={readPrice(r.price) === null} value={r.price} onChange={(e) => patchRow(r.key, { price: e.target.value })} onKeyDown={(e) => next(e, `${uid}-diskon-${r.key}`)} /></td>
+                      <td><input id={`${uid}-diskon-${r.key}`} className="ipos-input ipos-buy-disc" maxLength={40} placeholder="10+5" aria-label={`Diskon baris ${i + 1}`} value={r.discount} onChange={(e) => patchRow(r.key, { discount: e.target.value })} onKeyDown={(e) => next(e, null)} /></td>
                       <td className="num">{used.includes(r) ? rupiah(q?.lines[used.indexOf(r)]?.net) : 0}</td>
                       {!order && <td><button type="button" className="ipos-icon-btn ipos-icon-danger" aria-label={`Hapus baris ${i + 1}`} title="Hapus baris" onClick={() => remove(r.key)}><Trash2 size={14} /></button></td>}
                     </tr>

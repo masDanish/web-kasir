@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { Building2, LogOut } from "lucide-react";
 import { logout } from "@/app/login/actions";
 import { requireBranch } from "@/lib/auth";
+import { FreshPage } from "@/components/fresh-page";
 import { MobileNavButton } from "@/components/mobile-nav";
 import { QuickFind } from "@/components/quick-find";
 import { SidebarNav, type NavGroup } from "@/components/sidebar-nav";
@@ -114,7 +115,7 @@ async function AppShellInner({ children, active = "/", title, description, actio
             <div><h1>{title}</h1>{description && <p>{description}</p>}</div>
             {actions && <div className="ipos-page-actions">{actions}</div>}
           </div>}
-          {children}
+          <FreshPage>{children}</FreshPage>
         </main>
         <footer className="ipos-footer">iPos Web · Sistem Informasi Penjualan & Persediaan</footer>
       </div>

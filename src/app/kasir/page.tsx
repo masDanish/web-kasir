@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { FreshPage } from "@/components/fresh-page";
 import { Skeleton } from "@/components/skeleton";
 import { can, requirePermission } from "@/lib/auth";
 import { readPosSettings } from "@/lib/pos-settings";
@@ -56,5 +57,5 @@ async function Isi() {
 }
 
 export default function Page() {
-  return <Suspense fallback={<Skeleton />}><Isi /></Suspense>;
+  return <FreshPage><Suspense fallback={<Skeleton />}><Isi /></Suspense></FreshPage>;
 }
