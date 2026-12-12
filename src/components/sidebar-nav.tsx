@@ -6,6 +6,7 @@ import {
   BookOpen,
   Building2,
   ChevronDown,
+  ClipboardList,
   Clock,
   CreditCard,
   Hash,
@@ -36,7 +37,7 @@ const iconMap: Record<string, LucideIcon> = {
   customerGroup: UsersRound, region: MapPin, warehouse: Warehouse, unit: Ruler,
   item: Package, promo: Percent, category: Tags, brand: Tag, bank: CreditCard, emoney: Wallet,
   account: BookOpen, settings: Settings, user: UserCog, role: UsersRound,
-  company: Building2, transactionNumber: Hash, shift: Clock, cashier: ScanBarcode,
+  company: Building2, transactionNumber: Hash, shift: Clock, cashier: ScanBarcode, purchaseOrder: ClipboardList,
 };
 
 function NavItem({ link, active }: { link: NavLink; active: string }) {

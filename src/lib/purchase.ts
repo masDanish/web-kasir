@@ -25,15 +25,17 @@ export type DraftLine = {
   discount: string | null;
   sourceLineId: number | null; // faktur: baris pesanan asal
 };
-export type DraftInput = {
-  supplierId: number;
-  warehouseId: number;
-  date: string; // YYYY-MM-DD menurut zona waktu cabang
+export type PricingInput = {
   lines: DraftLine[];
   discount: string | null;
   otherCost: string;
   taxMode: TaxMode;
   taxRate: string;
+};
+export type DraftInput = PricingInput & {
+  supplierId: number;
+  warehouseId: number;
+  date: string; // YYYY-MM-DD menurut zona waktu cabang
   note: string | null;
 };
 
@@ -66,12 +68,9 @@ export function readVoidReason(v: unknown): string {
   return t;
 }
 
-/** Periksa bentuk dokumen dari browser. Field lain (misalnya total) sengaja dibuang. */
-export function parseDraft(raw: unknown): DraftInput {
+/** Periksa barang, diskon, pajak, dan biaya dari browser. Field lain (misalnya total) sengaja dibuang. */
+export function parsePricing(raw: unknown): PricingInput {
   const r = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
-  if (!isId(r.supplierId)) throw new PurchaseError("Pilih supplier.");
-  if (!isId(r.warehouseId)) throw new PurchaseError("Pilih gudang.");
-  if (typeof r.date !== "string") throw new PurchaseError("Tanggal tidak valid.");
   if (!Array.isArray(r.lines) || r.lines.length === 0) throw new PurchaseError("Belum ada barang.");
   if (r.lines.length > MAX_PURCHASE_LINES) throw new PurchaseError(`Maksimal ${MAX_PURCHASE_LINES} baris per dokumen.`);
   const taxMode = TAX_MODES.find((m) => m === r.taxMode);
@@ -89,10 +88,17 @@ export function parseDraft(raw: unknown): DraftInput {
     if (sourceLineId !== null && !isId(sourceLineId)) throw new PurchaseError(`${where}: baris pesanan tidak valid.`);
     return { itemUnitId: l.itemUnitId, qty: l.qty, price: readMoney(l.price, `${where}: harga`), discount: readDiscount(l.discount, `${where}: diskon`), sourceLineId };
   });
+  return { lines, taxMode, taxRate, discount: readDiscount(r.discount, "Diskon nota"), otherCost: readMoney(r.otherCost || "0", "Biaya lain") };
+}
+
+/** Periksa satu dokumen lengkap dari browser. */
+export function parseDraft(raw: unknown): DraftInput {
+  const r = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
+  if (!isId(r.supplierId)) throw new PurchaseError("Pilih supplier.");
+  if (!isId(r.warehouseId)) throw new PurchaseError("Pilih gudang.");
+  if (typeof r.date !== "string") throw new PurchaseError("Tanggal tidak valid.");
   return {
-    supplierId: r.supplierId, warehouseId: r.warehouseId, date: r.date, lines, taxMode, taxRate,
-    discount: readDiscount(r.discount, "Diskon nota"),
-    otherCost: readMoney(r.otherCost || "0", "Biaya lain"),
+    ...parsePricing(raw), supplierId: r.supplierId, warehouseId: r.warehouseId, date: r.date,
     note: typeof r.note === "string" ? r.note.trim().slice(0, 200) || null : null,
   };
 }
@@ -118,12 +124,15 @@ export async function priceDraft(db: Tx, ctx: PurchaseCtx, input: DraftInput): P
   // berurutan, bukan Promise.all: satu transaksi memakai satu koneksi
   const supplier = await db.supplier.findUnique({ where: { id: input.supplierId }, select: { name: true, active: true } });
   const warehouse = await db.warehouse.findFirst({ where: { id: input.warehouseId, branchId: ctx.branch.id }, select: { name: true, active: true } });
-  const units = await db.itemUnit.findMany({ where: { id: { in: [...new Set(input.lines.map((l) => l.itemUnitId))] } }, include: { item: true } });
   if (!supplier) throw new PurchaseError("Supplier tidak ditemukan.");
   if (!supplier.active) throw new PurchaseError(`Supplier ${supplier.name} nonaktif.`);
   if (!warehouse) throw new PurchaseError("Gudang tidak ditemukan atau bukan milik cabang ini.");
   if (!warehouse.active) throw new PurchaseError(`Gudang ${warehouse.name} nonaktif.`);
+  return priceLines(db, input);
+}
 
+export async function priceLines(db: Tx, input: PricingInput): Promise<PricedDraft> {
+  const units = await db.itemUnit.findMany({ where: { id: { in: [...new Set(input.lines.map((l) => l.itemUnitId))] } }, include: { item: true } });
   const byId = new Map(units.map((u) => [u.id, u]));
   const items = input.lines.map((l, i): LoadedLine => {
     const u = byId.get(l.itemUnitId);

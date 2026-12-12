@@ -11,12 +11,16 @@ import { postStockIn } from "../src/lib/stock";
 import { itemAccounts } from "../src/lib/stock-journal";
 
 const AKUN = [
+  ["1100", "Kas Toko", "ASSET", ["PO_KAS", "BELI_TUNAI", "RB_TUNAI"]],
   ["1101", "Kas Kasir", "ASSET", ["KSR_TUNAI"]],
   ["1102", "Bank Contoh", "ASSET", ["KSR_DEBIT"]],
   ["1103", "Piutang Kartu Kredit", "ASSET", ["KSR_KK"]],
   ["1104", "Saldo E-Money", "ASSET", []],
+  ["1105", "Uang Muka Pembelian", "ASSET", ["PO_DP"]],
+  ["1106", "Pajak Masukan", "ASSET", ["BELI_PAJAK", "RB_PAJAK"]],
   ["1301", "Persediaan Barang", "ASSET", ["ITEM_PERS"]],
   ["2101", "Pajak Keluaran", "LIABILITY", ["KSR_PAJAK"]],
+  ["2102", "Hutang Usaha", "LIABILITY", ["BELI_KREDIT", "RB_KREDIT"]], // retur memakai akun hutang yang sama
   ["3101", "Modal Awal Persediaan", "EQUITY", ["SA_HPP"]],
   ["4101", "Penjualan", "REVENUE", ["ITEM_JUAL", "ITEM_NONINVENTORY"]],
   ["4102", "Pendapatan Jasa", "REVENUE", ["ITEM_JASA"]],
@@ -66,7 +70,7 @@ async function main() {
 
   const akun: Record<string, number> = {};
   for (const [code, name, type, keys] of AKUN) {
-    akun[code] = (await prisma.account.upsert({ where: { code }, update: {}, create: { code, name, type, isCashBank: ["1101", "1102"].includes(code) } })).id;
+    akun[code] = (await prisma.account.upsert({ where: { code }, update: {}, create: { code, name, type, isCashBank: ["1100", "1101", "1102"].includes(code) } })).id;
     for (const key of keys) {
       await prisma.accountMapping.upsert({ where: { branchId_key: { branchId: branch.id, key } }, update: {}, create: { branchId: branch.id, key, accountId: akun[code] } });
     }
@@ -80,6 +84,8 @@ async function main() {
   const grosir = await prisma.customerGroup.upsert({ where: { name: "Grosir Contoh" }, update: {}, create: { name: "Grosir Contoh", priceLevel: 2, discount: "3" } });
   await prisma.customer.upsert({ where: { code: "CTHP1" }, update: {}, create: { code: "CTHP1", name: "Warung Makmur", phone: "0800000001", groupId: grosir.id } });
   await prisma.customer.upsert({ where: { code: "CTHP2" }, update: {}, create: { code: "CTHP2", name: "Ibu Sari", phone: "0800000002" } });
+  await prisma.supplier.upsert({ where: { code: "CTHV1" }, update: {}, create: { code: "CTHV1", name: "Distributor Minuman Contoh", phone: "0800000003", creditDays: 30 } });
+  await prisma.supplier.upsert({ where: { code: "CTHV2" }, update: {}, create: { code: "CTHV2", name: "Grosir Sembako Contoh", phone: "0800000004" } });
 
   const satuan = async (name: string) =>
     (await prisma.unit.findFirst({ where: { name: { equals: name, mode: "insensitive" } } })) ?? prisma.unit.create({ data: { name } });

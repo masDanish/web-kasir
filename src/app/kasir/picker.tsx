@@ -36,9 +36,11 @@ export function PosDialog({ label, onClose, children }: { label: string; onClose
 }
 
 /** Pilih satu baris dengan mengetik, panah, dan Enter. */
-export function Picker({ label, kind, exclude = [], onPick, onClose }: {
+export function Picker({ label, kind, endpoint = "/api/kasir/pilihan", exclude = [], onPick, onClose }: {
   label: string;
-  kind: "pelanggan" | "sales";
+  kind: "pelanggan" | "sales" | "supplier";
+  /** alamat pencarian; tiap modul punya pemeriksaan hak aksesnya sendiri */
+  endpoint?: string;
   exclude?: number[];
   onPick: (row: PickRow) => void;
   onClose: () => void;
@@ -54,7 +56,7 @@ export function Picker({ label, kind, exclude = [], onPick, onClose }: {
     const ctrl = new AbortController();
     const t = setTimeout(async () => {
       try {
-        const res = await fetch(`/api/kasir/pilihan?jenis=${kind}&q=${encodeURIComponent(q)}`, { signal: ctrl.signal });
+        const res = await fetch(`${endpoint}?jenis=${kind}&q=${encodeURIComponent(q)}`, { signal: ctrl.signal });
         if (!res.ok) throw new Error(String(res.status));
         setFound({ q, rows: ((await res.json()) as { rows: PickRow[] }).rows, error: false });
         setCursor(0);
@@ -66,7 +68,7 @@ export function Picker({ label, kind, exclude = [], onPick, onClose }: {
       clearTimeout(t);
       ctrl.abort();
     };
-  }, [q, kind]);
+  }, [q, kind, endpoint]);
 
   const onKey = (e: React.KeyboardEvent) => {
     if (e.key === "ArrowDown" && rows.length) setCursor((c) => (c + 1) % rows.length);
