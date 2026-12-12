@@ -1,14 +1,15 @@
 // Faktur pembelian: barang masuk, hutang, potongan DP, dan pembayaran di muka dalam SATU transaksi database.
 // Aturan sementara (belum terverifikasi di iPOS): satu faktur satu pesanan; jumlah tidak boleh melebihi sisa pesanan;
 // jasa dan non-inventori dibebankan ke akun HPP item; harga pokok master mengikuti pembelian terakhir.
-import { Prisma } from "../generated/prisma/client";
+import { Prisma, type PayDirection } from "../generated/prisma/client";
 import { assertPeriodOpen, mappedAccounts, postJournal, reverseJournal, type JournalLineInput } from "./journal";
-import { localDate, startOfLocalDay } from "./opening";
+import { localDate } from "./opening";
+import { matchOrder, type FromOrder, type OrderDoc } from "./orders";
 import {
-  deleteDraft, documentDate, INVOICE, lockDraft, moneyAccount, PurchaseError, readMoney, repriceDraft, saveDraft,
+  deleteDraft, documentDate, dueDateOf, INVOICE, lockDraft, moneyAccount, PurchaseError, readMoney, repriceDraft, saveDraft,
   type DraftInput, type MoneyInput, type PurchaseCtx,
 } from "./purchase";
-import { depositOf, lockOrder, orderState } from "./purchase-order";
+import { depositOf, lockOrder } from "./purchase-order";
 import { lockStock, postStockIn } from "./stock";
 import { itemAccounts } from "./stock-journal";
 import { voidStock } from "./stock-return";
@@ -27,10 +28,13 @@ export const payableSelect = {
   offsetsReceived: { where: { returnDocument: { status: "POSTED" } }, select: { amount: true } },
 } as const satisfies Prisma.DocumentSelect;
 
-/** Sisa hutang faktur = total - pembayaran - DP terpakai - retur. Faktur yang bukan POSTED tidak punya hutang. */
-export function payableFrom(doc: Prisma.DocumentGetPayload<{ select: typeof payableSelect }>): Payable {
+/**
+ * Sisa hutang faktur = total - pembayaran - DP terpakai - retur. Faktur yang bukan POSTED tidak punya hutang.
+ * Piutang faktur penjualan memakai rumus yang sama dengan arah uang IN.
+ */
+export function payableFrom(doc: Prisma.DocumentGetPayload<{ select: typeof payableSelect }>, direction: PayDirection = "OUT"): Payable {
   const zero = new D(0);
-  const paid = doc.allocations.reduce((s, a) => (a.payment.direction === "OUT" ? s.add(a.amount) : s.sub(a.amount)), zero);
+  const paid = doc.allocations.reduce((s, a) => (a.payment.direction === direction ? s.add(a.amount) : s.sub(a.amount)), zero);
   const deposit = doc.depositsReceived.reduce((s, x) => s.add(x.amount), zero);
   const returned = doc.offsetsReceived.reduce((s, x) => s.add(x.amount), zero);
   const balance = doc.status === "POSTED" ? doc.total.sub(paid).sub(deposit).sub(returned) : zero;
@@ -39,25 +43,10 @@ export function payableFrom(doc: Prisma.DocumentGetPayload<{ select: typeof paya
 
 export const payableOf = async (db: Tx, invoiceId: number) => payableFrom(await db.document.findUniqueOrThrow({ where: { id: invoiceId }, select: payableSelect }));
 
-type OrderDoc = Awaited<ReturnType<typeof lockOrder>>;
-type FromOrder = { itemUnitId: number; qty: Dec | string; sourceLineId: number | null };
-
 /** Faktur harus cocok dengan pesanannya: supplier, item, satuan, dan sisa jumlah. */
 function checkOrder(order: OrderDoc, supplierId: number | null, lines: FromOrder[]) {
-  const state = orderState(order);
-  if (state !== "WAITING" && state !== "PARTIAL") throw new PurchaseError(`Pesanan ${order.number} sudah selesai, ditutup, atau belum diposting.`);
   if (order.supplierId !== supplierId) throw new PurchaseError("Supplier faktur harus sama dengan supplier pesanan.");
-  const taken = new Map<number, Dec>();
-  lines.forEach((l, i) => {
-    const src = order.lines.find((o) => o.id === l.sourceLineId);
-    if (!src) throw new PurchaseError(`Baris ${i + 1}: barang tidak ada di pesanan ${order.number}.`);
-    if (src.itemUnitId !== l.itemUnitId) throw new PurchaseError(`Baris ${i + 1}: item atau satuan berbeda dengan pesanan.`);
-    const sum = (taken.get(src.id) ?? new D(0)).add(l.qty);
-    const left = src.qty.sub(src.fulfilledQty);
-    if (sum.gt(left)) throw new PurchaseError(`Baris ${i + 1}: jumlah melebihi sisa pesanan (${left.toString()}).`);
-    taken.set(src.id, sum);
-  });
-  return taken;
+  return matchOrder(order, lines, (m) => new PurchaseError(m));
 }
 
 /** dueDate null = otomatis dari lama kredit supplier. */
@@ -72,14 +61,8 @@ export function saveInvoice(
     id: p.id, clientKey: p.clientKey, input,
     extra: async (date) => {
       if (p.orderId !== null) checkOrder(await lockOrder(tx, ctx, p.orderId), input.supplierId, input.lines);
-      let due = p.dueDate === null ? null : startOfLocalDay(p.dueDate, timezone);
-      if (p.dueDate !== null && !due) throw new PurchaseError("Tanggal jatuh tempo tidak valid.");
-      if (due && localDate(due, timezone) < localDate(date, timezone)) throw new PurchaseError("Jatuh tempo tidak boleh sebelum tanggal faktur.");
-      if (!due) {
-        const { creditDays } = await tx.supplier.findUniqueOrThrow({ where: { id: input.supplierId }, select: { creditDays: true } });
-        due = startOfLocalDay(localDate(new Date(date.getTime() + creditDays * 86_400_000), timezone), timezone);
-      }
-      return { sourceId: p.orderId, dueDate: due };
+      const { creditDays } = await tx.supplier.findUniqueOrThrow({ where: { id: input.supplierId }, select: { creditDays: true } });
+      return { sourceId: p.orderId, dueDate: dueDateOf(p.dueDate, date, creditDays, timezone) };
     },
   });
 }

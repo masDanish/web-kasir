@@ -116,6 +116,15 @@ export function documentDate(text: string, timezone: string, now = new Date()): 
   return new Date(next.getTime() - 1000);
 }
 
+/** Jatuh tempo pilihan pengguna, atau tanggal faktur + lama kredit bila kosong. */
+export function dueDateOf(text: string | null, date: Date, creditDays: number, timezone: string): Date {
+  if (text === null) return startOfLocalDay(localDate(new Date(date.getTime() + creditDays * 86_400_000), timezone), timezone)!;
+  const due = startOfLocalDay(text, timezone);
+  if (!due) throw new PurchaseError("Tanggal jatuh tempo tidak valid.");
+  if (localDate(due, timezone) < localDate(date, timezone)) throw new PurchaseError("Jatuh tempo tidak boleh sebelum tanggal faktur.");
+  return due;
+}
+
 export type LoadedLine = { itemId: number; code: string; type: "GOODS" | "SERVICE" | "NON_INVENTORY"; conversion: Dec };
 export type PricedDraft = Purchase & { items: LoadedLine[] }; // items searah dengan lines
 
@@ -249,16 +258,19 @@ export async function repriceDraft(tx: Tx, ctx: PurchaseCtx, doc: Prisma.Documen
 /** Semua perubahan satu dokumen berjalan bergantian. Urutan kunci: faktur/retur, pesanan, stok, lalu nomor. */
 export const lockDocument = (tx: Tx, id: number) => advisoryLock(tx, `doc:${id}`);
 
-export type MoneyInput = { method: "CASH" | "TRANSFER"; bankId: number | null; reference: string | null; amount: string };
+/** Cara bayar yang dilayani lewat satu bank. DP dan pembelian hanya memakai transfer; faktur penjualan menerima semuanya. */
+export const BANK_METHODS = ["TRANSFER", "DEBIT_CARD", "CREDIT_CARD", "QRIS"] as const;
+export type MoneyMethod = "CASH" | (typeof BANK_METHODS)[number];
+export type MoneyInput = { method: MoneyMethod; bankId: number | null; reference: string | null; amount: string };
 
-export function parseMoneyInput(raw: unknown): MoneyInput {
+export function parseMoneyInput(raw: unknown, allowed: readonly MoneyMethod[] = ["CASH", "TRANSFER"]): MoneyInput {
   const r = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
-  const method = r.method === "CASH" || r.method === "TRANSFER" ? r.method : null;
+  const method = allowed.find((m) => m === r.method);
   if (!method) throw new PurchaseError("Cara bayar tidak dikenal.");
-  if (method === "TRANSFER" && !isId(r.bankId)) throw new PurchaseError("Pilih bank.");
+  if (method !== "CASH" && !isId(r.bankId)) throw new PurchaseError("Pilih bank.");
   const amount = readMoney(r.amount, "Jumlah uang");
   if (new D(amount).isZero()) throw new PurchaseError("Jumlah uang harus lebih dari 0.");
-  return { method, amount, bankId: method === "TRANSFER" ? (r.bankId as number) : null, reference: typeof r.reference === "string" ? r.reference.trim().slice(0, 60) || null : null };
+  return { method, amount, bankId: method === "CASH" ? null : (r.bankId as number), reference: typeof r.reference === "string" ? r.reference.trim().slice(0, 60) || null : null };
 }
 
 /** Akun kas atau bank untuk uang keluar dan masuk pembelian. cashAccount = akun tunai dari Setting Perkiraan. */

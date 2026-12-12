@@ -121,3 +121,22 @@ export async function voidOrderDoc(tx: Tx, ctx: Ctx, side: OrderSide, doc: Order
   await assertNoDeposit(tx, side, doc.id, "membatalkan");
   await tx.document.update({ where: { id: doc.id }, data: { status: "VOID", voidedAt: new Date(), voidedById: ctx.userId, voidReason: reason } });
 }
+
+export type FromOrder = { itemUnitId: number; qty: Dec | string; sourceLineId: number | null };
+
+/** Baris faktur harus ada di pesanan, satuannya sama, dan tidak melebihi sisanya. Hasil: jumlah yang diambil tiap baris pesanan. */
+export function matchOrder(order: OrderDoc, lines: FromOrder[], fail: (message: string) => Error): Map<number, Dec> {
+  const state = orderState(order);
+  if (state !== "WAITING" && state !== "PARTIAL") throw fail(`Pesanan ${order.number} sudah selesai, ditutup, atau belum diposting.`);
+  const taken = new Map<number, Dec>();
+  lines.forEach((l, i) => {
+    const src = order.lines.find((o) => o.id === l.sourceLineId);
+    if (!src) throw fail(`Baris ${i + 1}: barang tidak ada di pesanan ${order.number}.`);
+    if (src.itemUnitId !== l.itemUnitId) throw fail(`Baris ${i + 1}: item atau satuan berbeda dengan pesanan.`);
+    const sum = (taken.get(src.id) ?? new D(0)).add(l.qty);
+    const left = src.qty.sub(src.fulfilledQty);
+    if (sum.gt(left)) throw fail(`Baris ${i + 1}: jumlah melebihi sisa pesanan (${left.toString()}).`);
+    taken.set(src.id, sum);
+  });
+  return taken;
+}

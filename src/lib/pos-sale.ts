@@ -1,16 +1,15 @@
 // Simpan nota kasir: dokumen, stok, pembayaran, komisi, dan jurnal dalam SATU transaksi database.
 // Pemanggil: prisma.$transaction((tx) => postSale(tx, ...)). Kesalahan apa pun membatalkan semuanya.
 import { Prisma, type PayMethod } from "../generated/prisma/client";
-import { explodeAssembly, type Parts } from "./assembly";
 import { commissionBase, splitCommission } from "./commission";
-import { mappedAccounts, postJournal, type BranchRef, type JournalLineInput } from "./journal";
+import { postJournal, type BranchRef, type JournalLineInput } from "./journal";
 import { advisoryLock } from "./lock";
 import { nextNumber } from "./numbering";
-import { parseCart, PosError, priceCart, type Cart, type PricedCart } from "./pos-pricing";
-import { allocate, type TaxMode } from "./pricing";
+import { parseCart, PosError, priceCart, type Cart } from "./pos-pricing";
+import type { TaxMode } from "./pricing";
+import { issueGoods, paymentAccounts, saleJournalLines, stockNeeds } from "./sale-goods";
 import { lockOpenShift, METHOD_LABEL, readMoney } from "./shift";
-import { lockStock, postStockOut } from "./stock";
-import { itemAccounts } from "./stock-journal";
+import { lockStock } from "./stock";
 
 const D = Prisma.Decimal;
 type Dec = Prisma.Decimal;
@@ -110,73 +109,6 @@ export function settlePayments(total: Dec, payments: PayInput[]): { settled: Set
   return { settled, change: tendered.sub(rest) };
 }
 
-/** Susunan rakitan yang dibutuhkan, dimuat bertingkat. */
-async function loadParts(tx: Tx, rootIds: number[]): Promise<Parts> {
-  const parts: Parts = new Map();
-  let next = [...new Set(rootIds)];
-  while (next.length > 0) {
-    const rows = await tx.assemblyPart.findMany({ where: { assemblyId: { in: next } }, orderBy: { componentId: "asc" } });
-    for (const id of next) parts.set(id, rows.filter((r) => r.assemblyId === id).map((r) => ({ componentId: r.componentId, qty: r.qty.toString() })));
-    next = [...new Set(rows.map((r) => r.componentId))].filter((id) => !parts.has(id));
-  }
-  return parts;
-}
-
-type Leaf = { line: number; itemId: number; qty: Dec; stocked: boolean };
-
-/** Barang yang benar-benar keluar untuk tiap baris (rakitan diurai menjadi komponennya). */
-export async function stockNeeds(tx: Tx, cart: PricedCart): Promise<Leaf[]> {
-  const parts = await loadParts(tx, cart.lines.filter((l) => l.type === "ASSEMBLY").map((l) => l.itemId));
-  const raw = cart.lines.flatMap((l, line): { line: number; itemId: number; qty: Dec }[] => {
-    if (l.type !== "ASSEMBLY") return [{ line, itemId: l.itemId, qty: l.baseQty }];
-    if ((parts.get(l.itemId) ?? []).length === 0) throw new PosError(`Rakitan ${l.code} belum punya komponen.`);
-    return [...explodeAssembly(parts, l.itemId, l.baseQty.toString())].map(([itemId, qty]) => ({ line, itemId, qty }));
-  });
-  const items = await tx.item.findMany({
-    where: { id: { in: [...new Set(raw.map((r) => r.itemId))] } },
-    select: { id: true, code: true, type: true, useSerial: true },
-  });
-  const byId = new Map(items.map((i) => [i.id, i]));
-  return raw.map((r) => {
-    const item = byId.get(r.itemId)!;
-    if (item.type === "ASSEMBLY") throw new PosError(`Rakitan ${item.code} belum punya komponen.`);
-    if (item.useSerial) throw new PosError(`Item ${item.code} memakai nomor seri, belum bisa dijual.`);
-    return { ...r, qty: r.qty.toDecimalPlaces(4, D.ROUND_HALF_UP), stocked: item.type === "GOODS" };
-  });
-}
-
-/** Akun penerima uang untuk tiap pembayaran. */
-async function paymentAccounts(tx: Tx, branchId: number, payments: SettledPayment[]): Promise<number[]> {
-  const banks = await tx.bank.findMany({ where: { id: { in: payments.flatMap((p) => p.bankId ?? []) } } });
-  const wallets = await tx.eMoneyProduct.findMany({ where: { id: { in: payments.flatMap((p) => p.eMoneyId ?? []) } } });
-  const out: number[] = [];
-  for (const p of payments) {
-    if (p.method === "CASH") {
-      out.push((await mappedAccounts(tx, branchId, ["KSR_TUNAI"])).KSR_TUNAI);
-    } else if (p.method === "EMONEY") {
-      const w = wallets.find((x) => x.id === p.eMoneyId);
-      if (!w || !w.active) throw new PosError("Produk e-money tidak ditemukan atau nonaktif.");
-      if (w.accountId === null) throw new PosError(`E-Money ${w.name} belum punya akun.`);
-      out.push(w.accountId);
-    } else {
-      const b = banks.find((x) => x.id === p.bankId);
-      if (!b || !b.active) throw new PosError("Bank tidak ditemukan atau nonaktif.");
-      // kartu kredit memakai akun kartu kredit bank; debit, transfer, dan QRIS memakai akun kartu debit
-      const credit = p.method === "CREDIT_CARD";
-      const key = credit ? "KSR_KK" : "KSR_DEBIT";
-      out.push((credit ? b.creditAccountId : b.debitAccountId) ?? (await mappedAccounts(tx, branchId, [key]))[key]);
-    }
-  }
-  return out;
-}
-
-const REVENUE = {
-  GOODS: ["revenueAccountId", "ITEM_JUAL"],
-  ASSEMBLY: ["revenueAccountId", "ITEM_JUAL"],
-  SERVICE: ["serviceAccountId", "ITEM_JASA"],
-  NON_INVENTORY: ["nonInventoryAccountId", "ITEM_NONINVENTORY"],
-} as const;
-
 export type SaleResult = {
   documentId: number;
   number: string;
@@ -225,8 +157,7 @@ export async function postSale(
 
   // 4. kunci stok DULU, baru ambil waktu: dua kasir yang menjual item sama mendapat waktu yang berurutan
   const leaves = await stockNeeds(tx, cart);
-  const out = leaves.filter((l) => l.stocked);
-  await lockStock(tx, out.map((l) => ({ itemId: l.itemId, warehouseId: warehouse.id })));
+  await lockStock(tx, leaves.filter((l) => l.stocked).map((l) => ({ itemId: l.itemId, warehouseId: warehouse.id })));
   const date = new Date();
   const number = await nextNumber(tx, branch, "KSR", date);
 
@@ -253,24 +184,9 @@ export async function postSale(
     })),
     select: { id: true, lineNo: true },
   });
-  const lineId = new Map(saved.map((s) => [s.lineNo - 1, s.id]));
 
   // 6. stok keluar FIFO (nota yang hanya berisi jasa tidak menyentuh stok)
-  const done = out.length === 0 ? [] : (await postStockOut(tx, {
-    branch, refType: "POS_SALE", refNo: number, date,
-    lines: out.map((l) => ({ itemId: l.itemId, warehouseId: warehouse.id, qty: l.qty, docLineId: lineId.get(l.line) })),
-  })).done;
-  const costOf = new Map(out.map((l, i) => [l, done[i].totalCost]));
-  for (const [i, id] of lineId) {
-    const cost = leaves.filter((l) => l.line === i).reduce((s, l) => s.add(costOf.get(l) ?? 0), new D(0));
-    if (!cost.isZero()) await tx.documentLine.update({ where: { id }, data: { cost } });
-  }
-  const components = leaves.filter((l) => cart.lines[l.line].type === "ASSEMBLY");
-  if (components.length > 0) {
-    await tx.documentLineComponent.createMany({
-      data: components.map((l) => ({ documentLineId: lineId.get(l.line)!, componentId: l.itemId, qty: l.qty, cost: costOf.get(l) ?? new D(0) })),
-    });
-  }
+  const goods = await issueGoods(tx, { branch, refType: "POS_SALE", refNo: number, date, warehouseId: warehouse.id }, cart, leaves, saved.sort((x, y) => x.lineNo - y.lineNo).map((x) => x.id));
 
   // 7. sales: nilai sebelum pajak dibagi rata, dikali persen komisi masing-masing (BELUM diverifikasi di iPOS)
   if (input.sales.length > 0) {
@@ -283,7 +199,7 @@ export async function postSale(
   }
 
   // 8. pembayaran
-  const payAccounts = await paymentAccounts(tx, branch.id, settled);
+  const payAccounts = await paymentAccounts(tx, branch.id, "KSR", settled);
   for (const [i, p] of settled.entries()) {
     await tx.payment.create({
       data: {
@@ -295,43 +211,12 @@ export async function postSale(
   }
 
   // 9. jurnal
-  const items = await tx.item.findMany({ where: { id: { in: cart.lines.map((l) => l.itemId) } } });
-  const itemOf = new Map(items.map((i) => [i.id, i]));
-  const revenue = cart.lines.map((l) => {
-    const [field, key] = REVENUE[l.type];
-    return { accountId: itemOf.get(l.itemId)![field], key };
-  });
-  const keys = new Set<string>(revenue.filter((r, i) => r.accountId === null && !cart.lines[i].net.isZero()).map((r) => r.key));
-  if (!cart.discountAmount.isZero()) keys.add("KSR_POT");
-  if (!cart.tax.isZero()) keys.add("KSR_PAJAK");
-  // HPP rakitan memakai akun HPP milik rakitan, bukan milik komponennya
-  const assemblyCogs = components.some((l) => l.stocked && itemOf.get(cart.lines[l.line].itemId)!.cogsAccountId === null);
-  if (assemblyCogs) keys.add("ITEM_HPP");
-  const map = await mappedAccounts(tx, branch.id, [...keys]);
-
   const journal: JournalLineInput[] = settled.map((p, i) => ({ accountId: payAccounts[i], debit: p.amount }));
-  if (!cart.discountAmount.isZero()) journal.push({ accountId: map.KSR_POT, debit: cart.discountAmount });
-  if (!cart.tax.isZero()) journal.push({ accountId: map.KSR_PAJAK, credit: cart.tax });
-  // pajak termasuk harga: dikeluarkan dari pendapatan tiap baris secara proporsional
-  const inside = allocate(cart.taxMode === "INCLUDE" ? cart.tax : new D(0), cart.lines.map((l) => l.net));
-  cart.lines.forEach((l, i) => {
-    if (!l.net.isZero()) journal.push({ accountId: revenue[i].accountId ?? map[revenue[i].key], credit: l.net.sub(inside[i]) });
-  });
-  if (out.length > 0) {
-    const acc = await itemAccounts(tx, branch.id, out.map((l) => l.itemId));
-    for (const l of out) {
-      const cost = costOf.get(l)!;
-      if (cost.isZero()) continue;
-      const parent = cart.lines[l.line];
-      const cogs = parent.type === "ASSEMBLY" ? (itemOf.get(parent.itemId)!.cogsAccountId ?? map.ITEM_HPP) : acc.get(l.itemId)!.cogs;
-      journal.push({ accountId: cogs, debit: cost }, { accountId: acc.get(l.itemId)!.inventory, credit: cost });
-    }
-  }
+  journal.push(...(await saleJournalLines(tx, branch.id, "KSR", cart, goods)));
   await postJournal(tx, { branch, date, refType: "POS_SALE", refNo: number, note: `Kasir ${number}`, lines: journal });
 
-  const codes = await tx.item.findMany({ where: { id: { in: done.filter((d) => d.shortageQty.gt(0)).map((d) => d.itemId) } }, select: { id: true, code: true } });
   return {
     documentId, number, total: cart.total, change, alreadyPosted: false,
-    shortages: done.filter((d) => d.shortageQty.gt(0)).map((d) => ({ code: codes.find((c) => c.id === d.itemId)!.code, qty: d.shortageQty })),
+    shortages: goods.shortages,
   };
 }

@@ -8,7 +8,7 @@ import { nextNumber } from "./numbering";
 import { localDate } from "./opening";
 import { readSales } from "./pos-sale";
 import { documentDate, lockDocument } from "./purchase";
-import { parseSalesPricing, priceSale, SalesError, type Approved, type PricedSale, type SalesPricingInput } from "./sales-pricing";
+import { parseSalesPricing, priceSale, SalesError, type Approved, type OrderPrice, type PricedSale, type SalesPricingInput } from "./sales-pricing";
 
 export { SalesError } from "./sales-pricing";
 
@@ -23,6 +23,7 @@ export type SalesDraftInput = SalesPricingInput & {
   note: string | null;
 };
 export type SalesKind = { type: "SALES_ORDER" | "SALE"; label: string; numberCode: string; needCustomer: boolean };
+export const SALES_INVOICE: SalesKind = { type: "SALE", label: "Faktur", numberCode: "JL", needCustomer: false };
 export const SALES_ORDER: SalesKind = { type: "SALES_ORDER", label: "Pesanan", numberCode: "OJ", needCustomer: true };
 
 const isId = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v > 0 && v <= 2147483647;
@@ -68,15 +69,20 @@ async function checkHeader(tx: Tx, ctx: SalesCtx, kind: SalesKind, input: SalesD
   if ((await tx.salesperson.count({ where: { id: { in: input.sales }, active: true } })) !== input.sales.length) throw new SalesError("Sales tidak ditemukan atau nonaktif.");
 }
 
-/** Simpan draf. id null = dokumen baru; kunci yang sama tidak membuat dokumen kedua. */
+const orderPrices = (order: SalesDoc | null): Map<number, OrderPrice> | undefined => order ? new Map(order.lines.map((l) => [l.id, l])) : undefined;
+
+/**
+ * Simpan draf. id null = dokumen baru; kunci yang sama tidak membuat dokumen kedua.
+ * extra = data milik faktur, dijalankan setelah dokumen dikunci: pesanan asal (sudah dikunci) dan jatuh tempo.
+ */
 export async function saveSalesDraft(
   tx: Tx,
   ctx: SalesCtx,
   kind: SalesKind,
-  p: { id: number | null; clientKey: string; input: SalesDraftInput },
+  p: { id: number | null; clientKey: string; input: SalesDraftInput; extra?: (date: Date) => Promise<{ order: SalesDoc | null; dueDate: Date }> },
 ): Promise<{ id: number; number: string }> {
   const { branch, userId } = ctx;
-  let approved: Approved | undefined;
+  const approved: Approved = { discounts: [], lines: [] };
   if (p.id === null) {
     await advisoryLock(tx, `jual:${p.clientKey}`);
     const twin = await tx.document.findUnique({ where: { clientKey: p.clientKey }, select: { id: true, number: true, type: true, branchId: true, userId: true } });
@@ -89,13 +95,19 @@ export async function saveSalesDraft(
     if (old.status !== "DRAFT") throw new SalesError(`Hanya ${kind.label.toLowerCase()} draf yang bisa diubah.`);
     // harga khusus yang dulu diisi pemegang hak tidak hilang saat draf diubah pengguna lain, selama pelanggannya sama
     const stored = storedSalesDraft(old, branch.timezone);
-    if (stored.customerId === p.input.customerId) approved = { discounts: [stored.discount], lines: stored.lines };
+    if (stored.customerId === p.input.customerId) {
+      approved.discounts.push(stored.discount);
+      approved.lines.push(...stored.lines);
+    }
   }
   const { input } = p;
   const date = documentDate(input.date, branch.timezone);
   await checkHeader(tx, ctx, kind, input);
-  const priced = await priceSale(tx, input, { timezone: branch.timezone, at: date, canPrice: ctx.canPrice, approved });
+  const extra = await p.extra?.(date);
+  if (extra?.order) approved.discounts.push(extra.order.discount); // diskon nota pesanan boleh ikut ke faktur
+  const priced = await priceSale(tx, input, { timezone: branch.timezone, at: date, canPrice: ctx.canPrice, approved, orderLines: orderPrices(extra?.order ?? null) });
   const data = {
+    ...(extra ? { sourceId: extra.order?.id ?? null, dueDate: extra.dueDate } : {}),
     customerId: input.customerId, warehouseId: input.warehouseId, date, note: input.note,
     discount: input.discount, taxMode: input.taxMode, taxRate: input.taxRate,
     subtotal: priced.subtotal, tax: priced.tax, otherCost: priced.otherCost, total: priced.total,
@@ -133,11 +145,11 @@ export async function deleteSalesDraft(tx: Tx, ctx: SalesCtx, kind: SalesKind, i
  * Hitung ulang draf yang akan diposting, lalu kunci harga dan diskon yang dipakai ke tiap baris.
  * Bila harga master atau promo berubah sehingga totalnya lain, posting ditolak supaya pengguna melihat angka barunya dulu.
  */
-export async function settleSalesDraft(tx: Tx, ctx: SalesCtx, kind: SalesKind, doc: SalesDoc): Promise<PricedSale> {
+export async function settleSalesDraft(tx: Tx, ctx: SalesCtx, kind: SalesKind, doc: SalesDoc, order: SalesDoc | null = null): Promise<PricedSale> {
   const input = storedSalesDraft(doc, ctx.branch.timezone);
   await checkHeader(tx, ctx, kind, input);
   // hak harga manual sudah diperiksa saat draf disimpan
-  const priced = await priceSale(tx, input, { timezone: ctx.branch.timezone, at: doc.date, canPrice: true });
+  const priced = await priceSale(tx, input, { timezone: ctx.branch.timezone, at: doc.date, canPrice: true, orderLines: orderPrices(order) });
   doc.lines.forEach((l, i) => {
     if (!priced.lines[i].conversion.eq(l.conversion)) throw new SalesError(`Item ${priced.lines[i].code}: isi satuan berubah sejak draf disimpan. Simpan ulang drafnya.`);
   });

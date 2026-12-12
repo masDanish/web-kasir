@@ -2,7 +2,7 @@
 import { Prisma } from "../generated/prisma/client";
 import { searchItems } from "./item-search";
 import { pricesOfUnit, priceCart, type Cart } from "./pos-pricing";
-import { stockNeeds } from "./pos-sale";
+import { stockNeeds } from "./sale-goods";
 import { pickUnitPrice, type TaxMode } from "./pricing";
 import { prisma } from "./prisma";
 
