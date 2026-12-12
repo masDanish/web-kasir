@@ -156,3 +156,23 @@ export function computeTotals(input: TotalsInput): Totals {
   const withTax = input.taxMode === "EXCLUDE" ? base.add(tax) : base;
   return { subtotal, discountAmount: subtotal.sub(base), tax, total: withTax.add(new D(input.otherCost ?? 0)) };
 }
+
+/**
+ * Bagi nilai (2 desimal, >= 0) menurut bobot. Jumlah hasilnya selalu tepat sama dengan nilai,
+ * dan tiap bagian meleset kurang dari satu sen: sen sisa dibagikan ke pecahan terbesar lebih dulu.
+ * Semua bobot nol: semua bagian nol, pemanggil yang menentukan bobot pengganti.
+ */
+export function allocate(amount: Dec, weights: Dec[]): Dec[] {
+  const sum = weights.reduce((s, w) => s.add(w), new D(0));
+  if (amount.isZero() || sum.isZero()) return weights.map(() => new D(0));
+  const exact = weights.map((w) => amount.mul(w).div(sum));
+  const out = exact.map((v) => v.toDecimalPlaces(2, D.ROUND_DOWN));
+  let cents = amount.sub(out.reduce((s, v) => s.add(v), new D(0))).mul(100).toNumber(); // bilangan bulat kecil: jumlah sen sisa
+  const order = exact.map((v, i) => ({ i, rest: v.sub(out[i]) })).sort((a, b) => b.rest.cmp(a.rest) || a.i - b.i);
+  for (const o of order) {
+    if (cents <= 0) break;
+    out[o.i] = out[o.i].add("0.01");
+    cents--;
+  }
+  return out;
+}

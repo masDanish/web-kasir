@@ -6,7 +6,7 @@ import { mappedAccounts, postJournal, type BranchRef, type JournalLineInput } fr
 import { advisoryLock } from "./lock";
 import { nextNumber } from "./numbering";
 import { parseCart, PosError, priceCart, type Cart, type PricedCart } from "./pos-pricing";
-import { roundMoney, type TaxMode } from "./pricing";
+import { allocate, roundMoney, type TaxMode } from "./pricing";
 import { lockOpenShift, METHOD_LABEL, readMoney } from "./shift";
 import { lockStock, postStockOut } from "./stock";
 import { itemAccounts } from "./stock-journal";
@@ -107,17 +107,6 @@ export function settlePayments(total: Dec, payments: PayInput[]): { settled: Set
   if (tendered.lt(rest)) throw new PosError(`Pembayaran kurang ${rest.sub(tendered).toFixed(2)}.`);
   settled.push({ ...cash[0], amount: rest, tendered });
   return { settled, change: tendered.sub(rest) };
-}
-
-/** Bagi nilai menurut bobot, 2 desimal; sisa pembulatan masuk bobot terbesar agar jumlahnya tepat. */
-export function allocate(amount: Dec, weights: Dec[]): Dec[] {
-  const sum = weights.reduce((s, w) => s.add(w), new D(0));
-  if (amount.isZero() || sum.isZero()) return weights.map(() => new D(0));
-  const out = weights.map((w) => roundMoney(amount.mul(w).div(sum)));
-  const diff = amount.sub(out.reduce((s, v) => s.add(v), new D(0)));
-  const top = weights.reduce((best, w, i) => (w.gt(weights[best]) ? i : best), 0);
-  out[top] = out[top].add(diff);
-  return out;
 }
 
 /** Susunan rakitan yang dibutuhkan, dimuat bertingkat. */
