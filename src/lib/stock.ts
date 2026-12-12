@@ -155,8 +155,8 @@ export async function stockIn(
 
 export type DocInput = { branch: BranchRef; refType: string; refNo: string; date: Date };
 
-/** Pemeriksaan bersama satu dokumen stok. false = dokumen sudah pernah diposting. */
-export async function openDocument(tx: Tx, input: DocInput, lines: { itemId: number; warehouseId: number }[]): Promise<boolean> {
+/** Pemeriksaan bersama satu dokumen stok. false = dokumen sudah pernah diposting. otherBranchId: cabang pengirim saat menerima transfer antar cabang. */
+export async function openDocument(tx: Tx, input: DocInput, lines: { itemId: number; warehouseId: number }[], otherBranchId?: number): Promise<boolean> {
   if (lines.length === 0) throw new StockError("Dokumen tidak punya baris.");
   if (!(await beginPosting(tx, input.refType, input.refNo))) return false;
   await assertPeriodOpen(tx, input.branch, input.date);
@@ -166,7 +166,7 @@ export async function openDocument(tx: Tx, input: DocInput, lines: { itemId: num
   for (const l of lines) {
     const w = byId.get(l.warehouseId);
     if (!w) throw new StockError(`Gudang #${l.warehouseId} tidak ditemukan.`);
-    if (w.branchId !== input.branch.id) throw new StockError(`Gudang ${w.code} bukan milik cabang ini.`);
+    if (w.branchId !== input.branch.id && w.branchId !== otherBranchId) throw new StockError(`Gudang ${w.code} bukan milik cabang ini.`);
   }
   await lockStock(tx, lines);
   return true;

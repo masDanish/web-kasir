@@ -9,6 +9,7 @@ import { openShift } from "../src/lib/shift";
 import { addOpnameItem, countOpnameLine, createOpname, loadOpnameItems, opnameDiff, postOpname, resetOpnameLine } from "../src/lib/stock-opname";
 import { verifyBalances, verifyLayers } from "../src/lib/stock";
 import { deleteStockDraft, parseStockDraft, postItemIn, postItemOut, saveStockDraft, voidStockDoc, type FormType, type StockCtx } from "../src/lib/stock-doc";
+import { postTransfer, receiveTransfer, rejectTransfer, voidTransfer } from "../src/lib/stock-send";
 import { bersihkan, cek, hitung, nilaiStok, saldo, siapkan, stok, tolak, tx } from "./uji-stok-data";
 
 const P = "UJI9S";
@@ -182,6 +183,101 @@ async function ujiOpname(d: Data) {
   await tolak("cabang lain", () => tx((t) => postOpname(t, B.ctx, o6.id)), "tidak ditemukan");
   await tolak("baris lembar lain", () => tx((t) => countOpnameLine(t, ctx, o6.id, o5.baris.get(a.id)!, "1")), "Baris tidak ditemukan");
 }
+async function ujiTransfer(d: Data) {
+  console.log("\n== Transfer ==");
+  const { A, B, barang } = d;
+  const [a, b] = barang;
+  const [g1, g2] = A.gudang;
+  const [g3] = B.gudang;
+  const total = async (itemId: number) => (await prisma.stockBalance.aggregate({ _sum: { qty: true }, where: { itemId } }))._sum.qty!.toString();
+  const pers = async (x: Data["A"]) => [await saldo(x.ctx.branch.id, x.akun.ITEM_PERS), new Prisma.Decimal(await nilaiStok(x.ctx.branch.id)).sub(await selisihHpp(x.ctx.branch.id)).toFixed(2)];
+  const cocok = async (nama: string) => { for (const [k, x] of [["A", A], ["B", B]] as const) { const [gl, nilai] = await pers(x); cek(`${nama}: persediaan cabang ${k} = nilai stok`, gl, nilai); } };
+  const kirim = (ctx: StockCtx, dari: number, ke: number, lines: Baris[]) => simpan(ctx, "TRANSFER", dari, lines, ke);
+
+  const isi = await simpan(A.ctx, "ITEM_IN", g1, [[b.pcs, "3", "1234.57"], [b.pcs, "3", "777.33"]]);
+  await tx((t) => postItemIn(t, A.ctx, isi.id));
+  const semula = await total(a.id);
+  const asal = Number(await stok(a.id, g1));
+
+  // dalam satu cabang
+  const t1 = await kirim(A.ctx, g1, g2, [[a.pcs, "5"]]);
+  cek("langsung diterima", (await tx((t) => postTransfer(t, A.ctx, t1.id))).received, true);
+  cek("transfer 5: asal, tujuan", `${await stok(a.id, g1)} ${await stok(a.id, g2)}`, `${asal - 5} 5`);
+  cek("transfer 5: total stok semua gudang tetap", await total(a.id), semula);
+  cek("tanpa jurnal", await prisma.journal.count({ where: { refNo: t1.number } }), 0);
+  await tx((t) => voidTransfer(t, A.ctx, t1.id, "uji batal"));
+  cek("batal transfer", `${await stok(a.id, g1)} ${await stok(a.id, g2)}`, `${asal} 0`);
+
+  await tolak("gudang sama", () => kirim(A.ctx, g1, g1, [[a.pcs, "1"]]), "tidak boleh sama");
+  await tolak("asal gudang cabang lain", () => kirim(A.ctx, g3, g1, [[a.pcs, "1"]]), "bukan milik cabang ini");
+  const lebih = await kirim(A.ctx, g1, g2, [[a.pcs, "1000"]]);
+  await tolak("stok kurang", () => tx((t) => postTransfer(t, A.ctx, lebih.id)), "tidak cukup");
+
+  // antar cabang: kirim, masih di jalan, lalu terima
+  const t2 = await kirim(A.ctx, g1, g3, [[a.pcs, "5"], [b.pcs, "4"], [b.pcs, "3"]]);
+  await tolak("draf belum terlihat penerima", () => tx((t) => receiveTransfer(t, B.ctx, t2.id)), "Kiriman tidak ditemukan");
+  cek("menunggu diterima", (await tx((t) => postTransfer(t, A.ctx, t2.id))).received, false);
+  const transit = (await prisma.warehouse.findFirstOrThrow({ where: { branchId: A.ctx.branch.id, isTransit: true } })).id;
+  cek("di jalan: asal, transit, tujuan", `${await stok(a.id, g1)} ${await stok(a.id, transit)} ${await stok(a.id, g3)}`, `${asal - 5} 5 0`);
+  cek("di jalan: total tetap", await total(a.id), semula);
+  await cocok("di jalan");
+  await tolak("gudang transit tidak bisa dipilih", () => kirim(A.ctx, transit, g1, [[a.pcs, "1"]]), "tidak ditemukan");
+  await tolak("transit sebagai tujuan", () => kirim(A.ctx, g1, transit, [[a.pcs, "1"]]), "tidak ditemukan");
+  await tolak("pengirim tidak bisa menerima sendiri", () => tx((t) => receiveTransfer(t, A.ctx, t2.id)), "Kiriman tidak ditemukan");
+
+  // kiriman kedua barang sama, biaya lain, masih di jalan bersamaan
+  const isi2 = await simpan(A.ctx, "ITEM_IN", g2, [[a.pcs, "4", "9999"]]);
+  await tx((t) => postItemIn(t, A.ctx, isi2.id));
+  const t3 = await kirim(A.ctx, g2, g3, [[a.pcs, "4"]]);
+  await tx((t) => postTransfer(t, A.ctx, t3.id));
+  // tujuan sedang minus 2: kiriman menutupnya
+  await prisma.item.update({ where: { id: a.id }, data: { costPrice: "900" } });
+  await tx((t) => openShift(t, { branchId: B.ctx.branch.id, userId: B.ctx.userId, openingCash: new Prisma.Decimal(0) }));
+  await tx((t) => postSale(t, { branch: B.ctx.branch, userId: B.ctx.userId, canDiscount: false }, parseSale({ clientKey: randomUUID(), warehouseId: g3, expectedTotal: "10000", payments: [{ method: "CASH", amount: "10000" }], lines: [{ itemUnitId: a.pcs, qty: "2" }] })));
+  const hasil = await Promise.allSettled([1, 2, 3].map(() => tx((t) => receiveTransfer(t, B.ctx, t3.id))));
+  cek("terima 3x bersamaan: satu berhasil", hasil.filter((x) => x.status === "fulfilled").length, 1);
+  const lapis = await prisma.stockLayer.findFirstOrThrow({ where: { itemId: a.id, warehouseId: g3 } });
+  cek("yang diterima kiriman ini, bukan kiriman lama yang masih di jalan", `${lapis.unitCost} ${await stok(a.id, transit)}`, "9999 5");
+  cek("menutup stok minus cabang tujuan", await stok(a.id, g3), 2);
+  await cocok("diterima menutup minus");
+
+  // penolakan
+  await tx((t) => rejectTransfer(t, B.ctx, t2.id, "barang rusak"));
+  cek("ditolak: kembali ke gudang asal", `${await stok(a.id, g1)} ${await stok(a.id, transit)}`, `${asal} 0`);
+  const tolakDoc = await prisma.stockDocument.findUniqueOrThrow({ where: { id: t2.id } });
+  cek("jejak penolakan", `${tolakDoc.status} ${tolakDoc.voidReason}`, `VOID Ditolak cabang ${P}B: barang rusak`);
+  await tolak("terima setelah ditolak", () => tx((t) => receiveTransfer(t, B.ctx, t2.id)), "sudah dibatalkan atau ditolak");
+  await cocok("ditolak");
+
+  // terima biaya pecahan, dan batal oleh pengirim
+  const t4 = await kirim(A.ctx, g1, g3, [[a.pcs, "3"], [b.pcs, "7.3333"], [b.pcs, "2"]]);
+  await tx((t) => postTransfer(t, A.ctx, t4.id));
+  await tx((t) => receiveTransfer(t, B.ctx, t4.id));
+  await cocok("biaya pecahan");
+  const antar = new Prisma.Decimal(await saldo(A.ctx.branch.id, A.akun.TR_ANTAR)).add(await saldo(B.ctx.branch.id, B.akun.TR_ANTAR));
+  cek("akun antar cabang kedua cabang saling menghapus", antar.toFixed(2), "0.00");
+  await tolak("batal setelah diterima", () => tx((t) => voidTransfer(t, A.ctx, t4.id, "uji")), "sudah diterima cabang tujuan");
+  const t5 = await kirim(A.ctx, g1, g3, [[a.pcs, "1"]]);
+  await tx((t) => postTransfer(t, A.ctx, t5.id));
+  const adu = await Promise.allSettled([tx((t) => voidTransfer(t, A.ctx, t5.id, "uji")), tx((t) => receiveTransfer(t, B.ctx, t5.id))]);
+  cek("batal dan terima bersamaan: satu menang", adu.filter((x) => x.status === "fulfilled").length, 1);
+  cek("transit kosong", await stok(a.id, transit), 0);
+
+  // saling kirim dan saling terima bersamaan tidak boleh macet
+  const pergi = await Promise.all([1, 2, 3].map(() => kirim(A.ctx, g1, g3, [[a.pcs, "1"], [b.pcs, "0.5"]])));
+  const pulang = await Promise.all([1, 2, 3].map(() => kirim(B.ctx, g3, g1, [[b.pcs, "0.5"], [a.pcs, "1"]])));
+  await Promise.all([...pergi.map((x) => tx((t) => postTransfer(t, A.ctx, x.id))), ...pulang.map((x) => tx((t) => postTransfer(t, B.ctx, x.id)))]);
+  const terima = await Promise.allSettled([...pergi.map((x) => tx((t) => receiveTransfer(t, B.ctx, x.id))), ...pulang.map((x) => tx((t) => receiveTransfer(t, A.ctx, x.id)))]);
+  cek("6 penerimaan dua arah bersamaan", terima.map((x) => (x.status === "fulfilled" ? "ok" : (x.reason as Error).message)).join(" "), "ok ok ok ok ok ok");
+  await cocok("dua arah");
+
+  // akun antar cabang belum sama
+  await prisma.accountMapping.update({ where: { branchId_key: { branchId: B.ctx.branch.id, key: "TR_ANTAR" } }, data: { accountId: B.akun.ITEM_HPP } });
+  const t6 = await kirim(A.ctx, g1, g3, [[a.pcs, "1"]]);
+  await tolak("akun TR_ANTAR berbeda", () => tx((t) => postTransfer(t, A.ctx, t6.id)), "harus sama");
+  await prisma.accountMapping.delete({ where: { branchId_key: { branchId: B.ctx.branch.id, key: "TR_ANTAR" } } });
+  await tolak("akun TR_ANTAR belum diatur", () => tx((t) => postTransfer(t, A.ctx, t6.id)), `belum diatur untuk cabang ${P}B`);
+}
 /** Nilai mutasi tidak memuat penyesuaian HPP stok minus; selisihnya ada di jurnal "_SELISIH". */
 async function selisihHpp(branchId: number) {
   const r = await prisma.journalLine.aggregate({ _sum: { debit: true, credit: true }, where: { account: { code: { endsWith: "ITEM_HPP" } }, journal: { branchId, refType: { endsWith: "_SELISIH" } } } });
@@ -192,6 +288,7 @@ async function main() {
   const d = await siapkan(P);
   await ujiMasukKeluar(d);
   await ujiOpname(d);
+  await ujiTransfer(d);
   const ids = d.barang.map((b) => b.id);
   cek("saldo = jumlah mutasi", (await verifyBalances(prisma, ids)).length, 0);
   cek("lapisan = saldo", (await verifyLayers(prisma, ids)).length, 0);
