@@ -107,6 +107,8 @@ const BASE_LABEL: Record<string, string> = {
   TRANSFER: "Transfer gudang",
   PO_DP: "DP pesanan beli",
   PO_DP_RETURN: "Pengembalian DP pesanan beli",
+  SO_DP: "DP pesanan jual",
+  SO_DP_RETURN: "Pengembalian DP pesanan jual",
 };
 
 /** Nama jenis transaksi untuk tampilan; "_VOID" menjadi awalan "Batal". */
