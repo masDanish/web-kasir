@@ -30,6 +30,9 @@ const navigation: NavSection[] = [
     { label: "E-Money", href: "/emoney", icon: "emoney", permission: "emoney.view" },
     { label: "Kartu Stok Barang", href: "/kartu-stok", icon: "≣", permission: "item.view" },
   ]},
+  { title: "Penjualan", links: [
+    { label: "Shift Kasir", href: "/kasir/shift", icon: "shift", permission: "kasir.view" },
+  ]},
   { title: "PERSEDIAAN", links: [
     { label: "Saldo Awal Item", href: "/saldo-awal", icon: "▤", permission: "saldoawal.view" },
   ]},
