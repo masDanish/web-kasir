@@ -7,7 +7,8 @@ export const TYPES = [
   ["RB", "Retur beli", "RB"], ["BH", "Bayar hutang", "BH"], ["BP", "Bayar piutang", "BP"],
   ["IM", "Item masuk", "PN"], ["IK", "Item keluar", "IK"], ["TR", "Transfer gudang", "TRF"],
   ["OP", "Stok opname", "OP"], ["KASI", "Kas masuk", "KSIN"], ["KASO", "Kas keluar", "KASO"],
-  ["KASTR", "Transfer kas", "KASTR"], ["JUR", "Jurnal", "JUR"],
+  ["KASTR", "Transfer kas", "KASTR"], ["JUR", "Jurnal", "JUR"], ["SA", "Saldo awal item", "SA"],
+  ["SAH", "Saldo awal hutang", "SAH"], ["SAP", "Saldo awal piutang", "SAP"],
 ] as const;
 
 export function defaultFormat(code: string) {

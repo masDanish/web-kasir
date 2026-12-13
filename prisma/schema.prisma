@@ -117,6 +117,12 @@ model User {
   stockDocs         StockDocument[]
   voidedStockDocs   StockDocument[] @relation("StockDocVoidedBy")
   receivedStockDocs StockDocument[] @relation("StockDocReceivedBy")
+
+  // --- Modul 9 ---
+  journals     Journal[]
+  cashEntries  CashTransaction[] @relation("CashUser")
+  cashVoids    CashTransaction[] @relation("CashVoidedBy")
+  closedPeriod ClosedPeriod[]
 }
 
 model Setting {
@@ -481,6 +487,9 @@ model Document {
   creditApprovedById Int? // pengguna yang mengizinkan faktur melewati limit kredit pelanggan
   creditApprovedBy   User? @relation("DocCreditApprovedBy", fields: [creditApprovedById], references: [id], onDelete: Restrict)
 
+  // --- Modul 9 ---
+  externalNo String? // saldo awal hutang dan piutang: nomor faktur lama
+
   @@index([type, date])
   @@index([shiftId, status])
   @@index([supplierId])
@@ -560,6 +569,13 @@ model Payment {
   supplier   Supplier? @relation(fields: [supplierId], references: [id], onDelete: Restrict)
   customer   Customer? @relation(fields: [customerId], references: [id], onDelete: Restrict)
 
+  // --- Modul 9 ---
+  clientKey  String?  @unique // pelunasan: dibuat browser, mencegah simpan ganda
+  note       String?
+  reversesId Int?     @unique // pembatalan pelunasan = pembayaran berlawanan arah yang menunjuk pelunasan asal
+  reverses   Payment? @relation("PaymentReversal", fields: [reversesId], references: [id])
+  reversedBy Payment? @relation("PaymentReversal")
+
   @@index([shiftId])
   @@index([supplierId])
   @@index([customerId])
@@ -569,6 +585,7 @@ model PaymentAllocation {
   paymentId  Int
   documentId Int
   amount     Decimal  @db.Decimal(18, 2)
+  discount   Decimal  @default(0) @db.Decimal(18, 2) // Modul 9: potongan pelunasan, ikut mengurangi sisa tagihan tetapi bukan uang
   payment    Payment  @relation(fields: [paymentId], references: [id])
   document   Document @relation(fields: [documentId], references: [id])
 
@@ -741,6 +758,18 @@ model CashTransaction {
   lines     CashTransactionLine[]
   branchId  Int
   branch    Branch                @relation(fields: [branchId], references: [id])
+
+  // --- Modul 9 ---
+  status     DocStatus @default(POSTED)
+  clientKey  String?   @unique
+  userId     Int
+  voidedAt   DateTime?
+  voidedById Int?
+  voidReason String?
+  user       User      @relation("CashUser", fields: [userId], references: [id])
+  voidedBy   User?     @relation("CashVoidedBy", fields: [voidedById], references: [id], onDelete: Restrict)
+
+  @@index([branchId, type, date])
 }
 
 model CashTransactionLine {
@@ -750,6 +779,8 @@ model CashTransactionLine {
   amount            Decimal         @db.Decimal(18, 2)
   cashTransaction   CashTransaction @relation(fields: [cashTransactionId], references: [id])
   account           Account         @relation("CashCounter", fields: [accountId], references: [id])
+
+  @@index([cashTransactionId])
 }
 
 model Journal {
@@ -768,7 +799,13 @@ model Journal {
   reverses   Journal? @relation("JournalReversal", fields: [reversesId], references: [id])
   reversedBy Journal? @relation("JournalReversal")
 
+  // --- Modul 9 ---
+  clientKey String? @unique // jurnal manual dan saldo awal perkiraan: mencegah simpan ganda
+  userId    Int? // kosong pada jurnal sebelum Modul 9 dan jurnal yang pembuatnya tercatat di dokumennya
+  user      User?   @relation(fields: [userId], references: [id], onDelete: Restrict)
+
   @@unique([refType, refNo]) // refNo null (jurnal manual) tidak bentrok
+  @@index([branchId, date])
 }
 
 model JournalLine {
@@ -779,11 +816,16 @@ model JournalLine {
   credit    Decimal @default(0) @db.Decimal(18, 2)
   journal   Journal @relation(fields: [journalId], references: [id])
   account   Account @relation(fields: [accountId], references: [id])
+
+  @@index([accountId])
+  @@index([journalId])
 }
 
 model ClosedPeriod {
-  period   String   @id
-  closedAt DateTime @default(now())
+  period     String   @id // "YYYY-MM", berlaku untuk semua cabang; semua bulan sampai periode terakhir ikut terkunci
+  closedAt   DateTime @default(now())
+  closedById Int? // Modul 9
+  closedBy   User?    @relation(fields: [closedById], references: [id], onDelete: Restrict)
 }
 
 // ---------- TAMBAHAN HASIL ANALISIS iPOS ----------

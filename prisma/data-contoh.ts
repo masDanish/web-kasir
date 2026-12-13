@@ -1,4 +1,4 @@
-// Data contoh untuk mencoba kasir, pembelian, penjualan, dan persediaan. Aman diulang: yang sudah ada tidak diubah dan stok tidak ditambah lagi.
+// Data contoh untuk mencoba kasir, pembelian, penjualan, persediaan, dan keuangan. Aman diulang: yang sudah ada tidak diubah dan stok tidak ditambah lagi.
 //   npx tsx prisma/data-contoh.ts
 // Semua kode berawalan "CTH" (akun memakai kode angka). Hanya untuk database lokal.
 import "dotenv/config";
@@ -31,6 +31,15 @@ const AKUN = [
   ["5101", "Harga Pokok Penjualan", "COGS", ["ITEM_HPP"]],
   ["1302", "Transfer Antar Cabang", "ASSET", ["TR_ANTAR"]],
   ["5201", "Selisih dan Penyesuaian Persediaan", "EXPENSE", ["IM_HPP", "IK_HPP", "OP_HPP"]],
+  // keuangan (Modul 9)
+  ["3201", "Penyeimbang Saldo Awal", "EQUITY", ["HISTORICAL"]],
+  ["3202", "Laba Ditahan", "EQUITY", ["LABATAHAN"]],
+  ["3203", "Laba Berjalan", "EQUITY", ["LABAJALAN"]],
+  ["4105", "Potongan Pelunasan Hutang", "REVENUE", ["HU_POT"]],
+  ["5301", "Potongan Pelunasan Piutang", "EXPENSE", ["PI_POT"]],
+  ["4201", "Pendapatan Lain-lain", "REVENUE", []],
+  ["5401", "Beban Listrik dan Air", "EXPENSE", []],
+  ["5402", "Beban Gaji", "EXPENSE", []],
 ] as const;
 
 type Harga = { level?: number; minQty?: string; price: string }[];

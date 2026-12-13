@@ -24,6 +24,12 @@ export const MENUS = [
   "terimatransfer",
   // laporan persediaan: hanya view yang dipakai
   "stokminimum", "mutasi",
+  // keuangan: view = lihat, create = catat, delete = batalkan (update tidak dipakai, dokumen langsung terposting)
+  "bayarhutang", "bayarpiutang", "kasmasuk", "kaskeluar", "kastransfer",
+  // saldo awal akuntansi. saldoakun: create = simpan atau ganti
+  "saldoakun", "saldohutang", "saldopiutang",
+  // tutupbuku: create = tutup bulan dan tahun, delete = buka lagi periode terakhir; berlaku untuk semua cabang
+  "tutupbuku",
 ];
 export const ACTIONS = ["view", "create", "update", "delete"];
 export const ALL = MENUS.flatMap((m) => ACTIONS.map((a) => `${m}.${a}`));
