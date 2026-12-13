@@ -4,15 +4,19 @@ import { AppShell } from "@/components/app-shell";
 import { TableCard } from "@/components/data-table";
 import { Skeleton } from "@/components/skeleton";
 import { requireBranch } from "@/lib/auth";
+import { localDate, startOfLocalDay } from "@/lib/opening";
 import { prisma } from "@/lib/prisma";
+import { openBills } from "@/lib/settlement";
 import { countLowStock, listLowStock } from "@/lib/stock-report";
 
 async function DashboardData() {
   const { branch } = await requireBranch();
-  const now = new Date();
-  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const end = new Date(start); end.setDate(end.getDate() + 1);
-  const yesterdayStart = new Date(start); yesterdayStart.setDate(yesterdayStart.getDate() - 1);
+  // batas hari mengikuti zona waktu cabang, bukan jam server
+  const DAY = 86_400_000;
+  const dayStart = (at: number) => startOfLocalDay(localDate(new Date(at), branch.timezone), branch.timezone)!;
+  const start = dayStart(new Date().getTime());
+  const end = new Date(start.getTime() + DAY);
+  const yesterdayStart = new Date(start.getTime() - DAY);
   const yesterdayEnd = new Date(start);
   const everywhere = { branchId: branch.id, warehouseId: null, categoryId: null, q: "" };
 
@@ -28,11 +32,7 @@ async function DashboardData() {
     prisma.item.count({ where: { active: true } }),
     listLowStock(prisma, everywhere, { skip: 0, take: 5 }),
     countLowStock(prisma, everywhere),
-    prisma.document.findMany({
-      where: { branchId: branch.id, type: "SALE", status: "POSTED", dueDate: { lt: now }, customerId: { not: null } },
-      include: { customer: true, allocations: true },
-      orderBy: { dueDate: "asc" }, take: 5,
-    }),
+    openBills(prisma, "piutang", { branchId: branch.id, dueBefore: start, take: 5 }),
   ]);
 
   const todayTotal = Number(sales._sum.total ?? 0);
@@ -45,10 +45,10 @@ async function DashboardData() {
   const lowStock = lowRows.map((r) => ({ id: r.id, name: r.name, stock: Number(r.stock), minimum: Number(r.minimum) }));
 
   const overdueRows = overdue.map((doc) => ({
-    number: doc.number, customer: doc.customer?.name ?? "Pelanggan",
-    days: Math.max(0, Math.floor((now.getTime() - (doc.dueDate?.getTime() ?? now.getTime())) / 86400000)),
-    remaining: Math.max(0, Number(doc.total) - doc.allocations.reduce((sum, a) => sum + Number(a.amount), 0)),
-  })).filter((doc) => doc.remaining > 0);
+    number: doc.externalNo ?? doc.number, customer: doc.party,
+    days: Math.round((start.getTime() - (doc.dueDate?.getTime() ?? start.getTime())) / DAY),
+    remaining: Number(doc.balance),
+  }));
 
   const rupiah = (value: number) => new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(value);
   const average = transactionCount > 0 ? rupiah(todayTotal / transactionCount) : "—";

@@ -13,6 +13,7 @@ import {
   ClipboardCheck,
   ClipboardList,
   Clock,
+  CalendarCheck,
   CreditCard,
   FileText,
   Hash,
@@ -49,7 +50,7 @@ const iconMap: Record<string, LucideIcon> = {
   item: Package, promo: Percent, category: Tags, brand: Tag, bank: CreditCard, emoney: Wallet,
   account: BookOpen, settings: Settings, user: UserCog, role: UsersRound,
   company: Building2, transactionNumber: Hash, shift: Clock, cashier: ScanBarcode, purchaseOrder: ClipboardList, purchaseInvoice: FileText, purchaseReturn: Undo2, priceHistory: History,
-  cashIn: ArrowDownToLine, cashOut: ArrowUpFromLine,
+  closing: CalendarCheck, cashIn: ArrowDownToLine, cashOut: ArrowUpFromLine,
   stockIn: PackagePlus, stockOut: PackageMinus, opname: ClipboardCheck, transfer: ArrowLeftRight, lowStock: BellRing, stockControl: ListChecks,
 };
 

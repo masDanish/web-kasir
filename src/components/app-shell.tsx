@@ -69,6 +69,9 @@ const navigation: NavSection[] = [
     { label: "Saldo Awal Hutang", href: "/saldo-awal/hutang", icon: "supplier", permission: "saldohutang.view" },
     { label: "Saldo Awal Piutang", href: "/saldo-awal/piutang", icon: "customer", permission: "saldopiutang.view" },
   ]},
+  { title: "Proses Data", links: [
+    { label: "Proses Bulanan dan Tahunan", href: "/tutup-buku", icon: "closing", permission: "tutupbuku.view" },
+  ]},
   { title: "Pengaturan", links: [
     { label: "Pengguna", href: "/pengguna", icon: "user", permission: "user.view" },
     { label: "Role & Hak Akses", href: "/role", icon: "role", permission: "role.view" },

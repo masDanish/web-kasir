@@ -16,6 +16,7 @@ const PROFIT_TYPES = ["REVENUE", "COGS", "EXPENSE"] as const;
 const PERIOD = /^(20\d{2})-(0[1-9]|1[0-2])$/;
 
 export const nextPeriod = (p: string) => { const [y, m] = p.split("-").map(Number); return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`; };
+export const previousPeriod = (p: string) => { const [y, m] = p.split("-").map(Number); return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, "0")}`; };
 export const isYearEnd = (p: string) => p.endsWith("-12");
 const at = (d: Date) => sql`${d.toISOString().replace("Z", "")}::timestamp`;
 const startOf = (period: string, b: BranchRef) => startOfLocalDay(`${period}-01`, b.timezone)!;
@@ -40,6 +41,8 @@ export type ClosingPlan = {
 
 /** Bulan yang sudah lewat di semua cabang aktif menurut zona waktunya masing-masing. */
 const ended = (period: string, branches: { active: boolean; timezone: string }[], now: Date) => branches.filter((b) => b.active).every((b) => period < periodOf(now, b.timezone));
+
+export const periodEnded = async (db: Pick<Tx, "branch">, period: string) => ended(period, await allBranches(db), new Date());
 
 export async function closingPlan(db: Pick<Tx, "closedPeriod" | "branch">): Promise<ClosingPlan> {
   const last = await lastClosed(db);
