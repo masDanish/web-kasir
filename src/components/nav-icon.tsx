@@ -38,6 +38,7 @@ import {
   Ruler,
   Scale,
   ScanBarcode,
+  ScanLine,
   ScrollText,
   Settings,
   Shapes,
@@ -100,6 +101,7 @@ const ICONS = {
   stockMutation: ArrowUpDown,
   stockCard: ScrollText,
   openingStock: PackageOpen,
+  serial: ScanLine,
   // akuntansi dan proses data
   account: BookOpen,
   accountSettings: SlidersHorizontal,

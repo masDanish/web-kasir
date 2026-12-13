@@ -60,6 +60,7 @@ export const NAVIGATION: NavSection[] = [
       { label: "Transfer Gudang", href: "/persediaan/transfer", icon: "transfer", permission: "transfer.view" },
       { label: "Stok Opname", href: "/persediaan/opname", icon: "opname", permission: "opname.view" },
       { label: "Kartu Stok Barang", href: "/kartu-stok", icon: "stockCard", permission: "item.view" },
+      { label: "Nomor Seri", href: "/persediaan/serial", icon: "serial", permission: "serial.view" },
       { label: "Mutasi Stok", href: "/persediaan/mutasi", icon: "stockMutation", permission: "mutasi.view" },
       { label: "Stok Minimum", href: "/persediaan/minimum", icon: "lowStock", permission: "stokminimum.view" },
       { label: "Saldo Awal Item", href: "/saldo-awal", icon: "openingStock", permission: "saldoawal.view" },

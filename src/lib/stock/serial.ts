@@ -276,6 +276,21 @@ export async function undoSerials(tx: Tx, ref: SerialRef): Promise<void> {
 }
 
 export type SerialMismatch = { itemId: number; warehouseId: number; expected: string; actual: string };
+/** Keadaan tiap serial harus sama dengan gerakan terakhir yang masih berlaku. Hasil kosong = konsisten. Dipakai uji. */
+export async function verifySerialHistory(db: Tx, itemIds: number[]): Promise<string[]> {
+  const rows = await db.itemSerial.findMany({
+    where: { itemId: { in: itemIds } },
+    include: { history: { orderBy: { id: "asc" } } },
+  });
+  return rows.flatMap((s) => {
+    const last = liveHistory(s.history).at(-1) ?? { status: "CANCELLED", warehouseId: null };
+    const newest = s.history.at(-1);
+    const same = (x: { status: string; warehouseId: number | null } | undefined) =>
+      x?.status === s.status && x.warehouseId === s.warehouseId;
+    return same(last) && same(newest) ? [] : [s.serialNo];
+  });
+}
+
 /** Jumlah serial di tiap gudang harus sama dengan stoknya. Hasil kosong = konsisten. */
 export async function verifySerials(db: Pick<Tx, "$queryRaw">, itemIds?: number[]): Promise<SerialMismatch[]> {
   const filter = itemIds && itemIds.length > 0 ? Prisma.sql`AND i."id" IN (${Prisma.join(itemIds)})` : Prisma.empty;
