@@ -10,7 +10,7 @@ type Dec = Prisma.Decimal;
 type Tx = Prisma.TransactionClient;
 
 export const receivableSelect = payableSelect;
-/** Sisa piutang satu faktur = total - pembayaran - DP terpakai - retur. */
+/** Sisa piutang satu faktur = total - pembayaran - potongan pelunasan - DP terpakai - retur. */
 export const receivableFrom = (doc: Parameters<typeof payableFrom>[0]) => payableFrom(doc, "IN");
 export const receivableOf = async (db: Tx, invoiceId: number) => receivableFrom(await db.document.findUniqueOrThrow({ where: { id: invoiceId }, select: receivableSelect }));
 
@@ -19,8 +19,12 @@ export async function customerReceivable(db: Tx, customerId: number): Promise<De
   const doc: Prisma.DocumentWhereInput = { customerId, status: "POSTED", type: { in: ["SALE", "OPENING_RECEIVABLE"] } };
   const zero = new D(0);
   const total = (await db.document.aggregate({ where: doc, _sum: { total: true } }))._sum.total ?? zero;
-  const paid = (await db.paymentAllocation.aggregate({ where: { document: doc, payment: { direction: "IN" } }, _sum: { amount: true } }))._sum.amount ?? zero;
-  const back = (await db.paymentAllocation.aggregate({ where: { document: doc, payment: { direction: "OUT" } }, _sum: { amount: true } }))._sum.amount ?? zero;
+  const settled = async (direction: "IN" | "OUT") => {
+    const { _sum } = await db.paymentAllocation.aggregate({ where: { document: doc, payment: { direction } }, _sum: { amount: true, discount: true } });
+    return (_sum.amount ?? zero).add(_sum.discount ?? zero);
+  };
+  const paid = await settled("IN");
+  const back = await settled("OUT");
   const deposit = (await db.depositUsage.aggregate({ where: { invoiceDocument: doc }, _sum: { amount: true } }))._sum.amount ?? zero;
   const returned = (await db.returnOffset.aggregate({ where: { targetDocument: doc, returnDocument: { status: "POSTED" } }, _sum: { amount: true } }))._sum.amount ?? zero;
   return total.sub(paid).add(back).sub(deposit).sub(returned);

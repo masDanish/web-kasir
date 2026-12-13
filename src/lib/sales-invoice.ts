@@ -7,6 +7,7 @@ import { assertPeriodOpen, assertVoidable, mappedAccounts, postJournal, reverseJ
 import { localDate } from "./opening";
 import { matchOrder, type FromOrder } from "./orders";
 import { documentDate, dueDateOf, readMoney, type MoneyInput } from "./purchase";
+import { livePayments } from "./purchase-invoice";
 import { checkCredit } from "./receivable";
 import { issueGoods, paymentAccounts, saleJournalLines, stockNeeds } from "./sale-goods";
 import { deleteSalesDraft, lockSales, SALES_INVOICE, SalesError, saveSalesDraft, settleSalesDraft, type SalesCtx, type SalesDoc, type SalesDraftInput } from "./sales";
@@ -126,7 +127,7 @@ export async function voidSalesInvoice(tx: Tx, ctx: SalesCtx, id: number, reason
   if (await tx.document.count({ where: { sourceId: id, type: "SALES_RETURN", status: "POSTED" } })) {
     throw new SalesError("Faktur ini sudah punya retur. Batalkan returnya lebih dulu.");
   }
-  const payments = (await tx.paymentAllocation.findMany({ where: { documentId: id }, include: { payment: true } })).map((a) => a.payment);
+  const payments = await livePayments(tx, id);
   // pembayaran saat posting ikut jurnal faktur; pelunasan sesudahnya punya jurnal sendiri dan harus dibatalkan lebih dulu
   if (payments.some((x) => x.number !== `${doc.number}-1`)) throw new SalesError("Faktur ini sudah punya pelunasan piutang. Batalkan pelunasannya lebih dulu.");
 

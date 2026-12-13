@@ -110,6 +110,15 @@ const BASE_LABEL: Record<string, string> = {
   PO_DP_RETURN: "Pengembalian DP pesanan beli",
   SO_DP: "DP pesanan jual",
   SO_DP_RETURN: "Pengembalian DP pesanan jual",
+  BAYAR_HUTANG: "Pembayaran hutang",
+  BAYAR_PIUTANG: "Pembayaran piutang",
+  KAS_MASUK: "Kas masuk",
+  KAS_KELUAR: "Kas keluar",
+  KAS_TRANSFER: "Transfer kas",
+  SALDO_AWAL: "Saldo awal perkiraan",
+  SALDO_HUTANG: "Saldo awal hutang",
+  SALDO_PIUTANG: "Saldo awal piutang",
+  TUTUP_TAHUN: "Tutup tahun",
 };
 
 /** Nama jenis transaksi untuk tampilan; "_VOID" menjadi awalan "Batal". */

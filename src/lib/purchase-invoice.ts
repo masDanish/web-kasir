@@ -19,26 +19,33 @@ type Dec = Prisma.Decimal;
 type Tx = Prisma.TransactionClient;
 const REF = "PURCHASE";
 
-export type Payable = { total: Dec; paid: Dec; deposit: Dec; returned: Dec; balance: Dec };
+export type Payable = { total: Dec; paid: Dec; discount: Dec; deposit: Dec; returned: Dec; balance: Dec };
 
 export const payableSelect = {
   status: true, total: true,
-  allocations: { select: { amount: true, payment: { select: { direction: true } } } },
+  allocations: { select: { amount: true, discount: true, payment: { select: { direction: true } } } },
   depositsReceived: { select: { amount: true } },
   offsetsReceived: { where: { returnDocument: { status: "POSTED" } }, select: { amount: true } },
 } as const satisfies Prisma.DocumentSelect;
 
 /**
- * Sisa hutang faktur = total - pembayaran - DP terpakai - retur. Faktur yang bukan POSTED tidak punya hutang.
+ * Sisa hutang faktur = total - pembayaran - potongan pelunasan - DP terpakai - retur. Faktur yang bukan POSTED tidak punya hutang.
  * Piutang faktur penjualan memakai rumus yang sama dengan arah uang IN.
  */
 export function payableFrom(doc: Prisma.DocumentGetPayload<{ select: typeof payableSelect }>, direction: PayDirection = "OUT"): Payable {
   const zero = new D(0);
-  const paid = doc.allocations.reduce((s, a) => (a.payment.direction === direction ? s.add(a.amount) : s.sub(a.amount)), zero);
+  // pembatalan pelunasan adalah pembayaran berlawanan arah, jadi uang dan potongannya saling menghapus
+  const net = (key: "amount" | "discount") => doc.allocations.reduce((s, a) => (a.payment.direction === direction ? s.add(a[key]) : s.sub(a[key])), zero);
+  const [paid, discount] = [net("amount"), net("discount")];
   const deposit = doc.depositsReceived.reduce((s, x) => s.add(x.amount), zero);
   const returned = doc.offsetsReceived.reduce((s, x) => s.add(x.amount), zero);
-  const balance = doc.status === "POSTED" ? doc.total.sub(paid).sub(deposit).sub(returned) : zero;
-  return { total: doc.total, paid, deposit, returned, balance };
+  const balance = doc.status === "POSTED" ? doc.total.sub(paid).sub(discount).sub(deposit).sub(returned) : zero;
+  return { total: doc.total, paid, discount, deposit, returned, balance };
+}
+
+/** Pembayaran sebuah faktur yang masih berlaku: tanpa pelunasan yang sudah dibatalkan beserta pembaliknya. */
+export async function livePayments(tx: Tx, documentId: number) {
+  return (await tx.paymentAllocation.findMany({ where: { documentId, payment: { reversesId: null, reversedBy: null } }, include: { payment: true } })).map((a) => a.payment);
 }
 
 export const payableOf = async (db: Tx, invoiceId: number) => payableFrom(await db.document.findUniqueOrThrow({ where: { id: invoiceId }, select: payableSelect }));
@@ -168,7 +175,7 @@ export async function voidInvoice(tx: Tx, ctx: PurchaseCtx, id: number, reason: 
   if (await tx.document.count({ where: { sourceId: id, type: "PURCHASE_RETURN", status: "POSTED" } })) {
     throw new PurchaseError("Faktur ini sudah punya retur. Batalkan returnya lebih dulu.");
   }
-  const payments = (await tx.paymentAllocation.findMany({ where: { documentId: id }, include: { payment: true } })).map((a) => a.payment);
+  const payments = await livePayments(tx, id);
   // pembayaran saat posting ikut jurnal faktur; pelunasan sesudahnya punya jurnal sendiri dan harus dibatalkan lebih dulu
   if (payments.some((x) => x.number !== `${doc.number}-1`)) throw new PurchaseError("Faktur ini sudah punya pelunasan hutang. Batalkan pelunasannya lebih dulu.");
 
