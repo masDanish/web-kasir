@@ -64,6 +64,13 @@ export function Receipt({
         <Row key={i} label={p.label} value={rp(p.amount)} />
       ))}
       <Row label="Kembalian" value={rp(d.change)} />
+      {d.points && (
+        <>
+          {d.points.spent > 0 && <Row label="Poin dipakai" value={num(String(d.points.spent))} />}
+          {d.points.earned > 0 && <Row label="Poin didapat" value={num(String(d.points.earned))} />}
+          <Row label="Saldo poin" value={num(String(d.points.balance))} />
+        </>
+      )}
       {d.taxMode === "INCLUDE" && (
         <div>
           Termasuk pajak {num(d.taxRate)}%: {rp(d.tax)}

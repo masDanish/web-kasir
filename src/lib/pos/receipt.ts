@@ -33,6 +33,7 @@ export type ReceiptData = {
   total: string;
   payments: { label: string; amount: string }[]; // tunai = uang yang diterima
   change: string;
+  points: { earned: number; spent: number; balance: number } | null; // null = nota tidak menyentuh poin
 };
 
 export async function readCompany(db: Prisma.TransactionClient): Promise<ReceiptData["company"]> {
@@ -59,6 +60,7 @@ export async function loadReceipt(
     include: {
       user: { select: { username: true } },
       customer: { select: { name: true } },
+      points: { where: { reversesId: null }, orderBy: { id: "asc" } },
       sales: { include: { salesperson: { select: { name: true } } }, orderBy: { position: "asc" } },
       lines: {
         include: { item: { select: { name: true } }, itemUnit: { include: { unit: true } } },
@@ -73,6 +75,16 @@ export async function loadReceipt(
   if (!d) return null;
   const paid = d.allocations.map((a) => a.payment).filter((p) => p.direction === "IN");
   const change = paid.reduce((s, p) => (p.tendered ? s.add(p.tendered).sub(p.amount) : s), new D(0));
+  const pointsOf = (type: string) =>
+    Math.abs(d.points.filter((p) => p.type === type).reduce((s, p) => s + p.points, 0));
+  // saldo tepat setelah nota ini, jadi cetak ulang menampilkan angka yang sama
+  const lastPoint = d.points.at(-1);
+  const balance = lastPoint
+    ? await db.pointMovement.aggregate({
+        where: { customerId: lastPoint.customerId, id: { lte: lastPoint.id } },
+        _sum: { points: true },
+      })
+    : null;
   const beforeTax = d.taxMode === "EXCLUDE" ? d.total.sub(d.tax) : d.total;
   return {
     company: await readCompany(db),
@@ -112,6 +124,7 @@ export async function loadReceipt(
       amount: (p.tendered ?? p.amount).toFixed(2),
     })),
     change: change.toFixed(2),
+    points: balance && { earned: pointsOf("EARN"), spent: pointsOf("PAY"), balance: balance._sum.points ?? 0 },
   };
 }
 
@@ -162,5 +175,6 @@ export function sampleReceipt(
     total: total.toFixed(2),
     payments: [{ label: "Tunai", amount: "100000.00" }],
     change: new D(100000).sub(total).toFixed(2),
+    points: null,
   };
 }

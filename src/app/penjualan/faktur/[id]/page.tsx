@@ -8,6 +8,7 @@ import { ActionForm } from "@/components/action-form";
 import { AppShell } from "@/components/app-shell";
 import { ItemImage } from "@/components/item-image";
 import { Field, inputClass } from "@/components/field";
+import { PointFacts } from "@/components/point-facts";
 import { Skeleton } from "@/components/skeleton";
 import { Prisma } from "@/generated/prisma/client";
 import { can, requirePermission } from "@/lib/core/auth";
@@ -33,6 +34,7 @@ async function Isi({ params }: { params: Params }) {
     where: { id, branchId: branch.id, type: "SALE" },
     include: {
       user: { select: { username: true } },
+      points: true,
       customer: { select: { name: true, creditLimit: true } },
       warehouse: { select: { name: true } },
       voidedBy: { select: { username: true } },
@@ -134,6 +136,7 @@ async function Isi({ params }: { params: Params }) {
             {d.creditApprovedBy && (
               <Fact label="Melewati limit kredit, diizinkan oleh">{d.creditApprovedBy.username}</Fact>
             )}
+            <PointFacts rows={d.points} side="sale" />
             {d.note && <Fact label="Catatan">{d.note}</Fact>}
           </Info>
           <div className="ipos-table-wrap ipos-table-scroll">

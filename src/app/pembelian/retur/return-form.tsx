@@ -29,6 +29,10 @@ type Quote = {
   total: string;
   offset: string;
   refund: string;
+  // hanya retur jual
+  pointValue?: string;
+  pointsBack?: number;
+  pointsRevoked?: number;
 };
 const angka = (v: string) => Number(v).toLocaleString("id-ID", { maximumFractionDigits: 4 });
 const TEXT = {
@@ -345,6 +349,18 @@ export function ReturnForm({
               <dt>Uang kembali</dt>
               <dd>{rupiah(q?.refund)}</dd>
             </div>
+            {Number(q?.pointValue ?? 0) > 0 && (
+              <div>
+                <dt>Kembali sebagai {q!.pointsBack!.toLocaleString("id-ID")} poin</dt>
+                <dd>{rupiah(q!.pointValue)}</dd>
+              </div>
+            )}
+            {(q?.pointsRevoked ?? 0) > 0 && (
+              <div>
+                <dt>Poin dicabut</dt>
+                <dd>{q!.pointsRevoked!.toLocaleString("id-ID")}</dd>
+              </div>
+            )}
           </dl>
         </div>
       </section>

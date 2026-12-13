@@ -19,6 +19,7 @@ export type PayResult =
       change: string;
       alreadyPosted: boolean;
       shortages: { code: string; qty: string }[];
+      earned: number;
     };
 
 /** Bayar satu keranjang. Aman dikirim ulang dengan clientKey yang sama. */
@@ -42,6 +43,7 @@ export async function pay(raw: unknown): Promise<PayResult> {
       change: r.change.toFixed(2),
       alreadyPosted: r.alreadyPosted,
       shortages: r.shortages.map((s) => ({ code: s.code, qty: s.qty.toString() })),
+      earned: r.earned,
     };
   } catch (e) {
     if (e instanceof PosError || e instanceof StockError || e instanceof JournalError)

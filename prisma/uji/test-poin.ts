@@ -19,6 +19,7 @@ import {
 import { PosError } from "../../src/lib/pos/pos-pricing";
 import { parseSale, postSale } from "../../src/lib/pos/pos-sale";
 import { voidSale } from "../../src/lib/pos/pos-void";
+import { loadReceipt } from "../../src/lib/pos/receipt";
 import { openShift, shiftSummary } from "../../src/lib/pos/shift";
 import { PurchaseError } from "../../src/lib/purchase/purchase";
 import { postSalesInvoice, saveSalesInvoice, voidSalesInvoice } from "../../src/lib/sales/sales-invoice";
@@ -208,6 +209,12 @@ async function main() {
   const n2 = await jual(4, 60);
   cek("60 poin dipakai, 1 poin didapat dari 14.000", `${n2.earned} ${await saldoPoin()}`, "1 41");
   cek("jurnal potongan", await pot(), "6000.00");
+  const struk = await loadReceipt(prisma, { ...branch, name: "x" }, n2.documentId);
+  cek(
+    "struk: poin dan saldonya",
+    JSON.stringify([struk?.points, struk?.payments]),
+    '[{"earned":1,"spent":60,"balance":41},[{"label":"Poin","amount":"6000.00"},{"label":"Tunai","amount":"14000.00"}]]',
+  );
   const tunai = async () => (await tx((t) => shiftSummary(t, shiftId))).expectedCash.toFixed(0);
   const laci = await tunai();
 

@@ -1,13 +1,20 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { CheckCircle2, Plus, Printer, Trash2 } from "lucide-react";
 import { cashHints, senText, senView, toSen } from "./money";
 import { PosDialog } from "./picker";
 import { printReceipt } from "./print-receipt";
 
 export type Option = { id: number; name: string };
-export type PaymentOut = { method: string; amount: string; bankId?: number; eMoneyId?: number; reference?: string };
+export type PaymentOut = {
+  method: string;
+  amount?: string;
+  points?: number; // tukar poin: nilainya dihitung server
+  bankId?: number;
+  eMoneyId?: number;
+  reference?: string;
+};
 export type Paid = {
   documentId: number;
   number: string;
@@ -15,6 +22,7 @@ export type Paid = {
   change: string;
   alreadyPosted: boolean;
   shortages: { code: string; qty: string }[];
+  earned: number; // poin yang didapat pelanggan
 };
 
 const METHODS = [
@@ -29,6 +37,7 @@ type Line = { key: number; method: string; target: string; amount: string; refer
 /** Pembayaran gabungan: satu isian tunai dan beberapa baris nontunai. Kembalian hanya dari tunai. */
 export function PayDialog({
   total,
+  customer,
   banks,
   wallets,
   busy,
@@ -37,6 +46,7 @@ export function PayDialog({
   onClose,
 }: {
   total: string;
+  customer: Option | null; // pelanggan terdaftar bisa menukar poin
   banks: Option[];
   wallets: Option[];
   busy: boolean;
@@ -47,15 +57,41 @@ export function PayDialog({
   const [cash, setCash] = useState("");
   const [lines, setLines] = useState<Line[]>([]);
   const [local, setLocal] = useState<string | null>(null);
+  const [wallet, setWallet] = useState<{ balance: number; payValue: string } | null>(null);
+  const [points, setPoints] = useState("");
+  const pointRef = useRef<HTMLInputElement>(null);
   const cashRef = useRef<HTMLInputElement>(null);
   const nextKey = useRef(1);
+  const pointId = useId();
 
   const totalSen = toSen(total) ?? 0;
   const optionsOf = (method: string) => (method === "EMONEY" ? wallets : banks);
-  const nonCash = lines.reduce((s, l) => s + (toSen(l.amount) ?? 0), 0);
+  const pointSen = wallet ? (toSen(wallet.payValue) ?? 0) : 0; // nilai 1 poin
+  const usedPoints = points.trim() === "" ? 0 : /^\d{1,10}$/.test(points.trim()) ? Number(points) : null;
+  const nonCash = lines.reduce((s, l) => s + (toSen(l.amount) ?? 0), 0) + (usedPoints ?? 0) * pointSen;
   const cashSen = cash.trim() === "" ? 0 : toSen(cash);
   const rest = totalSen - nonCash; // yang harus dibayar tunai
   const change = (cashSen ?? 0) - rest;
+
+  const customerId = customer?.id;
+  useEffect(() => {
+    if (customerId === undefined) return;
+    const ctrl = new AbortController();
+    fetch(`/api/kasir/poin?pelanggan=${customerId}`, { signal: ctrl.signal })
+      .then(async (res) => {
+        if (res.ok) setWallet((await res.json()) as { balance: number; payValue: string });
+        else setLocal("Saldo poin gagal dimuat. Pembayaran lain tetap bisa dipakai.");
+      })
+      .catch((e: Error) => {
+        if (e.name !== "AbortError") setLocal("Saldo poin gagal dimuat. Pembayaran lain tetap bisa dipakai.");
+      });
+    return () => ctrl.abort();
+  }, [customerId]);
+  const canPoint = wallet !== null && pointSen > 0 && wallet.balance > 0;
+  /** Poin terbanyak yang bisa dipakai: tidak melebihi saldo maupun tagihan yang tersisa. */
+  const maxPoints = canPoint
+    ? Math.max(Math.min(wallet.balance, Math.floor((rest + (usedPoints ?? 0) * pointSen) / pointSen)), 0)
+    : 0;
 
   // baris baru langsung difokuskan ke nilainya
   const lastKey = lines.at(-1)?.key;
@@ -102,6 +138,8 @@ export function PayDialog({
       if (!toSen(l.amount)) return `Nilai ${label} belum benar.`;
       if (!l.target) return `${label}: pilih ${l.method === "EMONEY" ? "produk e-money" : "bank"}.`;
     }
+    if (usedPoints === null) return "Jumlah poin harus bilangan bulat.";
+    if (usedPoints > (wallet?.balance ?? 0)) return `Saldo poin hanya ${wallet?.balance.toLocaleString("id-ID") ?? 0}.`;
     if (cashSen === null) return "Uang diterima belum benar. Contoh: 100000 atau 100.000";
     if (rest < 0) return "Pembayaran nontunai melebihi total. Kembalian hanya dari tunai.";
     if (rest === 0 && cashSen > 0) return "Nota sudah lunas tanpa tunai. Kosongkan uang diterima.";
@@ -114,6 +152,7 @@ export function PayDialog({
     setLocal(bad);
     if (bad) return;
     onPay([
+      ...(usedPoints ? [{ method: "POINT", points: usedPoints }] : []),
       ...lines.map((l) => ({
         method: l.method,
         amount: senText(toSen(l.amount)!),
@@ -127,6 +166,7 @@ export function PayDialog({
   const onKey = (e: React.KeyboardEvent) => {
     if (e.key === "F2") cashRef.current?.focus();
     else if (e.key === "F3") addLine();
+    else if (e.key === "F4" && canPoint) pointRef.current?.focus();
     else if (e.key === "F9") exact();
     else if (e.key === "F10") submit();
     else if (e.key === "Delete" && e.ctrlKey) {
@@ -158,6 +198,49 @@ export function PayDialog({
           <strong>{senView(totalSen)}</strong>
         </div>
 
+        {canPoint && (
+          <div className="ipos-field">
+            <label htmlFor={pointId}>
+              Tukar poin <kbd className="ipos-kbd">F4</kbd>
+            </label>
+            <div className="flex items-center gap-2">
+              <input
+                id={pointId}
+                ref={pointRef}
+                className="ipos-input"
+                inputMode="numeric"
+                autoComplete="off"
+                placeholder="0"
+                value={points}
+                maxLength={10}
+                onChange={(e) => {
+                  setLocal(null);
+                  setPoints(e.target.value);
+                }}
+              />
+              <button
+                type="button"
+                className="ipos-btn"
+                onClick={() => {
+                  setLocal(null);
+                  setPoints(maxPoints > 0 ? String(maxPoints) : "");
+                  cashRef.current?.focus();
+                }}
+              >
+                Pakai {maxPoints.toLocaleString("id-ID")}
+              </button>
+            </div>
+            <small className="ipos-muted">
+              Saldo {customer?.name}: {wallet.balance.toLocaleString("id-ID")} poin, 1 poin = {senView(pointSen)}
+              {usedPoints ? `. Potongan ${senView(usedPoints * pointSen)}` : ""}
+            </small>
+          </div>
+        )}
+        {wallet !== null && wallet.balance < 0 && (
+          <p className="ipos-muted">
+            Saldo poin {customer?.name} minus {Math.abs(wallet.balance).toLocaleString("id-ID")}, belum bisa ditukar.
+          </p>
+        )}
         {lines.map((l) => (
           <div key={l.key} className="ipos-pos-payline" data-baris={l.key}>
             <select
@@ -222,7 +305,7 @@ export function PayDialog({
 
         <label className="ipos-field">
           <span>
-            Uang tunai diterima{lines.length > 0 && ` (sisa ${senView(Math.max(rest, 0))})`}{" "}
+            Uang tunai diterima{nonCash > 0 && ` (sisa ${senView(Math.max(rest, 0))})`}{" "}
             <kbd className="ipos-kbd">F2</kbd>
           </span>
           <input
@@ -322,6 +405,11 @@ export function PaidDialog({ paid, autoPrint, onClose }: { paid: Paid; autoPrint
           <span>Kembalian</span>
           <strong>{senView(change)}</strong>
         </div>
+        {paid.earned > 0 && (
+          <p>
+            Pelanggan mendapat <b>{paid.earned.toLocaleString("id-ID")} poin</b>.
+          </p>
+        )}
         {paid.shortages.length > 0 && (
           <p className="ipos-pos-warn">
             Stok tidak cukup, dicatat minus: {paid.shortages.map((s) => `${s.code} kurang ${s.qty}`).join(", ")}

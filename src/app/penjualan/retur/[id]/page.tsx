@@ -8,6 +8,7 @@ import { ActionForm } from "@/components/action-form";
 import { AppShell } from "@/components/app-shell";
 import { ItemImage } from "@/components/item-image";
 import { Field, inputClass } from "@/components/field";
+import { PointFacts } from "@/components/point-facts";
 import { Skeleton } from "@/components/skeleton";
 import { StatusBadge } from "@/components/status-badge";
 import { Prisma } from "@/generated/prisma/client";
@@ -28,6 +29,7 @@ async function Isi({ params }: { params: Params }) {
     where: { id, branchId: branch.id, type: "SALES_RETURN" },
     include: {
       user: { select: { username: true } },
+      points: true,
       customer: { select: { name: true } },
       warehouse: { select: { name: true } },
       voidedBy: { select: { username: true } },
@@ -50,7 +52,10 @@ async function Isi({ params }: { params: Params }) {
   if (!d) notFound();
   const allow = (p: string) => can(user.role.permissions, p);
   const offset = d.offsetsAsReturn.reduce((s, o) => s.add(o.amount), new Prisma.Decimal(0));
-  const refund = d.total.sub(offset);
+  const byPoint = d.allocations
+    .filter((a) => a.payment.method === "POINT" && a.payment.direction === "OUT")
+    .reduce((s, a) => s.add(a.amount), new Prisma.Decimal(0));
+  const refund = d.total.sub(offset).sub(byPoint);
   const pos = d.source?.type === "POS_SALE";
   // kasir hanya boleh membuka nota miliknya, sama dengan aturan di halaman nota
   const openable = pos
@@ -100,6 +105,7 @@ async function Isi({ params }: { params: Params }) {
                 {d.sales.map((s) => `${s.salesperson.name} ${rp(s.commission.abs())}`).join(", ")}
               </Fact>
             )}
+            <PointFacts rows={d.points} side="return" />
             {d.note && <Fact label="Catatan">{d.note}</Fact>}
           </Info>
           <div className="ipos-table-wrap ipos-table-scroll">
@@ -143,6 +149,7 @@ async function Isi({ params }: { params: Params }) {
           </div>
           <Info>
             <Fact label="Memotong piutang">{rp(offset)}</Fact>
+            {byPoint.gt(0) && <Fact label="Kembali sebagai poin">{rp(byPoint)}</Fact>}
             <Fact label="Uang kembali ke pelanggan">{rp(refund)}</Fact>
           </Info>
           {d.allocations.length > 0 && (

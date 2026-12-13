@@ -872,6 +872,7 @@ export function Pos({
       {dialog === "pay" && quote && (
         <PayDialog
           total={quote.total}
+          customer={cart.customer}
           banks={banks}
           wallets={wallets}
           busy={paying.busy}

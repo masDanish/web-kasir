@@ -7,6 +7,7 @@ import { ArrowLeft, Printer, Undo2 } from "lucide-react";
 import { ActionForm } from "@/components/action-form";
 import { AppShell } from "@/components/app-shell";
 import { Field, inputClass } from "@/components/field";
+import { PointFacts } from "@/components/point-facts";
 import { Skeleton } from "@/components/skeleton";
 import { Prisma } from "@/generated/prisma/client";
 import { can, requirePermission } from "@/lib/core/auth";
@@ -39,6 +40,7 @@ async function Isi({ params }: { params: Params }) {
         include: { item: { select: { code: true, name: true } }, itemUnit: { include: { unit: true } } },
         orderBy: { lineNo: "asc" },
       },
+      points: true,
       derived: {
         where: { type: "SALES_RETURN" },
         select: { id: true, number: true, date: true, status: true, total: true },
@@ -56,7 +58,10 @@ async function Isi({ params }: { params: Params }) {
   const cash = payments
     .filter((p) => p.direction === "IN" && p.method === "CASH")
     .reduce((s, p) => s.add(p.amount), new Prisma.Decimal(0));
-  const other = d.total.sub(cash);
+  const byPoint = payments
+    .filter((p) => p.direction === "IN" && p.method === "POINT")
+    .reduce((s, p) => s.add(p.amount), new Prisma.Decimal(0));
+  const other = d.total.sub(cash).sub(byPoint);
   const needShift = cash.gt(0) && !(await findOpenShift(prisma, branch.id, user.id));
   const beforeTax = d.taxMode === "EXCLUDE" ? d.total.sub(d.tax) : d.total;
 
@@ -80,6 +85,7 @@ async function Isi({ params }: { params: Params }) {
             <Fact label="Pelanggan">{d.customer?.name ?? "Umum"}</Fact>
             <Fact label="Gudang">{d.warehouse?.name ?? "-"}</Fact>
             {d.sales.length > 0 && <Fact label="Sales">{d.sales.map((s) => s.salesperson.name).join(", ")}</Fact>}
+            <PointFacts rows={d.points} side="sale" />
             {d.note && <Fact label="Catatan">{d.note}</Fact>}
           </Info>
           <div className="ipos-table-wrap ipos-table-scroll">
@@ -247,6 +253,7 @@ async function Isi({ params }: { params: Params }) {
                         Pembayaran nontunai <b>{rp(other)}</b> saya kembalikan sendiri lewat bank atau penyedianya.{" "}
                       </>
                     )}
+                    {byPoint.gt(0) && "Poin yang dipakai kembali ke saldo pelanggan. "}
                     {d.total.isZero() && "Tidak ada uang yang dikembalikan. "}Barang sudah diterima kembali.
                   </span>
                 </label>
