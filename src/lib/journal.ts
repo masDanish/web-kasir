@@ -74,6 +74,9 @@ export type PostJournalInput = {
   refNo?: string | null; // null = jurnal manual
   note?: string | null;
   lines: JournalLineInput[];
+  userId?: number; // diisi untuk jurnal yang pembuatnya tidak tercatat di dokumen lain
+  clientKey?: string; // pemanggil sudah memeriksa kunci ini dan memegang kunci advisory-nya
+  allowInactive?: boolean; // tutup tahun harus bisa mengosongkan akun yang sudah dinonaktifkan
 };
 export type PostJournalResult = { journal: { id: number; number: string } | null; created: boolean };
 
@@ -133,7 +136,7 @@ export async function postJournal(tx: Tx, input: PostJournalInput): Promise<Post
     const a = byId.get(l.accountId);
     if (!a) throw new JournalError(`Akun #${l.accountId} tidak ditemukan.`);
     if (a.isGroup) throw new JournalError(`Akun ${a.code} adalah akun induk, tidak bisa dijurnal.`);
-    if (!a.active) throw new JournalError(`Akun ${a.code} nonaktif.`);
+    if (!a.active && !input.allowInactive) throw new JournalError(`Akun ${a.code} nonaktif.`);
   }
 
   const number = await nextNumber(tx, branch, "JUR", date);
@@ -145,6 +148,8 @@ export async function postJournal(tx: Tx, input: PostJournalInput): Promise<Post
       refNo,
       note: input.note ?? null,
       branchId: branch.id,
+      userId: input.userId,
+      clientKey: input.clientKey,
       lines: { create: lines.map((l) => ({ accountId: l.accountId, debit: l.debit, credit: l.credit })) },
     },
     select: { id: true, number: true },
