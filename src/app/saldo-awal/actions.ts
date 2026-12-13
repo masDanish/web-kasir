@@ -11,6 +11,7 @@ import { advisoryLock } from "@/lib/core/lock";
 import { nextNumber } from "@/lib/core/numbering";
 import { startOfLocalDay } from "@/lib/core/dates";
 import { prisma } from "@/lib/core/prisma";
+import { readSerials } from "@/lib/stock/serial";
 import { postStockIn, StockError, StockInLine } from "@/lib/stock/stock";
 import { itemAccounts } from "@/lib/stock/stock-journal";
 import { voidStock } from "@/lib/stock/stock-return";
@@ -122,7 +123,20 @@ export async function submit(_prev: Result, form: FormData): Promise<Result> {
     if (!item || !unitRow) return fail("Item tidak ditemukan.");
     if (!item.active) return fail(`Item ${item.code} nonaktif.`);
     if (item.type !== "GOODS") return fail(`Item ${item.code} bukan barang, tidak memiliki stok.`);
-    if (item.useSerial) return fail(`Item ${item.code} memakai nomor seri; saldo awal berseri belum didukung.`);
+    let serials: string[];
+    try {
+      const typed = String(form.get("serials") ?? "").split(/[\s,;]+/);
+      serials = readSerials(typed.filter(Boolean), `Item ${item.code}`);
+    } catch (e) {
+      if (e instanceof StockError) return fail(e.message);
+      throw e;
+    }
+    const need = new D(qtyText).mul(unitRow.conversion);
+    if (!item.useSerial && serials.length > 0) return fail(`Item ${item.code} tidak memakai nomor seri.`);
+    if (item.useSerial && !need.isInteger())
+      return fail(`Item ${item.code} memakai nomor seri, jumlahnya harus bulat dalam satuan dasar.`);
+    if (item.useSerial && !need.eq(serials.length))
+      return fail(`Item ${item.code}: perlu ${need} nomor seri, baru diisi ${serials.length}.`);
     if (doc.lines.some((l) => l.itemId === item.id))
       return fail(`Item ${item.code} sudah ada di dokumen ini; hapus barisnya dulu bila ingin mengganti.`);
 
@@ -134,6 +148,7 @@ export async function submit(_prev: Result, form: FormData): Promise<Result> {
         conversion: unitRow.conversion,
         qty: new D(qtyText),
         cost: costText ? new D(costText) : unitRow.cost,
+        serialNos: serials,
       },
     });
     revalidatePath(`/saldo-awal/${doc.id}`);
@@ -181,6 +196,7 @@ export async function submit(_prev: Result, form: FormData): Promise<Result> {
         qty: baseQty,
         unitCost: new D(l.cost).div(conversion).toDecimalPlaces(6, D.ROUND_HALF_UP),
         stockLineId: l.id,
+        serials: l.serialNos,
       });
     }
 

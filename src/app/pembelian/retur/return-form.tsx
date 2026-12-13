@@ -4,12 +4,13 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AlertCircle, LoaderCircle } from "lucide-react";
+import { SerialField, serialNeed } from "@/components/serial-field";
 import { ItemImage } from "@/components/item-image";
 import type { SaveResult } from "../editor";
 import { readQty, rupiah } from "../input";
 
 type Option = { id: number; name: string };
-/** image hanya diisi layar yang menampilkan gambar item. */
+/** image hanya diisi layar yang menampilkan gambar item. serials hanya diisi barang bernomor seri. */
 export type ReturnRow = {
   id: number;
   code: string;
@@ -18,6 +19,8 @@ export type ReturnRow = {
   qty: string;
   left: string;
   image?: { itemId: number; version: number | null };
+  conversion: string;
+  serials?: { no: string; warehouseId: number }[];
 };
 type Quote = {
   lines: { id: number; goods: string }[];
@@ -71,6 +74,7 @@ export function ReturnForm({
   const t = TEXT[side];
   const router = useRouter();
   const [qty, setQty] = useState<Record<number, string>>({});
+  const [serials, setSerials] = useState<Record<number, string[]>>({});
   const [warehouse, setWarehouse] = useState(warehouseId);
   const [note, setNote] = useState("");
   const [method, setMethod] = useState("CASH");
@@ -86,6 +90,9 @@ export function ReturnForm({
   const clientKey = useRef<string | null>(null);
 
   const textOf = (id: number) => qty[id] ?? "";
+  const choices = (r: ReturnRow) => (r.serials ?? []).filter((s) => s.warehouseId === warehouse).map((s) => s.no);
+  // gudang yang diganti membuat pilihan dari gudang lain tidak berlaku
+  const serialsOf = (r: ReturnRow) => (serials[r.id] ?? []).filter((n) => choices(r).includes(n));
   const used = rows.filter((r) => !skipped(textOf(r.id)));
   const bad = used.find((r) => readQty(textOf(r.id)) === null);
   const problem = bad ? `${bad.code}: jumlah belum benar. Contoh: 1000 atau 1,5` : null;
@@ -136,7 +143,12 @@ export function ReturnForm({
     clientKey.current ??= crypto.randomUUID(); // tetap sama bila tombol ditekan lagi setelah koneksi putus
     try {
       const r = await save({
-        ...JSON.parse(body),
+        invoiceId,
+        lines: used.map((x) => ({
+          sourceLineId: x.id,
+          qty: readQty(textOf(x.id)),
+          serials: x.serials ? serialsOf(x) : [],
+        })),
         clientKey: clientKey.current,
         warehouseId: warehouse,
         note,
@@ -212,6 +224,18 @@ export function ReturnForm({
                         <div>
                           {r.name}
                           <small className="ipos-muted block">{r.code}</small>
+                          {r.serials && !skipped(textOf(r.id)) && (
+                            <SerialField
+                              name={r.name}
+                              need={serialNeed(readQty(textOf(r.id)), r.conversion)}
+                              value={serialsOf(r)}
+                              source={{ kind: "list", options: choices(r) }}
+                              onChange={(list) => {
+                                setState((s) => (s.error ? { ...s, error: null } : s));
+                                setSerials((old) => ({ ...old, [r.id]: list }));
+                              }}
+                            />
+                          )}
                         </div>
                       </div>
                     </td>

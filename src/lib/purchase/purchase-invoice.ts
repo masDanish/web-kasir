@@ -193,6 +193,7 @@ export async function postInvoice(
               qty: x.calc.baseQty,
               unitCost: x.calc.unitCost,
               docLineId: x.line.id,
+              serials: x.line.serialNos,
             })),
           })
         ).done;

@@ -140,6 +140,7 @@ async function Isi({ searchParams }: { searchParams: SP }) {
     unit: l.unitName,
     qty: l.qty.toString(),
     left: l.qty.sub(l.returnedQty).toString(),
+    conversion: l.conversion.toString(),
     image: { itemId: l.itemId, version: images.get(l.itemId) ?? null },
   }));
   return (

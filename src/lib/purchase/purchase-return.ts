@@ -25,6 +25,7 @@ import {
 } from "./purchase";
 import { payableOf } from "./purchase-invoice";
 import { computePurchase } from "./purchase-pricing";
+import { readSerials } from "../stock/serial";
 import { lockStock, postStockOut } from "../stock/stock";
 import { itemAccounts } from "../stock/stock-journal";
 import { voidStock } from "../stock/stock-return";
@@ -40,7 +41,7 @@ export type ReturnInput = {
   clientKey: string;
   invoiceId: number;
   warehouseId: number;
-  lines: { sourceLineId: number; qty: string }[];
+  lines: { sourceLineId: number; qty: string; serials?: string[] }[];
   note: string | null;
 };
 const isId = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v > 0 && v <= 2147483647;
@@ -55,7 +56,7 @@ export function parseReturnLines(raw: unknown): Pick<ReturnInput, "invoiceId" | 
     if (!isId(l.sourceLineId)) throw new PurchaseError("Baris faktur tidak valid.");
     if (typeof l.qty !== "string" || !/^\d{1,9}(\.\d{1,4})?$/.test(l.qty) || new D(l.qty).isZero())
       throw new PurchaseError("Jumlah retur harus lebih dari 0, maksimal 4 angka desimal.");
-    return { sourceLineId: l.sourceLineId, qty: l.qty };
+    return { sourceLineId: l.sourceLineId, qty: l.qty, serials: readSerials(l.serials, "Barang retur", PurchaseError) };
   });
   if (new Set(lines.map((l) => l.sourceLineId)).size !== lines.length)
     throw new PurchaseError("Baris faktur yang sama diisi lebih dari sekali.");
@@ -90,6 +91,8 @@ export type ReturnableLine = {
   goods: Dec;
   tax: Dec;
   unitCost: Dec;
+  useSerial: boolean;
+  serials: string[]; // nomor seri baris faktur yang belum diretur
 };
 export type Returnable = {
   invoiceNumber: string;
@@ -152,13 +155,15 @@ export async function loadReturnable(db: Tx, branchId: number, invoiceId: number
         goods: calc.lines[i].goods,
         tax: calc.lines[i].tax,
         unitCost: calc.lines[i].unitCost,
+        useSerial: l.item.useSerial,
+        serials: l.serialNos.filter((n) => !mine.some((p) => p.serialNos.includes(n))),
       };
     }),
   };
 }
 
 export type ReturnQuote = {
-  lines: { source: ReturnableLine; qty: Dec; baseQty: Dec; goods: Dec }[];
+  lines: { source: ReturnableLine; qty: Dec; baseQty: Dec; goods: Dec; serials: string[] }[];
   subtotal: Dec;
   tax: Dec;
   total: Dec;
@@ -170,7 +175,10 @@ export type ReturnQuote = {
  * Hitung nilai retur. Nilai dihitung kumulatif lalu dikurangi retur sebelumnya,
  * sehingga meretur habis sedikit demi sedikit selalu berjumlah tepat sama dengan nilai barang di faktur.
  */
-export function quoteReturn(inv: Returnable, wanted: { sourceLineId: number; qty: string }[]): ReturnQuote {
+export function quoteReturn(
+  inv: Returnable,
+  wanted: { sourceLineId: number; qty: string; serials?: string[] }[],
+): ReturnQuote {
   const lines = wanted.map((w) => {
     const source = inv.lines.find((l) => l.id === w.sourceLineId);
     if (!source) throw new PurchaseError(`Barang tidak ada di faktur ${inv.invoiceNumber}.`);
@@ -184,7 +192,14 @@ export function quoteReturn(inv: Returnable, wanted: { sourceLineId: number; qty
     if (!baseQty.eq(baseQty.toDecimalPlaces(4)))
       throw new PurchaseError(`Item ${source.code}: jumlah dalam satuan dasar lebih dari 4 angka desimal.`);
     const upTo = round2(source.goods.mul(source.returnedQty.add(qty)).div(source.qty));
-    return { source, qty, baseQty, goods: D.max(upTo.sub(source.returnedGoods), zero) };
+    // kelengkapan serial diperiksa mesin stok; di sini hanya asalnya
+    const serials = w.serials ?? [];
+    const foreign = serials.find((n) => !source.serials.includes(n));
+    if (foreign)
+      throw new PurchaseError(
+        `Item ${source.code}: nomor seri ${foreign} bukan dari baris faktur ini atau sudah diretur.`,
+      );
+    return { source, qty, baseQty, serials, goods: D.max(upTo.sub(source.returnedGoods), zero) };
   });
   const taxUpTo = inv.lines.reduce((s, l) => {
     const now = lines.find((x) => x.source.id === l.id)?.qty ?? zero;
@@ -299,6 +314,7 @@ export async function postReturn(
       price: round2(l.goods.div(l.qty)),
       total: l.goods,
       sourceLineId: l.source.id,
+      serialNos: l.serials,
     })),
     select: { id: true, sourceLineId: true },
   });
@@ -318,6 +334,7 @@ export async function postReturn(
               warehouseId: warehouse.id,
               qty: l.baseQty,
               docLineId: lineOf.get(l.source.id),
+              serials: l.serials,
               preferLayer: { refType: "PURCHASE", refNo: inv.invoiceNumber, unitCost: l.source.unitCost },
             })),
           })

@@ -5,6 +5,7 @@ import { EmptyRow } from "@/components/list-parts";
 import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AlertCircle, LoaderCircle, Trash2, Truck } from "lucide-react";
+import { SerialField, serialNeed } from "@/components/serial-field";
 import type { PurchaseItem, PurchaseUnit } from "@/lib/purchase/purchase-catalog";
 import { isDiscount } from "../kasir/cart-store";
 import { Picker } from "../kasir/picker";
@@ -22,6 +23,8 @@ export type EditorLine = {
   discount: string;
   sourceLineId: number | null;
   left?: string;
+  useSerial: boolean;
+  serials: string[]; // hanya faktur; boleh dilengkapi sebelum diposting
 };
 export type EditorDoc = {
   supplier: { id: number; name: string } | null;
@@ -85,6 +88,7 @@ export function PurchaseEditor({
   const [state, setState] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
   const [dirty, setDirty] = useState(false);
   const clientKey = useRef<string | null>(null);
+  const invoice = initial.dueDate !== undefined;
   const nextKey = useRef(initial.lines.length);
   const searchRef = useRef<HTMLInputElement>(null);
   const [focusKey, setFocusKey] = useState<number | null>(null);
@@ -121,6 +125,8 @@ export function PurchaseEditor({
         price: editable(unit.price),
         discount: "",
         sourceLineId: null,
+        useSerial: item.useSerial,
+        serials: [],
       },
     ]);
     setFocusKey(key);
@@ -221,8 +227,11 @@ export function PurchaseEditor({
     setState({ busy: true, error: null });
     clientKey.current ??= crypto.randomUUID(); // kunci tetap sama bila tombol ditekan lagi setelah koneksi putus
     try {
+      const body = JSON.parse(pricing) as { lines: object[] };
       const r = await save({
-        ...JSON.parse(pricing),
+        ...body,
+        // pesanan belum memegang barangnya, jadi nomor serinya baru diisi di faktur
+        lines: body.lines.map((l, i) => ({ ...l, serials: invoice && used[i].useSerial ? used[i].serials : [] })),
         id,
         clientKey: clientKey.current,
         supplierId: doc.supplier!.id,
@@ -370,6 +379,15 @@ export function PurchaseEditor({
                             </>
                           )}
                         </small>
+                        {invoice && r.useSerial && used.includes(r) && (
+                          <SerialField
+                            name={r.name}
+                            need={serialNeed(readQty(r.qty), unit?.conversion)}
+                            value={r.serials}
+                            source={{ kind: "type" }}
+                            onChange={(serials) => patchRow(r.key, { serials })}
+                          />
+                        )}
                       </td>
                       {order && (
                         <td className="num">{Number(r.left).toLocaleString("id-ID", { maximumFractionDigits: 4 })}</td>

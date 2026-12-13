@@ -21,18 +21,18 @@ export const SERIAL_STATUS: Record<SerialStatus, string> = {
 };
 
 /** Daftar serial dari browser: huruf besar, tanpa spasi, tanpa nomor kembar. Jumlahnya diperiksa saat posting. */
-export function readSerials(v: unknown, where: string): string[] {
+export function readSerials(v: unknown, where: string, Err: new (m: string) => Error = StockError): string[] {
   if (v === undefined || v === null) return [];
   if (!Array.isArray(v) || v.length > MAX_SERIALS || !v.every((x) => typeof x === "string"))
-    throw new StockError(`${where}: daftar nomor seri tidak valid (maksimal ${MAX_SERIALS}).`);
+    throw new Err(`${where}: daftar nomor seri tidak valid (maksimal ${MAX_SERIALS}).`);
   const list = (v as string[]).map((x) => x.trim().toUpperCase()).filter(Boolean);
   const bad = list.find((x) => !SERIAL.test(x) || /[,;]/.test(x));
   if (bad)
-    throw new StockError(
+    throw new Err(
       `${where}: nomor seri "${bad.slice(0, 50)}" tidak valid (maksimal 50 huruf, tanpa spasi, koma, atau titik koma).`,
     );
   const twin = list.find((x, i) => list.indexOf(x) !== i);
-  if (twin) throw new StockError(`${where}: nomor seri ${twin} diisi lebih dari sekali.`);
+  if (twin) throw new Err(`${where}: nomor seri ${twin} diisi lebih dari sekali.`);
   return list;
 }
 

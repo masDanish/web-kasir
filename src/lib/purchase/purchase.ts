@@ -4,6 +4,7 @@ import { checkDiscount } from "../catalog/discount";
 import type { BranchRef } from "../accounting/journal";
 import { advisoryLock } from "../core/lock";
 import { nextNumber } from "../core/numbering";
+import { readSerials } from "../stock/serial";
 import { localDate, startOfLocalDay } from "../core/dates";
 import type { TaxMode } from "../catalog/pricing";
 import { computePurchase, PurchaseError, type Purchase } from "./purchase-pricing";
@@ -24,6 +25,7 @@ export type DraftLine = {
   price: string;
   discount: string | null;
   sourceLineId: number | null; // faktur: baris pesanan asal
+  serials?: string[]; // faktur: boleh belum lengkap selama draf
 };
 export type PricingInput = {
   lines: DraftLine[];
@@ -95,6 +97,7 @@ export function parsePricing(raw: unknown): PricingInput {
       price: readMoney(l.price, `${where}: harga`),
       discount: readDiscount(l.discount, `${where}: diskon`),
       sourceLineId,
+      serials: readSerials(l.serials, where, PurchaseError),
     };
   });
   return {
@@ -178,7 +181,7 @@ export async function priceLines(db: Tx, input: PricingInput): Promise<PricedDra
     const { item } = u;
     if (!item.active) throw new PurchaseError(`Item ${item.code} nonaktif.`);
     if (item.type === "ASSEMBLY") throw new PurchaseError(`Item ${item.code} adalah rakitan. Beli komponennya.`);
-    if (item.useSerial) throw new PurchaseError(`Item ${item.code} memakai nomor seri, belum didukung di pembelian.`);
+    if (!item.useSerial && l.serials?.length) throw new PurchaseError(`Item ${item.code} tidak memakai nomor seri.`);
     return { itemId: item.id, code: item.code, type: item.type, conversion: u.conversion };
   });
   const result = computePurchase({
@@ -224,6 +227,7 @@ export function draftData(input: DraftInput, priced: PricedDraft, date: Date) {
       total: priced.lines[i].net,
       lineNo: i + 1,
       sourceLineId: l.sourceLineId,
+      serialNos: l.serials ?? [],
     })),
   };
 }
@@ -251,6 +255,7 @@ export function storedDraft(
         price: l.price.toFixed(2),
         discount: l.discount,
         sourceLineId: l.sourceLineId,
+        serials: l.serialNos,
       })),
   };
 }

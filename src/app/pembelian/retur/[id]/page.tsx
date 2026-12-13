@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Fact, Info } from "@/components/list-parts";
+import { Fact, Info, Serials } from "@/components/list-parts";
 import { rp, waktu } from "@/lib/core/format";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -102,6 +102,7 @@ async function Isi({ params }: { params: Params }) {
                   <tr key={l.id}>
                     <td>
                       {l.item.name} <small className="ipos-muted">{l.item.code}</small>
+                      <Serials list={l.serialNos} />
                     </td>
                     <td className="num">
                       {Number(l.qty).toLocaleString("id-ID", { maximumFractionDigits: 4 })} {l.itemUnit.unit.name}

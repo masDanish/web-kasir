@@ -2,7 +2,7 @@ import Link from "next/link";
 import { StatusBadge } from "@/components/status-badge";
 import { ArrowLeft, Pencil } from "lucide-react";
 import { rp, tanggal } from "@/lib/core/format";
-import { EmptyRow, Fact, Info } from "@/components/list-parts";
+import { EmptyRow, Fact, Info, Serials } from "@/components/list-parts";
 import { Skeleton } from "@/components/skeleton";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -115,7 +115,10 @@ async function Isi({ params }: { params: Promise<{ id: string }> }) {
                   doc.lines.map((l) => (
                     <tr key={l.id}>
                       <td>{l.item.code}</td>
-                      <td>{l.item.name}</td>
+                      <td>
+                        {l.item.name}
+                        <Serials list={l.serialNos} />
+                      </td>
                       <td>{l.itemUnit.unit.name}</td>
                       <td className="num">{Number(l.qty).toLocaleString("id-ID", { maximumFractionDigits: 4 })}</td>
                       <td className="num">{rp(Number(l.cost))}</td>
@@ -184,6 +187,15 @@ async function Isi({ params }: { params: Promise<{ id: string }> }) {
                     step="0.01"
                     min={0}
                     placeholder="kosong = harga pokok satuan di data item"
+                  />
+                </label>
+                <label className="ipos-field ipos-field-wide">
+                  Nomor seri (hanya item bernomor seri)
+                  <textarea
+                    name="serials"
+                    rows={3}
+                    autoComplete="off"
+                    placeholder="satu nomor per baris, sebanyak jumlah dalam satuan dasar"
                   />
                 </label>
               </div>

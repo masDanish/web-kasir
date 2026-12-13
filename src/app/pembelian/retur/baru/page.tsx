@@ -118,6 +118,12 @@ async function Isi({ searchParams }: { searchParams: SP }) {
     select: { id: true, name: true },
     orderBy: { name: "asc" },
   });
+  // hanya nomor seri yang masih ada di gudang yang bisa dikirim balik
+  const stock = await prisma.itemSerial.findMany({
+    where: { status: "IN_STOCK", OR: inv.lines.map((l) => ({ itemId: l.itemId, serialNo: { in: l.serials } })) },
+    select: { itemId: true, serialNo: true, warehouseId: true },
+    orderBy: { serialNo: "asc" },
+  });
   const rows = inv.lines.map((l) => ({
     id: l.id,
     code: l.code,
@@ -125,6 +131,12 @@ async function Isi({ searchParams }: { searchParams: SP }) {
     unit: l.unitName,
     qty: l.qty.toString(),
     left: l.qty.sub(l.returnedQty).toString(),
+    conversion: l.conversion.toString(),
+    serials: l.useSerial
+      ? stock
+          .filter((s) => s.itemId === l.itemId && l.serials.includes(s.serialNo))
+          .map((s) => ({ no: s.serialNo, warehouseId: s.warehouseId ?? 0 }))
+      : undefined,
   }));
   return (
     <div className="flex flex-col gap-5">

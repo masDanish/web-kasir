@@ -915,3 +915,15 @@ button { transition: background .18s ease, border-color .18s ease, box-shadow .1
   .ipos-table-search .ipos-search-box input { width: 100%; min-width: 0; }
   .ipos-info { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* ===== Nomor seri (Modul 10) ===== */
+.ipos-serial-btn { display: inline-flex; align-items: center; gap: 5px; margin-top: 5px; padding: 3px 8px; border: 1px solid var(--border-danger); border-radius: var(--radius-sm); background: var(--danger-soft); color: var(--danger); font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.ipos-serial-btn[data-full="true"] { border-color: var(--border); background: transparent; color: var(--text-secondary); }
+.ipos-serial-btn:disabled { opacity: .55; cursor: not-allowed; }
+.ipos-serial-body { display: flex; flex-direction: column; gap: 10px; padding: 12px 16px; max-height: 34vh; overflow-y: auto; flex-shrink: 0; }
+.ipos-serial-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.ipos-serial-chips li { display: inline-flex; align-items: center; gap: 4px; padding: 3px 4px 3px 9px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-hover); color: var(--text); font-size: 12px; font-weight: 600; }
+.ipos-serial-chips button { display: inline-flex; padding: 3px; border: 0; background: transparent; color: var(--text-muted); cursor: pointer; }
+.ipos-serial-chips button:hover { color: var(--danger); }
+.ipos-serials { display: block; max-width: 420px; color: var(--text-muted); font-size: 12px; overflow-wrap: anywhere; }
+.ipos-field-wide { grid-column: 1 / -1; }

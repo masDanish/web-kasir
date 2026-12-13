@@ -248,7 +248,9 @@ async function main() {
   await tolak("tanggal tidak ada", () => simpan([b1], { date: "2026-02-30" }), "Tanggal tidak valid");
   await tolak("gudang cabang lain", () => simpan([b1], { warehouseId: gdLain.id }), "bukan milik cabang");
   await tolak("rakitan", () => simpan([{ ...b1, itemUnitId: R.unit }]), "rakitan");
-  await tolak("barang berseri", () => simpan([{ ...b1, itemUnitId: SN.unit }]), "nomor seri");
+  const sn = await simpan([{ ...b1, itemUnitId: SN.unit }]);
+  cek("barang berseri boleh dipesan", (await dok(sn.id)).lines[0].itemId, SN.id);
+  await tx((t) => deleteOrder(t, ctx, sn.id));
   await tolak(
     "cabang lain mengubah",
     () => simpan([b1], { warehouseId: gdLain.id }, po.id, randomUUID(), ctxLain),

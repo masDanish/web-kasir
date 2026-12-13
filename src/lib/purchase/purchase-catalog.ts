@@ -11,6 +11,7 @@ export type PurchaseItem = {
   units: PurchaseUnit[];
   defaultUnitId: number | null; // satuan yang barcodenya dipindai, atau satuan dasar
   blocked: string | null; // alasan item tidak bisa dibeli
+  useSerial: boolean;
 };
 
 /** Harga beli terakhir per satuan di satu cabang (sebelum diskon) dari faktur yang masih berlaku. Barang gratis tidak dihitung. */
@@ -43,17 +44,16 @@ export async function purchaseItems(db: Tx, branchId: number, itemIds: number[])
       ? "Nonaktif"
       : i.type === "ASSEMBLY"
         ? "Rakitan: beli komponennya"
-        : i.useSerial
-          ? "Bernomor seri, belum didukung"
-          : i.units.length === 0
-            ? "Belum punya satuan"
-            : null;
+        : i.units.length === 0
+          ? "Belum punya satuan"
+          : null;
     return [
       {
         itemId: i.id,
         code: i.code,
         name: i.name,
         blocked,
+        useSerial: i.useSerial,
         units: i.units.map((u) => ({
           id: u.id,
           name: u.unit.name,

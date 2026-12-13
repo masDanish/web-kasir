@@ -65,6 +65,12 @@ export function EmptyRow({ span, filtered, children }: { span: number; filtered?
   );
 }
 
+/** Nomor seri di bawah nama barang pada rincian dokumen. */
+export function Serials({ list }: { list: string[] }) {
+  if (list.length === 0) return null;
+  return <small className="ipos-serials">SN: {list.join(", ")}</small>;
+}
+
 /** Tombol kecil di kolom Aksi untuk membuka rincian dokumen. */
 export function DetailLink({ href, name }: { href: string; name?: string }) {
   return (

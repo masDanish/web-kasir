@@ -13,12 +13,14 @@ export async function editorLines(branchId: number, lines: Line[]): Promise<Edit
     (await purchaseItems(prisma, branchId, [...new Set(lines.map((l) => l.itemId))])).map((i) => [i.itemId, i]),
   );
   return lines.map((l) => {
-    const { code, name, units } = items.get(l.itemId)!;
+    const { code, name, units, useSerial } = items.get(l.itemId)!;
     return {
       itemId: l.itemId,
       code,
       name,
       units,
+      useSerial,
+      serials: l.serialNos,
       itemUnitId: l.itemUnitId,
       qty: qtyText(l.qty),
       price: editable(l.price.toFixed(2)),
@@ -42,6 +44,7 @@ export async function receiveLines(branchId: number, orderLines: Line[], draft: 
       qty: draft ? (mine?.qty ?? "0") : qtyText(left),
       price: mine?.price ?? line.price,
       discount: mine?.discount ?? line.discount,
+      serials: mine?.serials ?? [],
     };
   });
 }
