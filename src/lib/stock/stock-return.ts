@@ -1,6 +1,7 @@
 import { Prisma } from "../../generated/prisma/client";
 import { assertPeriodOpen, type BranchRef } from "../accounting/journal";
 import { advisoryLock } from "../core/lock";
+import { serialsBack, undoSerials } from "./serial";
 import { lockStock, openDocument, openShortageQty, StockError, stockIn, type DocInput } from "./stock";
 import { postAdjustmentJournal } from "./stock-journal";
 
@@ -206,6 +207,7 @@ export type ReturnLine = {
   sourceRefNo: string;
   sourceDocLineId?: number; // baris dokumen asal, supaya HPP yang kembali persis milik baris itu
   docLineId?: number;
+  serials?: string[]; // wajib untuk item berseri
 };
 export type ReturnDone = RestoreResult & { itemId: number; warehouseId: number };
 
@@ -218,6 +220,11 @@ export async function postStockReturn(
   if (!(await openDocument(tx, input, input.lines)))
     return { alreadyPosted: true, done: [], provisionalValue: zero, adjustment: zero };
 
+  await serialsBack(
+    tx,
+    input,
+    input.lines.map((l) => ({ ...l, source: { refType: l.sourceRefType, refNo: l.sourceRefNo } })),
+  );
   const done: ReturnDone[] = [];
   for (const l of input.lines) {
     const q = new D(l.qty);
@@ -304,6 +311,7 @@ export async function voidStock(
   const hasReturns = net.some((n) => !n._sum.qty!.isZero());
   if (hasReturns) throw new StockError(`Dokumen ${refNo} sudah memiliki retur, batalkan retur lebih dulu.`);
 
+  await undoSerials(tx, { refType, refNo, date: input.date });
   const ctx: Ctx = { refType: `${refType}_VOID`, refNo, date: input.date };
   const adjustments = new Map<number, Dec>();
   let restoredValue = zero;
@@ -391,6 +399,7 @@ export async function voidStockReturn(tx: Tx, input: DocInput): Promise<void> {
     orderBy: { id: "desc" },
   });
   await lockStock(tx, movements);
+  await undoSerials(tx, { refType, refNo, date });
   const items = new Map(
     (
       await tx.item.findMany({

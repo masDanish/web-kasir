@@ -23,6 +23,13 @@ export async function bersihkan(P: string) {
   const branch = { code: { startsWith: P } };
   const item = { code: { startsWith: P } };
   const document = { branch };
+  const customer = { code: { startsWith: P } };
+  const points = { OR: [{ branch }, { customer }] };
+  await prisma.pointMovement.deleteMany({ where: { ...points, reversesId: { not: null } } });
+  await prisma.pointMovement.deleteMany({ where: points });
+  await prisma.pointReward.deleteMany({ where: { itemUnit: { item } } });
+  await prisma.serialHistory.deleteMany({ where: { serial: { item } } });
+  await prisma.itemSerial.deleteMany({ where: { item } });
   await prisma.cashTransactionLine.deleteMany({ where: { cashTransaction: { branch } } });
   await prisma.cashTransaction.deleteMany({ where: { branch } });
   await prisma.depositUsage.deleteMany({ where: { invoiceDocument: { branch } } });
@@ -59,7 +66,7 @@ export async function bersihkan(P: string) {
   await prisma.unit.deleteMany({ where: { name: { startsWith: P } } });
   await prisma.category.deleteMany({ where: { name: { startsWith: P } } });
   await prisma.supplier.deleteMany({ where: { code: { startsWith: P } } });
-  await prisma.customer.deleteMany({ where: { code: { startsWith: P } } });
+  await prisma.customer.deleteMany({ where: customer });
   await prisma.bank.deleteMany({ where: { name: { startsWith: P } } });
   await prisma.accountMapping.deleteMany({ where: { branch } });
   await prisma.account.deleteMany({ where: { code: { startsWith: P } } });
@@ -71,6 +78,38 @@ export async function bersihkan(P: string) {
   await prisma.user.deleteMany({ where: user });
   await prisma.role.deleteMany({ where: { name: { startsWith: P } } });
   await prisma.branch.deleteMany({ where: branch });
+}
+
+/** Barang bernomor seri: pcs (harga jual 100.000) dan dus isi 5. */
+export async function barangBerseri(P: string, kode = "SN") {
+  const [pcs, dus] = [
+    await prisma.unit.findFirstOrThrow({ where: { name: `${P}-pcs` } }),
+    await prisma.unit.findFirstOrThrow({ where: { name: `${P}-dus` } }),
+  ];
+  const it = await prisma.item.create({
+    data: {
+      code: `${P}-${kode}`,
+      name: `Barang berseri ${kode}`,
+      costPrice: "60000",
+      useSerial: true,
+      units: {
+        create: [
+          { unitId: pcs.id, conversion: "1", prices: { create: { price: "100000" } } },
+          { unitId: dus.id, conversion: "5" },
+        ],
+      },
+    },
+    include: { units: { orderBy: { conversion: "asc" } } },
+  });
+  return { id: it.id, code: it.code, pcs: it.units[0].id, dus: it.units[1].id };
+}
+/** Keadaan satu nomor seri, misalnya "IN_STOCK UJI-G1" atau "SOLD -". */
+export async function seri(itemId: number, serialNo: string) {
+  const s = await prisma.itemSerial.findUnique({
+    where: { itemId_serialNo: { itemId, serialNo } },
+    include: { warehouse: true },
+  });
+  return s ? `${s.status} ${s.warehouse?.code ?? "-"}` : "tidak ada";
 }
 
 /** Cabang A (gudang 1 dan 2) dan cabang B (gudang 3). Akun persediaan tiap cabang berbeda, TR_ANTAR sama. */

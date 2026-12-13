@@ -1,4 +1,5 @@
 import { Prisma } from "../../generated/prisma/client";
+import { serialsMove } from "./serial";
 import { openDocument, StockError, stockIn, stockOut, type DocInput, type StockOutLine } from "./stock";
 import { postAdjustmentJournal } from "./stock-journal";
 
@@ -13,6 +14,7 @@ export type TransferLine = {
   qty: Dec | string; // satuan dasar, > 0
   docLineId?: number;
   stockLineId?: number;
+  serials?: string[];
   preferLayer?: StockOutLine["preferLayer"]; // penerimaan: ambil lapisan kiriman ini, bukan kiriman lain yang juga sedang di jalan
 };
 export type TransferDone = {
@@ -47,6 +49,11 @@ export async function postStockTransfer(
   if (!(await openDocument(tx, input, pairs, input.otherBranchId)))
     return { alreadyPosted: true, done: [], totalAdjustment: zero };
 
+  await serialsMove(
+    tx,
+    input,
+    input.lines.map((l) => ({ ...l, warehouseId: l.fromWarehouseId })),
+  );
   const done: TransferDone[] = [];
   const adjustments: { itemId: number; amount: Dec }[] = [];
   for (const l of input.lines) {

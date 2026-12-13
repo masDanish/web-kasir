@@ -1,14 +1,15 @@
 import { Prisma } from "../../generated/prisma/client";
 import { assertPeriodOpen, type BranchRef } from "../accounting/journal";
 import { advisoryLock } from "../core/lock";
+import { serialsIn, serialsOut } from "./serial";
+import { StockError } from "./stock-error";
 import { postAdjustmentJournal } from "./stock-journal";
+
+export { StockError } from "./stock-error";
 
 const D = Prisma.Decimal;
 type Dec = Prisma.Decimal;
 type Tx = Prisma.TransactionClient;
-
-/** Kesalahan yang aman ditampilkan ke pengguna. */
-export class StockError extends Error {}
 
 /** Sisa kekurangan sebuah usage: qty - ditutup barang masuk - dikembalikan (retur/void) tanpa lapisan. */
 const OPEN_SHORTAGE = Prisma.sql`(u."qty" - u."coveredQty" - COALESCE((
@@ -35,6 +36,7 @@ export type StockInLine = {
   layerDate?: Date; // tanggal lapisan; bawaan = tanggal dokumen (transfer memakai tanggal lapisan asal)
   docLineId?: number;
   stockLineId?: number;
+  serials?: string[]; // wajib tepat sebanyak qty untuk item berseri; hanya dipakai postStockIn
 };
 export type StockInDone = {
   itemId: number;
@@ -212,6 +214,7 @@ export async function postStockIn(
   }
   const done: StockInDone[] = [];
   for (const l of input.lines) done.push(await stockIn(tx, input, l));
+  await serialsIn(tx, input, input.lines);
   const totalAdjustment = done.reduce((s, d) => s.add(d.adjustment), new D(0));
   if (input.adjustmentJournal !== false) {
     await postAdjustmentJournal(tx, {
@@ -231,6 +234,7 @@ export type StockOutLine = {
   qty: Dec | string; // satuan dasar, > 0
   docLineId?: number;
   stockLineId?: number;
+  serials?: string[]; // wajib tepat sebanyak qty untuk item berseri; hanya dipakai postStockOut
   /** Retur beli: lapisan dari dokumen ini dipakai lebih dulu (yang biayanya sama paling dulu), sisanya FIFO biasa. */
   preferLayer?: { refType: string; refNo: string; unitCost: Dec };
 };
@@ -344,6 +348,8 @@ export async function postStockOut(
 ): Promise<{ alreadyPosted: boolean; done: StockOutDone[]; totalCost: Dec }> {
   if (!(await openDocument(tx, input, input.lines))) return { alreadyPosted: true, done: [], totalCost: new D(0) };
   const done: StockOutDone[] = [];
+  // serial diperiksa lebih dulu: pesannya lebih jelas daripada kekurangan stok
+  await serialsOut(tx, input, input.lines);
   for (const l of input.lines) done.push(await stockOut(tx, input, l));
   return { alreadyPosted: false, done, totalCost: done.reduce((s, d) => s.add(d.totalCost), new D(0)) };
 }
