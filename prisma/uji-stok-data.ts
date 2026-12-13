@@ -10,10 +10,18 @@ export async function bersihkan(P: string) {
   const branch = { code: { startsWith: P } };
   const item = { code: { startsWith: P } };
   const document = { branch };
+  await prisma.cashTransactionLine.deleteMany({ where: { cashTransaction: { branch } } });
+  await prisma.cashTransaction.deleteMany({ where: { branch } });
+  await prisma.depositUsage.deleteMany({ where: { invoiceDocument: { branch } } });
+  await prisma.returnOffset.deleteMany({ where: { returnDocument: { branch } } });
+  await prisma.documentLineComponent.deleteMany({ where: { documentLine: { document: { branch } } } });
   await prisma.paymentAllocation.deleteMany({ where: { payment: { branch } } });
+  await prisma.payment.deleteMany({ where: { branch, reversesId: { not: null } } });
   await prisma.payment.deleteMany({ where: { branch } });
   await prisma.documentSales.deleteMany({ where: { document } });
+  await prisma.documentLine.updateMany({ where: { document }, data: { sourceLineId: null } });
   await prisma.documentLine.deleteMany({ where: { document } });
+  await prisma.document.updateMany({ where: { branch }, data: { sourceId: null } });
   await prisma.document.deleteMany({ where: { branch } });
   await prisma.stockDocumentLine.deleteMany({ where: { stockDocument: { branch } } });
   await prisma.stockDocument.deleteMany({ where: { branch } });
@@ -34,6 +42,8 @@ export async function bersihkan(P: string) {
   await prisma.unit.deleteMany({ where: { name: { startsWith: P } } });
   await prisma.category.deleteMany({ where: { name: { startsWith: P } } });
   await prisma.supplier.deleteMany({ where: { code: { startsWith: P } } });
+  await prisma.customer.deleteMany({ where: { code: { startsWith: P } } });
+  await prisma.bank.deleteMany({ where: { name: { startsWith: P } } });
   await prisma.accountMapping.deleteMany({ where: { branch } });
   await prisma.account.deleteMany({ where: { code: { startsWith: P } } });
   await prisma.numberSequence.deleteMany({ where: { branch } });

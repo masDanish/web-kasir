@@ -1,7 +1,7 @@
 // Dokumen persediaan berformulir (Modul 8): item masuk, item keluar, dan draf transfer.
 // Draf disimpan di sini; efek stok dan jurnal memakai mesin Modul 4. Opname ada di stock-opname.ts, kirim dan terima di stock-send.ts.
 import { Prisma } from "../generated/prisma/client";
-import { mappedAccounts, postJournal, reverseJournal, type BranchRef } from "./journal";
+import { assertVoidable, mappedAccounts, postJournal, reverseJournal, type BranchRef } from "./journal";
 import { advisoryLock } from "./lock";
 import { nextNumber } from "./numbering";
 import { localDate } from "./opening";
@@ -217,6 +217,7 @@ export async function postItemOut(tx: Tx, ctx: StockCtx, id: number): Promise<{ 
 export async function voidStockDoc(tx: Tx, ctx: StockCtx, type: "ITEM_IN" | "ITEM_OUT" | "OPNAME", id: number, reason: string): Promise<void> {
   const doc = await lockStockDoc(tx, ctx, type, id);
   if (doc.status !== "POSTED") throw new StockError(`${STOCK_DOC[type].label} ${doc.number} ${doc.status === "VOID" ? "sudah dibatalkan" : "belum diposting"}.`);
+  await assertVoidable(tx, ctx.branch, doc.date);
   const warehouseId = (doc.toWarehouseId ?? doc.fromWarehouseId)!;
   await lockStock(tx, doc.lines.map((l) => ({ itemId: l.itemId, warehouseId })));
   const date = new Date(); // setelah kunci, lihat settleStockDraft

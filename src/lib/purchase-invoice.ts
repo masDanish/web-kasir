@@ -2,7 +2,7 @@
 // Aturan sementara (belum terverifikasi di iPOS): satu faktur satu pesanan; jumlah tidak boleh melebihi sisa pesanan;
 // jasa dan non-inventori dibebankan ke akun HPP item; harga pokok master mengikuti pembelian terakhir.
 import { Prisma, type PayDirection } from "../generated/prisma/client";
-import { assertPeriodOpen, mappedAccounts, postJournal, reverseJournal, type JournalLineInput } from "./journal";
+import { assertPeriodOpen, assertVoidable, mappedAccounts, postJournal, reverseJournal, type JournalLineInput } from "./journal";
 import { localDate } from "./opening";
 import { matchOrder, type FromOrder, type OrderDoc } from "./orders";
 import {
@@ -163,6 +163,7 @@ export async function voidInvoice(tx: Tx, ctx: PurchaseCtx, id: number, reason: 
   const doc = await lockDraft(tx, ctx, INVOICE, id);
   if (doc.status === "DRAFT") throw new PurchaseError("Faktur draf cukup dihapus.");
   if (doc.status === "VOID") throw new PurchaseError("Faktur ini sudah dibatalkan.");
+  await assertVoidable(tx, branch, doc.date);
   if (doc.sourceId !== null) await lockOrder(tx, ctx, doc.sourceId);
   if (await tx.document.count({ where: { sourceId: id, type: "PURCHASE_RETURN", status: "POSTED" } })) {
     throw new PurchaseError("Faktur ini sudah punya retur. Batalkan returnya lebih dulu.");

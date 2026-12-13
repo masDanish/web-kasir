@@ -2,7 +2,7 @@
 // Aturan sementara (belum terverifikasi di iPOS): retur wajib dari faktur atau nota; barang kembali ke gudang asal; biaya lain tidak ikut
 // dikembalikan; nilai retur memotong piutang faktur itu dulu; uang kembali tidak lewat laci shift; komisi sales dikurangi sebanding.
 import { Prisma } from "../generated/prisma/client";
-import { assertPeriodOpen, mappedAccounts, postJournal, reverseJournal, type JournalLineInput } from "./journal";
+import { assertPeriodOpen, assertVoidable, mappedAccounts, postJournal, reverseJournal, type JournalLineInput } from "./journal";
 import { advisoryLock } from "./lock";
 import { nextNumber } from "./numbering";
 import { allocate, computeTotals, splitTotals, toBaseQty } from "./pricing";
@@ -240,6 +240,7 @@ export async function voidSalesReturn(tx: Tx, ctx: Ctx, id: number, reason: stri
   const doc = await tx.document.findFirst({ where: { id, branchId: branch.id, type: REF }, include: { allocations: { include: { payment: true } } } });
   if (!doc) throw new SalesError("Retur tidak ditemukan.");
   if (doc.status !== "POSTED") throw new SalesError("Retur ini sudah dibatalkan.");
+  await assertVoidable(tx, branch, doc.date);
   await lockSource(tx, ctx, doc.sourceId!);
   const ref = { branch, refType: REF, refNo: doc.number };
   const key = { refType_refNo: { refType: REF, refNo: doc.number } };

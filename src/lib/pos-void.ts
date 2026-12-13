@@ -1,7 +1,7 @@
 // Batalkan nota kasir: stok kembali dengan biaya asal, jurnal dibalik, dan uang dikembalikan, dalam SATU transaksi database.
 // Aturan yang BELUM diverifikasi di iPOS: boleh dibatalkan kapan saja selama periode terbuka; tunai keluar dari laci shift pembatal.
 import { Prisma } from "../generated/prisma/client";
-import { reverseJournal, type BranchRef } from "./journal";
+import { assertVoidable, reverseJournal, type BranchRef } from "./journal";
 import { advisoryLock } from "./lock";
 import { PosError } from "./pos-pricing";
 import { findOpenShift, lockOpenShift, shiftSummary } from "./shift";
@@ -33,6 +33,7 @@ export async function voidSale(tx: Tx, ctx: { branch: BranchRef; userId: number 
   const cashBack = paid.filter((p) => p.method === "CASH").reduce((s, p) => s.add(p.amount), new D(0));
   if (doc.status === "VOID") return { number: doc.number, cashBack, alreadyVoided: true };
   if (doc.status !== "POSTED") throw new PosError("Transaksi ini belum dibayar. Hapus dari daftar ditahan.");
+  await assertVoidable(tx, branch, doc.date);
 
   if (await tx.document.count({ where: { sourceId: doc.id, type: "SALES_RETURN", status: "POSTED" } })) throw new PosError("Nota ini sudah punya retur. Batalkan returnya lebih dulu.");
 

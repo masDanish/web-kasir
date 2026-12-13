@@ -1,6 +1,6 @@
 import { Prisma } from "../generated/prisma/client";
 import { ACCOUNT_KEYS } from "./account-keys";
-import { advisoryLock } from "./lock";
+import { advisoryLock, advisoryLockShared } from "./lock";
 import { nextNumber } from "./numbering";
 
 const D = Prisma.Decimal;
@@ -21,11 +21,29 @@ export function periodOf(date: Date, timeZone: string): string {
   return `${parts.find((p) => p.type === "year")!.value}-${parts.find((p) => p.type === "month")!.value}`;
 }
 
-/** Tolak tanggal yang jatuh di periode yang sudah ditutup (ClosedPeriod.period berformat "YYYY-MM"). */
-export async function assertPeriodOpen(tx: Tx, branch: BranchRef, date: Date): Promise<void> {
+/** Dipegang bersama oleh semua transaksi, dan sendirian oleh proses tutup atau buka periode. */
+export const PERIOD_LOCK = "periode";
+
+/**
+ * Pegang kunci periode sampai transaksi selesai, lalu periksa periode tanggal ini.
+ * Karena kuncinya dipegang, periode tidak bisa ditutup di tengah transaksi. Semua bulan sampai periode terakhir yang ditutup ikut terkunci.
+ */
+async function periodClosed(tx: Tx, branch: BranchRef, date: Date): Promise<string | null> {
+  await advisoryLockShared(tx, PERIOD_LOCK);
   const period = periodOf(date, branch.timezone);
-  const closed = await tx.closedPeriod.findUnique({ where: { period } });
-  if (closed) throw new JournalError(`Periode ${period} sudah ditutup.`);
+  return (await tx.closedPeriod.findFirst({ where: { period: { gte: period } }, select: { period: true } })) ? period : null;
+}
+
+/** Tolak tanggal yang jatuh di periode yang sudah ditutup. */
+export async function assertPeriodOpen(tx: Tx, branch: BranchRef, date: Date): Promise<void> {
+  const period = await periodClosed(tx, branch, date);
+  if (period) throw new JournalError(`Periode ${period} sudah ditutup.`);
+}
+
+/** Dokumen di periode tertutup tidak bisa dibatalkan, walaupun pembatalannya bertanggal hari ini. */
+export async function assertVoidable(tx: Tx, branch: BranchRef, date: Date): Promise<void> {
+  const period = await periodClosed(tx, branch, date);
+  if (period) throw new JournalError(`Transaksi ini bertanggal di periode ${period} yang sudah ditutup, jadi tidak bisa dibatalkan.`);
 }
 
 /** Akun dari Setting Perkiraan cabang. Lempar error yang menyebut kuncinya bila belum diatur. */
@@ -154,6 +172,7 @@ export async function reverseJournal(
   if (original.reversesId !== null) throw new JournalError("Jurnal pembalik tidak bisa dibalik lagi.");
   if (original.reversedBy) return { journal: original.reversedBy, created: false };
 
+  await assertVoidable(tx, branch, original.date);
   await assertPeriodOpen(tx, branch, input.date);
 
   const number = await nextNumber(tx, branch, "JUR", input.date);
@@ -197,6 +216,7 @@ export async function reverseJournalById(
   if (original.reversesId !== null) throw new JournalError("Jurnal pembalik tidak bisa dibalik lagi.");
   if (original.reversedBy) return { journal: original.reversedBy, created: false };
 
+  await assertVoidable(tx, branch, original.date);
   await assertPeriodOpen(tx, branch, input.date);
   const number = await nextNumber(tx, branch, "JUR", input.date);
   const journal = await tx.journal.create({

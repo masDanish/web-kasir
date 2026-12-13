@@ -2,7 +2,7 @@
 // Aturan sementara (belum terverifikasi di iPOS): retur wajib dari faktur; biaya lain tidak ikut diretur;
 // nilai retur memotong hutang faktur itu dulu; selisih nilai retur dan biaya stok masuk HPP; tanggalnya selalu saat diposting.
 import { Prisma } from "../generated/prisma/client";
-import { assertPeriodOpen, mappedAccounts, postJournal, reverseJournal, type JournalLineInput } from "./journal";
+import { assertPeriodOpen, assertVoidable, mappedAccounts, postJournal, reverseJournal, type JournalLineInput } from "./journal";
 import { advisoryLock } from "./lock";
 import { nextNumber } from "./numbering";
 import { toBaseQty } from "./pricing";
@@ -218,6 +218,7 @@ export async function voidReturn(tx: Tx, ctx: PurchaseCtx, id: number, reason: s
   const doc = await tx.document.findFirst({ where: { id, branchId: branch.id, type: "PURCHASE_RETURN" }, include: { allocations: { include: { payment: true } } } });
   if (!doc) throw new PurchaseError("Retur tidak ditemukan.");
   if (doc.status !== "POSTED") throw new PurchaseError("Retur ini sudah dibatalkan.");
+  await assertVoidable(tx, branch, doc.date);
   await lockDocument(tx, doc.sourceId!);
   const goods = await tx.stockMovement.findMany({ where: { refType: REF, refNo: doc.number }, select: { itemId: true, warehouseId: true } });
   await lockStock(tx, goods);

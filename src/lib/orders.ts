@@ -3,7 +3,7 @@
 // sisa DP harus dikembalikan sebelum pesanan ditutup atau dibatalkan.
 // Semua fungsi yang mengubah data menerima pesanan yang SUDAH dikunci pemanggil.
 import { Prisma, type PayDirection } from "../generated/prisma/client";
-import { mappedAccounts, postJournal, type BranchRef } from "./journal";
+import { assertVoidable, mappedAccounts, postJournal, type BranchRef } from "./journal";
 import { moneyAccount, type MoneyInput } from "./purchase";
 
 const D = Prisma.Decimal;
@@ -117,6 +117,7 @@ export async function setOrderClosed(tx: Tx, side: OrderSide, doc: OrderDoc, clo
 export async function voidOrderDoc(tx: Tx, ctx: Ctx, side: OrderSide, doc: OrderDoc, reason: string): Promise<void> {
   if (doc.status === "DRAFT") throw side.fail("Pesanan draf cukup dihapus.");
   if (doc.status === "VOID") throw side.fail("Pesanan ini sudah dibatalkan.");
+  await assertVoidable(tx, ctx.branch, doc.date); // pesanan lama yang tidak jadi cukup ditutup
   if (doc.lines.some((l) => l.fulfilledQty.gt(0))) throw side.fail(`Sebagian barang sudah ${side.moved}. Batalkan fakturnya dulu, atau tutup pesanannya.`);
   await assertNoDeposit(tx, side, doc.id, "membatalkan");
   await tx.document.update({ where: { id: doc.id }, data: { status: "VOID", voidedAt: new Date(), voidedById: ctx.userId, voidReason: reason } });

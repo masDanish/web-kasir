@@ -6,7 +6,7 @@ import type { Result } from "@/components/action-form";
 import { Prisma } from "@/generated/prisma/client";
 import { requirePermission } from "@/lib/auth";
 import { idOrNull } from "@/lib/item";
-import { JournalError, mappedAccounts, postJournal, reverseJournal } from "@/lib/journal";
+import { assertVoidable, JournalError, mappedAccounts, postJournal, reverseJournal } from "@/lib/journal";
 import { advisoryLock } from "@/lib/lock";
 import { nextNumber } from "@/lib/numbering";
 import { startOfLocalDay } from "@/lib/opening";
@@ -189,6 +189,7 @@ export async function submit(_prev: Result, form: FormData): Promise<Result> {
         await advisoryLock(tx, `stockdoc:${doc.id}`);
         const fresh = await tx.stockDocument.findUnique({ where: { id: doc.id }, select: { status: true } });
         if (fresh?.status !== "POSTED") throw new StockError("Dokumen ini sudah dibatalkan.");
+        await assertVoidable(tx, cab, doc.date);
         const now = new Date();
         await voidStock(tx, { branch: cab, refType: "OPENING", refNo: doc.number, date: now });
         await reverseJournal(tx, { branch: cab, date: now, refType: "OPENING", refNo: doc.number });

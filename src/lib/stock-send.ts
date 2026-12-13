@@ -2,7 +2,7 @@
 // cabang pengirim sampai penerima menerima atau menolak, jadi total stok semua gudang tidak pernah berubah.
 // Persediaan tetap milik pengirim selama di jalan; jurnal dua cabang dibuat bersamaan saat barang diterima.
 import { Prisma } from "../generated/prisma/client";
-import { postJournal, type BranchRef, type JournalLineInput } from "./journal";
+import { assertVoidable, postJournal, type BranchRef, type JournalLineInput } from "./journal";
 import { advisoryLock } from "./lock";
 import { lockStock, StockError } from "./stock";
 import { lockStockDoc, lockStockDraft, ownWarehouse, requireStock, settleStockDraft, targetWarehouse, type StockCtx } from "./stock-doc";
@@ -122,6 +122,7 @@ export async function rejectTransfer(tx: Tx, ctx: StockCtx, id: number, reason: 
 export async function voidTransfer(tx: Tx, ctx: StockCtx, id: number, reason: string): Promise<void> {
   const doc = await lockStockDoc(tx, ctx, "TRANSFER", id);
   if (doc.status !== "POSTED") throw new StockError(`Transfer ${doc.number} ${doc.status === "VOID" ? "sudah dibatalkan atau ditolak" : "belum diposting"}.`);
+  await assertVoidable(tx, ctx.branch, doc.date);
   const target = await tx.warehouse.findUniqueOrThrow({ where: { id: doc.toWarehouseId! }, select: { branchId: true } });
   if (target.branchId !== ctx.branch.id && doc.receivedAt) throw new StockError(`Transfer ${doc.number} sudah diterima cabang tujuan. Minta cabang itu membuat transfer balik.`);
   await returnGoods(tx, ctx.branch, doc, ctx.userId, reason);

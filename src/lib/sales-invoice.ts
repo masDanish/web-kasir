@@ -3,7 +3,7 @@
 // stok boleh minus; biaya lain menjadi pendapatan (JUAL_BIAYA); melewati limit kredit butuh hak limitkredit.update.
 import { Prisma } from "../generated/prisma/client";
 import { commissionBase, splitCommission } from "./commission";
-import { assertPeriodOpen, mappedAccounts, postJournal, reverseJournal, type JournalLineInput } from "./journal";
+import { assertPeriodOpen, assertVoidable, mappedAccounts, postJournal, reverseJournal, type JournalLineInput } from "./journal";
 import { localDate } from "./opening";
 import { matchOrder, type FromOrder } from "./orders";
 import { documentDate, dueDateOf, readMoney, type MoneyInput } from "./purchase";
@@ -121,6 +121,7 @@ export async function voidSalesInvoice(tx: Tx, ctx: SalesCtx, id: number, reason
   const doc = await lockSales(tx, ctx, SALES_INVOICE, id);
   if (doc.status === "DRAFT") throw new SalesError("Faktur draf cukup dihapus.");
   if (doc.status === "VOID") throw new SalesError("Faktur ini sudah dibatalkan.");
+  await assertVoidable(tx, branch, doc.date);
   if (doc.sourceId !== null) await lockSalesOrder(tx, ctx, doc.sourceId);
   if (await tx.document.count({ where: { sourceId: id, type: "SALES_RETURN", status: "POSTED" } })) {
     throw new SalesError("Faktur ini sudah punya retur. Batalkan returnya lebih dulu.");
