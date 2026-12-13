@@ -6,6 +6,7 @@ import { advisoryLock } from "../core/lock";
 import { nextNumber } from "../core/numbering";
 import { localDate } from "../core/dates";
 import { documentDate, readMoney } from "../purchase/purchase";
+import { readSerials } from "./serial";
 import { lockStock, postStockIn, postStockOut, StockError } from "./stock";
 import { itemAccounts } from "./stock-journal";
 import { voidStock } from "./stock-return";
@@ -25,7 +26,12 @@ export const STOCK_DOC: Record<StockDocType, { label: string; numberCode: string
 };
 export const MAX_STOCK_LINES = 200;
 
-export type StockLineInput = { itemUnitId: number; qty: string; cost: string }; // cost: per satuan yang dipilih, hanya item masuk
+export type StockLineInput = {
+  itemUnitId: number;
+  qty: string;
+  cost: string; // per satuan yang dipilih, hanya item masuk
+  serials?: string[]; // boleh belum lengkap selama draf
+};
 export type StockDraftInput = {
   warehouseId: number;
   toWarehouseId: number | null;
@@ -56,6 +62,7 @@ export function parseStockLines(raw: unknown, type: FormType): StockLineInput[] 
       itemUnitId: l.itemUnitId,
       qty: readStockQty(l.qty, `Baris ${i + 1}`),
       cost: type === "ITEM_IN" ? readMoney(l.cost, `Baris ${i + 1}: harga pokok`) : "0",
+      serials: readSerials(l.serials, `Baris ${i + 1}`),
     };
   });
 }
@@ -88,6 +95,7 @@ export async function loadStockLines(db: Tx, lines: StockLineInput[]): Promise<S
     const u = byId.get(l.itemUnitId);
     if (!u) throw new StockError(`Baris ${i + 1}: satuan item tidak ditemukan.`);
     checkStockItem(u.item);
+    if (!u.item.useSerial && l.serials?.length) throw new StockError(`Item ${u.item.code} tidak memakai nomor seri.`);
     const baseQty = new D(l.qty).mul(u.conversion);
     if (!baseQty.eq(baseQty.toDecimalPlaces(4)))
       throw new StockError(`Item ${u.item.code}: jumlah dalam satuan dasar maksimal 4 desimal.`);
@@ -103,10 +111,9 @@ export async function loadStockLines(db: Tx, lines: StockLineInput[]): Promise<S
   });
 }
 
-export function checkStockItem(item: { code: string; active: boolean; type: string; useSerial: boolean }): void {
+export function checkStockItem(item: { code: string; active: boolean; type: string }): void {
   if (!item.active) throw new StockError(`Item ${item.code} nonaktif.`);
   if (item.type !== "GOODS") throw new StockError(`Item ${item.code} bukan barang, tidak memiliki stok.`);
-  if (item.useSerial) throw new StockError(`Item ${item.code} memakai nomor seri, belum didukung.`);
 }
 
 /** Gudang aktif milik cabang ini. Gudang transit selalu nonaktif, jadi ikut tertolak. */
@@ -177,6 +184,7 @@ export async function saveStockDraft(
     qty: l.qty,
     cost: l.cost,
     conversion: loaded[i].conversion,
+    serialNos: l.serials ?? [],
   }));
   const head = {
     date,
@@ -223,7 +231,7 @@ export async function settleStockDraft(
   ctx: StockCtx,
   doc: StockDoc,
   warehouseIds: number[],
-): Promise<{ date: Date; lines: (StockLoaded & { lineId: number })[] }> {
+): Promise<{ date: Date; lines: (StockLoaded & { lineId: number; serials: string[] })[] }> {
   if (doc.lines.length === 0) throw new StockError("Dokumen belum punya barang.");
   await lockStock(
     tx,
@@ -238,7 +246,7 @@ export async function settleStockDraft(
     if (!l.conversion.eq(loaded[i].conversion))
       await tx.stockDocumentLine.update({ where: { id: l.id }, data: { conversion: loaded[i].conversion } });
   }
-  return { date, lines: loaded.map((l, i) => ({ ...l, lineId: doc.lines[i].id })) };
+  return { date, lines: loaded.map((l, i) => ({ ...l, lineId: doc.lines[i].id, serials: doc.lines[i].serialNos })) };
 }
 
 /** Tolak bila jumlah keluar melebihi saldo gudang. Baris dengan item yang sama dijumlahkan. Pemanggil sudah memegang lockStock. */
@@ -279,6 +287,7 @@ export async function postItemIn(tx: Tx, ctx: StockCtx, id: number): Promise<{ n
       qty: l.baseQty,
       unitCost: l.unitCost,
       stockLineId: l.lineId,
+      serials: l.serials,
     })),
   });
   const acc = await itemAccounts(
@@ -308,7 +317,13 @@ export async function postItemOut(tx: Tx, ctx: StockCtx, id: number): Promise<{ 
   const ref = { branch: ctx.branch, refType: "ITEM_OUT", refNo: doc.number, date };
   const r = await postStockOut(tx, {
     ...ref,
-    lines: lines.map((l) => ({ itemId: l.itemId, warehouseId, qty: l.baseQty, stockLineId: l.lineId })),
+    lines: lines.map((l) => ({
+      itemId: l.itemId,
+      warehouseId,
+      qty: l.baseQty,
+      stockLineId: l.lineId,
+      serials: l.serials,
+    })),
   });
   const acc = await itemAccounts(
     tx,

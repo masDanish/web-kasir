@@ -2,9 +2,10 @@
 
 import { memo, useCallback, useEffect, useId, useRef, useState, useTransition } from "react";
 import { EmptyRow } from "@/components/list-parts";
-import { LoaderCircle, RotateCcw, Trash2 } from "lucide-react";
+import { Barcode, LoaderCircle, RotateCcw, Trash2 } from "lucide-react";
 import { ActionForm } from "@/components/action-form";
 import { ItemImage } from "@/components/item-image";
+import { SerialDialog } from "@/components/serial-field";
 import type { StockItem } from "@/lib/stock/stock-catalog";
 import { readQty } from "../../pembelian/input";
 import { ItemSearch } from "../../pembelian/item-search";
@@ -15,11 +16,13 @@ const angka = (v: string) => Number(v).toLocaleString("id-ID", { maximumFraction
 /** Seperti readQty, tetapi 0 sah: barangnya memang habis. */
 const readCount = (t: string) => (/^0+([.,]0{1,4})?$/.test(t.trim()) ? "0" : readQty(t));
 const LOST = "Koneksi terputus, perubahan belum tentu tersimpan. Coba lagi.";
+/** Barang berseri bisa berselisih nomor walau jumlahnya sama. */
+const differs = (l: CountLine) => Number(l.diff) !== 0 || l.missing.length + l.extra.length > 0;
 type Filter = "semua" | "belum" | "selisih";
 const FILTERS: { value: Filter; label: string; test: (l: CountLine) => boolean }[] = [
   { value: "semua", label: "Semua", test: () => true },
   { value: "belum", label: "Belum dihitung", test: (l) => l.diff === null },
-  { value: "selisih", label: "Ada selisih", test: (l) => l.diff !== null && Number(l.diff) !== 0 },
+  { value: "selisih", label: "Ada selisih", test: (l) => l.diff !== null && differs(l) },
 ];
 
 /** Lembar hitung. Tiap jumlah langsung disimpan ke server, yang mencatat stok sistem saat itu juga. */
@@ -49,7 +52,7 @@ export function CountSheet({ id, warehouseId, lines }: { id: number; warehouseId
       const el = document.getElementById(`${uid}-${lineId}`) as HTMLInputElement | null;
       if (!el) return false;
       el.focus();
-      el.select();
+      el.select?.(); // barang berseri memakai tombol, bukan isian
       viaScan.current = lineId;
       return true;
     },
@@ -62,7 +65,7 @@ export function CountSheet({ id, warehouseId, lines }: { id: number; warehouseId
       const next = viaScan.current === lineId || !below ? searchRef.current : below;
       viaScan.current = null;
       next?.focus();
-      next?.select();
+      next?.select?.();
     },
     [uid],
   );
@@ -98,6 +101,7 @@ export function CountSheet({ id, warehouseId, lines }: { id: number; warehouseId
   const counted = lines.filter((l) => l.diff !== null);
   const more = counted.filter((l) => Number(l.diff) > 0).length;
   const less = counted.filter((l) => Number(l.diff) < 0).length;
+  const changed = counted.filter(differs).length;
   const left = lines.length - counted.length;
   return (
     <>
@@ -186,7 +190,7 @@ export function CountSheet({ id, warehouseId, lines }: { id: number; warehouseId
           ) : (
             <>
               <p>
-                {more + less} barang dikoreksi sebesar selisihnya.
+                {changed} barang dikoreksi sebesar selisihnya.
                 {left > 0 && ` ${left} barang yang belum dihitung dikeluarkan dari lembar dan stoknya tidak berubah.`}
               </p>
               <ActionForm action={postingOpname} label="Posting opname">
@@ -197,6 +201,18 @@ export function CountSheet({ id, warehouseId, lines }: { id: number; warehouseId
           )}
         </div>
       </section>
+    </>
+  );
+}
+
+/** Nomor seri yang hilang dan yang lebih di satu baris opname. */
+export function SerialNotes({ missing, extra }: { missing: string[]; extra: string[] }) {
+  return (
+    <>
+      {missing.length > 0 && (
+        <small className="ipos-serials ipos-danger-text">Tidak ditemukan: {missing.join(", ")}</small>
+      )}
+      {extra.length > 0 && <small className="ipos-serials">Tidak tercatat: {extra.join(", ")}</small>}
     </>
   );
 }
@@ -219,11 +235,13 @@ const Row = memo(function Row({
 }) {
   const [edit, setEdit] = useState<{ text: string; unitId: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [serials, setSerials] = useState<string[] | null>(null); // null = belum diubah sejak tersimpan
+  const [asking, setAsking] = useState(false);
   const [busy, start] = useTransition();
   const sent = useRef<string | null>(null); // isian yang sedang dikirim, supaya Enter lalu pindah isian tidak menyimpan dua kali
   const text = edit?.text ?? (line.diff === null ? "" : line.qty.replace(".", ","));
   const unitId = edit?.unitId ?? line.itemUnitId;
-  const dirty = edit !== null && edit.text.trim() !== "";
+  const dirty = line.useSerial ? serials !== null : edit !== null && edit.text.trim() !== "";
   const invalid = dirty && readCount(text) === null;
 
   useEffect(() => {
@@ -260,6 +278,20 @@ const Row = memo(function Row({
     const qty = readCount(t);
     if (qty !== null) run(() => hitungBarang(docId, line.id, qty, unit), `${t}|${unit}`, { text: t, unitId: unit });
   };
+  const saveSerials = () => {
+    const list = serials ?? line.serials;
+    setAsking(false);
+    run(
+      async () => {
+        const r = await hitungBarang(docId, line.id, String(list.length), line.itemUnitId, list);
+        if (r.ok) setSerials(null);
+        return r;
+      },
+      `seri|${list.join()}`,
+      null,
+    );
+    onNext(line.id);
+  };
   const change = (what: "reset" | "remove") => run(() => ubahBaris(docId, line.id, what), what, null);
   const diff = line.diff === null ? null : Number(line.diff);
   const unit = line.units.find((u) => u.id === unitId);
@@ -271,37 +303,71 @@ const Row = memo(function Row({
           <div>
             {line.name}
             <small className="ipos-muted block">{line.code}</small>
+            <SerialNotes missing={line.missing} extra={line.extra} />
           </div>
         </div>
       </td>
       <td>
-        <input
-          id={inputId}
-          data-sheet={sheet}
-          className="ipos-input ipos-buy-qty"
-          inputMode="decimal"
-          maxLength={14}
-          autoComplete="off"
-          placeholder="-"
-          aria-label={`Jumlah fisik ${line.name}`}
-          aria-invalid={invalid || error !== null}
-          value={text}
-          onChange={(e) => {
-            setError(null);
-            setEdit({ text: e.target.value, unitId });
-          }}
-          onBlur={() => {
-            if (dirty) save(text, unitId);
-            else if (edit) setEdit(null);
-          }}
-          onKeyDown={(e) => {
-            if (e.key !== "Enter") return;
-            e.preventDefault();
-            if (invalid) return;
-            if (text.trim() !== "") save(text, unitId); // Enter tanpa mengubah angka berarti dihitung ulang sekarang
-            onNext(line.id);
-          }}
-        />
+        {line.useSerial ? (
+          <button
+            type="button"
+            id={inputId}
+            data-sheet={sheet}
+            className="ipos-btn"
+            aria-label={`Nomor seri fisik ${line.name}`}
+            onClick={() => setAsking(true)}
+          >
+            <Barcode size={14} />{" "}
+            {line.diff === null && serials === null
+              ? "Isi nomor seri"
+              : `${(serials ?? line.serials).length} nomor seri`}
+          </button>
+        ) : (
+          <input
+            id={inputId}
+            data-sheet={sheet}
+            className="ipos-input ipos-buy-qty"
+            inputMode="decimal"
+            maxLength={14}
+            autoComplete="off"
+            placeholder="-"
+            aria-label={`Jumlah fisik ${line.name}`}
+            aria-invalid={invalid || error !== null}
+            value={text}
+            onChange={(e) => {
+              setError(null);
+              setEdit({ text: e.target.value, unitId });
+            }}
+            onBlur={() => {
+              if (dirty) save(text, unitId);
+              else if (edit) setEdit(null);
+            }}
+            onKeyDown={(e) => {
+              if (e.key !== "Enter") return;
+              e.preventDefault();
+              if (invalid) return;
+              if (text.trim() !== "") save(text, unitId); // Enter tanpa mengubah angka berarti dihitung ulang sekarang
+              onNext(line.id);
+            }}
+          />
+        )}
+        {serials !== null && !asking && !busy && (
+          <small className="ipos-danger-text mt-2 block">Belum tersimpan. Buka lagi, lalu tekan Simpan hitungan.</small>
+        )}
+        {asking && (
+          <SerialDialog
+            name={line.name}
+            need={null}
+            value={serials ?? line.serials}
+            source={{ kind: "type" }}
+            onChange={(list) => {
+              setError(null);
+              setSerials(list);
+            }}
+            onClose={() => setAsking(false)}
+            onDone={saveSerials}
+          />
+        )}
         {invalid && <small className="ipos-danger-text mt-2 block">Contoh: 0, 12, atau 1,5</small>}
         {error && (
           <small className="ipos-danger-text mt-2 block" role="alert">
@@ -314,6 +380,7 @@ const Row = memo(function Row({
           className="ipos-input ipos-buy-unit"
           aria-label={`Satuan ${line.name}`}
           value={unitId}
+          disabled={line.useSerial}
           onChange={(e) => {
             const u = Number(e.target.value);
             setEdit({ text, unitId: u });

@@ -6,6 +6,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AlertCircle, LoaderCircle, Trash2 } from "lucide-react";
 import { ItemImage } from "@/components/item-image";
+import { SerialField, serialNeed } from "@/components/serial-field";
 import type { StockItem, StockQuote, StockUnit } from "@/lib/stock/stock-catalog";
 import type { FormType } from "@/lib/stock/stock-doc";
 import { editable, readPrice, readQty, rupiah } from "../pembelian/input";
@@ -23,6 +24,8 @@ export type StockLine = {
   itemUnitId: number;
   qty: string;
   cost: string;
+  useSerial: boolean;
+  serials: string[]; // boleh dilengkapi sebelum diposting
 };
 export type StockForm = { warehouseId: number; toWarehouseId: number; date: string; note: string; lines: StockLine[] };
 type Row = StockLine & { key: number };
@@ -92,6 +95,8 @@ export function StockEditor({
         itemUnitId: unit.id,
         qty: "1",
         cost: editable(unit.cost),
+        useSerial: item.useSerial,
+        serials: [],
       },
     ]);
     setFocusKey(key);
@@ -171,8 +176,10 @@ export function StockEditor({
     setState({ busy: true, error: null });
     clientKey.current ??= crypto.randomUUID(); // kunci tetap sama bila tombol ditekan lagi setelah koneksi putus
     try {
+      const sent = JSON.parse(body) as { lines: object[] };
       const r = await simpanDokumen({
-        ...JSON.parse(body),
+        ...sent,
+        lines: sent.lines.map((l, i) => ({ ...l, serials: rows[i].serials })),
         id,
         clientKey: clientKey.current,
         toWarehouseId: target?.id,
@@ -209,7 +216,13 @@ export function StockEditor({
           <div className="ipos-form-grid">
             <label className="ipos-field">
               <span>{type === "TRANSFER" ? "Dari gudang *" : "Gudang *"}</span>
-              <select value={doc.warehouseId} onChange={(e) => patch({ warehouseId: Number(e.target.value) })}>
+              <select
+                value={doc.warehouseId}
+                onChange={(e) => {
+                  patch({ warehouseId: Number(e.target.value) });
+                  if (!incoming) setRows((rs) => rs.map((r) => ({ ...r, serials: [] }))); // serial milik gudang yang lama
+                }}
+              >
                 {warehouses.map((w) => (
                   <option key={w.id} value={w.id}>
                     {w.name}
@@ -308,6 +321,19 @@ export function StockEditor({
                           <div>
                             {r.name}
                             <small className="ipos-muted block">{r.code}</small>
+                            {r.useSerial && (
+                              <SerialField
+                                name={r.name}
+                                need={serialNeed(readQty(r.qty), unit?.conversion)}
+                                value={r.serials}
+                                source={
+                                  incoming
+                                    ? { kind: "type" }
+                                    : { kind: "stock", itemId: r.itemId, warehouseId: doc.warehouseId }
+                                }
+                                onChange={(serials) => patchRow(r.key, { serials })}
+                              />
+                            )}
                           </div>
                         </div>
                       </td>

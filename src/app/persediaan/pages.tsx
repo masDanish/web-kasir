@@ -1,6 +1,6 @@
 // Isi halaman daftar, rincian, dan formulir yang sama untuk item masuk, item keluar, dan transfer.
 import Link from "next/link";
-import { DetailLink, EmptyRow, Fact, Info, Pager, SearchForm } from "@/components/list-parts";
+import { DetailLink, EmptyRow, Fact, Info, Pager, SearchForm, Serials } from "@/components/list-parts";
 import { rp, tanggal, waktu } from "@/lib/core/format";
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft, NotebookPen, Pencil } from "lucide-react";
@@ -347,6 +347,7 @@ export async function DocDetail({
                         <div>
                           {l.item.name}
                           <small className="ipos-muted block">{l.item.code}</small>
+                          <Serials list={l.serialNos} />
                         </div>
                       </div>
                     </td>
@@ -505,7 +506,7 @@ export async function DocEdit({ type, params }: { type: FormType; params: Params
         date: localDate(d.date, branch.timezone),
         note: d.note ?? "",
         lines: d.lines.map((l) => {
-          const { code, name, imageVersion, units, baseUnit } = items.get(l.itemId)!;
+          const { code, name, imageVersion, units, baseUnit, useSerial } = items.get(l.itemId)!;
           return {
             itemId: l.itemId,
             code,
@@ -516,6 +517,8 @@ export async function DocEdit({ type, params }: { type: FormType; params: Params
             itemUnitId: l.itemUnitId,
             qty: l.qty.toString().replace(".", ","),
             cost: editable(l.cost.toFixed(2)),
+            useSerial,
+            serials: l.serialNos,
           };
         }),
       }}

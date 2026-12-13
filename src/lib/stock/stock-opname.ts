@@ -4,6 +4,7 @@ import { Prisma } from "../../generated/prisma/client";
 import { mappedAccounts, postJournal } from "../accounting/journal";
 import { advisoryLock } from "../core/lock";
 import { nextNumber } from "../core/numbering";
+import { lockSerials, serialsIn, serialsOut } from "./serial";
 import { lockStock, openDocument, StockError, stockIn, stockOut } from "./stock";
 import { checkStockItem, lockStockDraft, ownWarehouse, STOCK_DOC, type StockCtx } from "./stock-doc";
 import { itemAccounts, postAdjustmentJournal } from "./stock-journal";
@@ -20,6 +21,12 @@ export const opnameDiff = (l: {
   systemQty: Dec | null;
   countedAt: Date | null;
 }): Dec | null => (l.countedAt === null || l.systemQty === null ? null : l.qty.mul(l.conversion).sub(l.systemQty));
+
+/** Nomor seri yang tidak ditemukan dan yang lebih, dibanding catatan sistem saat barang dihitung. */
+export const serialDiff = (l: { serialNos: string[]; systemSerials: string[] }) => ({
+  missing: l.systemSerials.filter((n) => !l.serialNos.includes(n)),
+  extra: l.serialNos.filter((n) => !l.systemSerials.includes(n)),
+});
 
 /** Buka lembar opname untuk satu gudang. Tanggalnya waktu posting, jadi tidak bisa dipilih. */
 export async function createOpname(
@@ -61,12 +68,17 @@ export async function addOpnameItem(tx: Tx, ctx: StockCtx, id: number, itemUnitI
   const u = await tx.itemUnit.findUnique({ where: { id: itemUnitId }, include: { item: true } });
   if (!u) throw new StockError("Satuan item tidak ditemukan.");
   checkStockItem(u.item);
+  // barang berseri selalu dihitung per satuan dasar
+  const base = u.item.useSerial
+    ? await tx.itemUnit.findFirst({ where: { itemId: u.itemId, conversion: 1 } })
+    : { id: itemUnitId, conversion: u.conversion };
+  if (!base) throw new StockError(`Item ${u.item.code} belum punya satuan dasar.`);
   if (doc.lines.some((l) => l.itemId === u.itemId))
     throw new StockError(`Item ${u.item.code} sudah ada di lembar ini.`);
   if (doc.lines.length >= MAX_OPNAME_LINES)
     throw new StockError(`Maksimal ${MAX_OPNAME_LINES} barang per lembar. Buat lembar baru untuk sisanya.`);
   await tx.stockDocumentLine.create({
-    data: { stockDocumentId: id, itemId: u.itemId, itemUnitId, qty: 0, conversion: u.conversion },
+    data: { stockDocumentId: id, itemId: u.itemId, itemUnitId: base.id, qty: 0, conversion: base.conversion },
   });
   return { code: u.item.code };
 }
@@ -83,7 +95,6 @@ export async function loadOpnameItems(
     id: { notIn: doc.lines.map((l) => l.itemId) },
     active: true,
     type: "GOODS" as const,
-    useSerial: false,
     ...(categoryId ? { categoryId } : {}),
     balances: { some: { warehouseId: doc.toWarehouseId!, qty: { not: 0 } } },
     units: { some: { conversion: 1 } },
@@ -106,6 +117,7 @@ export type Counted = { lineId: number; systemQty: string; diff: string; counted
  * Simpan jumlah fisik satu barang dan catat stok sistem saat itu juga, di bawah kunci stok yang sama dengan penjualan:
  * penjualan yang sedang disimpan selesai lebih dulu (ikut tercatat) atau menunggu (tidak mengubah selisih).
  * itemUnitId: satuan yang dipakai menghitung bila berbeda dari satuan baris.
+ * serials: barang berseri dihitung dengan mendaftar nomor serinya; jumlahnya selalu sama dengan banyaknya nomor.
  */
 export async function countOpnameLine(
   tx: Tx,
@@ -114,15 +126,20 @@ export async function countOpnameLine(
   lineId: number,
   qty: string,
   itemUnitId: number | null = null,
+  serials: string[] = [],
 ): Promise<Counted> {
   const doc = await lockStockDraft(tx, ctx, "OPNAME", id);
   const line = doc.lines.find((l) => l.id === lineId);
   if (!line) throw new StockError("Baris tidak ditemukan, muat ulang halaman.");
   const unit = await tx.itemUnit.findFirst({
     where: { id: itemUnitId ?? line.itemUnitId, itemId: line.itemId },
-    select: { id: true, conversion: true, item: { select: { code: true } } },
+    select: { id: true, conversion: true, item: { select: { code: true, useSerial: true } } },
   });
   if (!unit) throw new StockError("Satuan item tidak ditemukan.");
+  const { useSerial } = unit.item;
+  if (!useSerial && serials.length > 0) throw new StockError(`Item ${unit.item.code} tidak memakai nomor seri.`);
+  if (useSerial && (!unit.conversion.eq(1) || !new D(qty).eq(serials.length)))
+    throw new StockError(`Item ${unit.item.code}: isi nomor seri barang yang ada, satu per satuan dasar.`);
   const base = new D(qty).mul(unit.conversion);
   if (!base.eq(base.toDecimalPlaces(4)))
     throw new StockError(`Item ${unit.item.code}: jumlah dalam satuan dasar maksimal 4 desimal.`);
@@ -132,9 +149,32 @@ export async function countOpnameLine(
   const systemQty =
     (await tx.stockBalance.findUnique({ where: { itemId_warehouseId: { itemId: line.itemId, warehouseId } } }))?.qty ??
     new D(0);
+  let systemSerials: string[] = [];
+  if (useSerial) {
+    await lockSerials(tx, [line.itemId]);
+    const known = await tx.itemSerial.findMany({
+      where: { itemId: line.itemId, status: "IN_STOCK", OR: [{ warehouseId }, { serialNo: { in: serials } }] },
+      select: { serialNo: true, warehouseId: true },
+      orderBy: { serialNo: "asc" },
+    });
+    const elsewhere = known.find((s) => s.warehouseId !== warehouseId);
+    if (elsewhere)
+      throw new StockError(
+        `Item ${unit.item.code}: nomor seri ${elsewhere.serialNo} tercatat di gudang lain. Pindahkan dengan Transfer dulu.`,
+      );
+    systemSerials = known.map((s) => s.serialNo);
+  }
   await tx.stockDocumentLine.update({
     where: { id: lineId },
-    data: { qty, itemUnitId: unit.id, conversion: unit.conversion, systemQty, countedAt },
+    data: {
+      qty,
+      itemUnitId: unit.id,
+      conversion: unit.conversion,
+      systemQty,
+      countedAt,
+      serialNos: serials,
+      systemSerials,
+    },
   });
   return {
     lineId,
@@ -149,7 +189,7 @@ export async function resetOpnameLine(tx: Tx, ctx: StockCtx, id: number, lineId:
   await lockStockDraft(tx, ctx, "OPNAME", id);
   const r = await tx.stockDocumentLine.updateMany({
     where: { id: lineId, stockDocumentId: id },
-    data: { qty: 0, systemQty: null, countedAt: null },
+    data: { qty: 0, systemQty: null, countedAt: null, serialNos: [], systemSerials: [] },
   });
   if (r.count === 0) throw new StockError("Baris tidak ditemukan, muat ulang halaman.");
 }
@@ -191,7 +231,34 @@ export async function postOpname(tx: Tx, ctx: StockCtx, id: number): Promise<{ n
       );
   }
 
-  const changed = counted.map((l) => ({ ...l, diff: opnameDiff(l)! })).filter((l) => !l.diff.isZero());
+  // barang berseri dikoreksi per nomor: yang hilang keluar dan yang lebih masuk, walau jumlahnya kebetulan sama.
+  // Nomor yang sudah terjual atau masuk lagi sejak dihitung tidak dikoreksi dua kali.
+  const serialLines = counted.filter((l) => items.get(l.itemId)!.useSerial);
+  await lockSerials(
+    tx,
+    serialLines.map((l) => l.itemId),
+  );
+  const now = await tx.itemSerial.findMany({
+    where: {
+      status: "IN_STOCK",
+      OR: serialLines.map((l) => {
+        const { missing, extra } = serialDiff(l);
+        return { itemId: l.itemId, serialNo: { in: [...missing, ...extra] } };
+      }),
+    },
+    select: { itemId: true, serialNo: true, warehouseId: true },
+  });
+  const changed = counted.flatMap((l): (typeof l & { diff: Dec; serials?: string[] })[] => {
+    if (!items.get(l.itemId)!.useSerial) return [{ ...l, diff: opnameDiff(l)! }].filter((x) => !x.diff.isZero());
+    const at = (n: string) => now.find((s) => s.itemId === l.itemId && s.serialNo === n)?.warehouseId ?? null;
+    const { missing, extra } = serialDiff(l);
+    const lost = missing.filter((n) => at(n) === warehouseId);
+    const found = extra.filter((n) => at(n) !== warehouseId); // yang sudah masuk gudang lain ditolak serialsIn
+    return [
+      { ...l, diff: new D(-lost.length), serials: lost },
+      { ...l, diff: new D(found.length), serials: found },
+    ].filter((x) => !x.diff.isZero());
+  });
   if (changed.length > 0) {
     const ref = { branch, refType: "OPNAME", refNo: doc.number, date };
     if (
@@ -202,6 +269,23 @@ export async function postOpname(tx: Tx, ctx: StockCtx, id: number): Promise<{ n
       ))
     )
       throw new StockError("Opname ini sudah diposting.");
+    const moved = changed.map((l) => ({
+      itemId: l.itemId,
+      warehouseId,
+      qty: l.diff.abs(),
+      serials: l.serials,
+      diff: l.diff,
+    }));
+    await serialsOut(
+      tx,
+      ref,
+      moved.filter((l) => l.serials && l.diff.lt(0)),
+    );
+    await serialsIn(
+      tx,
+      ref,
+      moved.filter((l) => l.serials && l.diff.gt(0)),
+    );
     const acc = await itemAccounts(
       tx,
       branch.id,
@@ -232,5 +316,5 @@ export async function postOpname(tx: Tx, ctx: StockCtx, id: number): Promise<{ n
   }
   await tx.stockDocumentLine.deleteMany({ where: { stockDocumentId: id, countedAt: null } });
   await tx.stockDocument.update({ where: { id }, data: { status: "POSTED", date } });
-  return { number: doc.number, changed: changed.length };
+  return { number: doc.number, changed: new Set(changed.map((l) => l.id)).size };
 }

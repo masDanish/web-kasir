@@ -775,6 +775,9 @@ model StockDocumentLine {
   conversion Decimal   @default(1) @db.Decimal(18, 4) // disalin saat transaksi
   countedAt  DateTime? // opname: saat qty fisik disimpan dan systemQty dicatat; kosong = belum dihitung
 
+  // --- Modul 10 ---
+  systemSerials String[] // opname: nomor seri menurut sistem saat barang dihitung
+
   @@index([stockDocumentId])
 }
 

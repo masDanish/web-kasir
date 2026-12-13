@@ -66,6 +66,7 @@ export function SerialDialog({
   source,
   onChange,
   onClose,
+  onDone,
 }: {
   name: string;
   need: number | null; // null = bebas
@@ -73,6 +74,7 @@ export function SerialDialog({
   source: SerialSource;
   onChange: (serials: string[]) => void;
   onClose: () => void;
+  onDone?: () => void; // opname: menyimpan, sedangkan Esc hanya menutup
 }) {
   const listId = useId();
   const [text, setText] = useState("");
@@ -121,7 +123,7 @@ export function SerialDialog({
     onChange([...value, ...fresh]);
   };
   const enter = async () => {
-    if (!q) return value.length > 0 && (need === null || value.length === need) ? onClose() : undefined;
+    if (!q) return value.length > 0 && (need === null || value.length === need) ? (onDone ?? onClose)() : undefined;
     if (source.kind === "type") return add([q]);
     // pemindai mengetik lebih cepat daripada daftarnya dimuat, jadi ditanyakan langsung
     let known = source.kind === "list" ? source.options : found.q === q ? found.serials : [];
@@ -219,8 +221,8 @@ export function SerialDialog({
       )}
       <div className="ipos-palette-foot items-center">
         <span>Enter tambah</span>
-        <button type="button" className="ipos-btn ipos-btn-primary ml-auto" onClick={onClose}>
-          Selesai
+        <button type="button" className="ipos-btn ipos-btn-primary ml-auto" onClick={onDone ?? onClose}>
+          {onDone ? "Simpan hitungan" : "Selesai"}
         </button>
       </div>
     </PosDialog>

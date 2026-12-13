@@ -12,6 +12,10 @@ export type CountLine = {
   systemQty: string | null; // satuan dasar, stok sistem saat dihitung
   diff: string | null; // satuan dasar; null = belum dihitung
   countedAt: string | null;
+  useSerial: boolean;
+  serials: string[];
+  missing: string[]; // nomor seri di sistem yang tidak ditemukan
+  extra: string[]; // nomor seri yang ditemukan tetapi tidak tercatat di gudang ini
 };
 
 /** Sidik hitungan. Dikirim bersama tombol posting supaya yang diposting sama dengan yang dilihat pengguna. */

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { EmptyRow, Fact, Info } from "@/components/list-parts";
+import { EmptyRow, Fact, Info, Serials } from "@/components/list-parts";
 import { rp, waktu } from "@/lib/core/format";
 import { notFound } from "next/navigation";
 import { ArrowLeft, NotebookPen } from "lucide-react";
@@ -9,13 +9,13 @@ import { ItemImage } from "@/components/item-image";
 import { Prisma } from "@/generated/prisma/client";
 import { can, requirePermission } from "@/lib/core/auth";
 import { prisma } from "@/lib/core/prisma";
-import { opnameDiff } from "@/lib/stock/stock-opname";
+import { opnameDiff, serialDiff } from "@/lib/stock/stock-opname";
 import { editorWarehouses, pageId } from "../../pembelian/editor-data";
 import { OPNAME } from "../kinds";
 import { angka, StockBadge, type Params } from "../pages";
 import { batalOpname, hapusOpname, muatBarang } from "./actions";
 import { NewOpname } from "./new-form";
-import { CountSheet } from "./sheet";
+import { CountSheet, SerialNotes } from "./sheet";
 
 const D = Prisma.Decimal;
 /** Selisih selalu bertanda, supaya lebih dan kurang tidak tertukar. */
@@ -55,6 +55,7 @@ export async function OpnameDetail({ params }: { params: Params }) {
             select: {
               code: true,
               name: true,
+              useSerial: true,
               image: { select: { updatedAt: true } },
               units: { include: { unit: true }, orderBy: [{ conversion: "asc" }, { id: "asc" }] },
             },
@@ -76,7 +77,9 @@ export async function OpnameDetail({ params }: { params: Params }) {
         where: { refType: "OPNAME", refNo: d.number },
         select: { stockLineId: true, value: true },
       });
-  const values = new Map(moves.map((m) => [m.stockLineId, m.value])); // satu barang satu mutasi
+  // barang berseri bisa punya dua mutasi: yang hilang dan yang lebih
+  const values = new Map<number | null, Prisma.Decimal>();
+  for (const m of moves) values.set(m.stockLineId, (values.get(m.stockLineId) ?? new D(0)).add(m.value));
   const total = moves.reduce((s, m) => s.add(m.value), new D(0));
   const journal =
     !draft && allow("jurnal.view")
@@ -88,6 +91,7 @@ export async function OpnameDetail({ params }: { params: Params }) {
   const lines = d.lines.map((l) => ({
     ...l,
     diff: opnameDiff(l),
+    ...serialDiff(l),
     base: l.item.units.find((u) => u.conversion.eq(1))?.unit.name ?? "",
     value: values.get(l.id) ?? new D(0),
   }));
@@ -141,6 +145,8 @@ export async function OpnameDetail({ params }: { params: Params }) {
                           <div>
                             {l.item.name}
                             <small className="ipos-muted block">{l.item.code}</small>
+                            <Serials list={l.serialNos} />
+                            <SerialNotes missing={l.missing} extra={l.extra} />
                           </div>
                         </div>
                       </td>
@@ -241,6 +247,10 @@ export async function OpnameDetail({ params }: { params: Params }) {
             systemQty: l.systemQty?.toString() ?? null,
             diff: l.diff?.toString() ?? null,
             countedAt: l.countedAt?.toISOString() ?? null,
+            useSerial: l.item.useSerial,
+            serials: l.serialNos,
+            missing: l.missing,
+            extra: l.extra,
           }))}
         />
       )}

@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import type { Result } from "@/components/action-form";
 import { readKey, readVoidReason } from "@/lib/purchase/purchase";
+import { readSerials } from "@/lib/stock/serial";
 import { StockError } from "@/lib/stock/stock";
 import { deleteStockDraft, lockStockDraft, readNote, readStockQty, voidStockDoc } from "@/lib/stock/stock-doc";
 import {
@@ -66,7 +67,13 @@ export async function tambahBarang(id: number, itemUnitId: number): Promise<Resu
   return toResult(res);
 }
 
-export async function hitungBarang(id: number, lineId: number, qty: string, itemUnitId: number): Promise<Result> {
+export async function hitungBarang(
+  id: number,
+  lineId: number,
+  qty: string,
+  itemUnitId: number,
+  serials: string[] = [],
+): Promise<Result> {
   const res = await runStock("opname.create", async (tx, ctx) => {
     await countOpnameLine(
       tx,
@@ -75,6 +82,7 @@ export async function hitungBarang(id: number, lineId: number, qty: string, item
       readId(lineId),
       readStockQty(qty, "Jumlah fisik", true),
       readId(itemUnitId),
+      readSerials(serials, "Barang ini"),
     );
     return { message: "Tersimpan." };
   });

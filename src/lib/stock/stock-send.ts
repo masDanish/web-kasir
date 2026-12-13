@@ -80,6 +80,7 @@ export async function postTransfer(tx: Tx, ctx: StockCtx, id: number): Promise<{
       toWarehouseId,
       qty: l.baseQty,
       stockLineId: l.lineId,
+      serials: l.serials,
     })),
   });
   await tx.stockDocument.update({
@@ -135,6 +136,7 @@ export async function receiveTransfer(tx: Tx, ctx: StockCtx, id: number): Promis
       toWarehouseId,
       qty: l.qty.mul(l.conversion),
       stockLineId: l.id,
+      serials: l.serialNos,
       preferLayer: { refType: SEND, refNo: doc.number, unitCost: new D(0) },
     })),
   });

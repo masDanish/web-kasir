@@ -1,4 +1,5 @@
 // Pencarian item dan pratinjau untuk layar persediaan. Hanya membaca.
+import { createHash } from "node:crypto";
 import { Prisma } from "../../generated/prisma/client";
 import { searchItems } from "../catalog/item-search";
 import { prisma } from "../core/prisma";
@@ -18,6 +19,7 @@ export type StockItem = {
   exact: boolean;
   blocked: string | null; // alasan item tidak bisa dipakai di dokumen persediaan
   info: string;
+  useSerial: boolean;
 };
 
 /** Item untuk formulir persediaan, urut sesuai itemIds. */
@@ -39,11 +41,9 @@ export async function stockItems(db: Tx, itemIds: number[], warehouseId: number 
       ? "nonaktif"
       : i.type !== "GOODS"
         ? "bukan barang, tidak punya stok"
-        : i.useSerial
-          ? "bernomor seri, belum didukung"
-          : !base
-            ? "belum punya satuan"
-            : null;
+        : !base
+          ? "belum punya satuan"
+          : null;
     const stock =
       warehouseId === null
         ? ""
@@ -55,6 +55,7 @@ export async function stockItems(db: Tx, itemIds: number[], warehouseId: number 
         name: i.name,
         imageVersion: i.image?.updatedAt.getTime() ?? null,
         blocked,
+        useSerial: i.useSerial,
         exact: false,
         baseUnit: base?.unit.name ?? "",
         info: `${base?.unit.name ?? "-"}${stock}`,
@@ -118,7 +119,7 @@ export async function quoteStock(
 /** Sidik isi draf. Dikirim bersama tombol posting supaya yang diposting sama dengan yang dilihat pengguna. */
 export const draftStamp = (
   d: Pick<StockDoc, "date" | "fromWarehouseId" | "toWarehouseId"> & {
-    lines: { itemUnitId: number; qty: Prisma.Decimal; cost: Prisma.Decimal }[];
+    lines: { itemUnitId: number; qty: Prisma.Decimal; cost: Prisma.Decimal; serialNos: string[] }[];
   },
 ) =>
   [
@@ -126,4 +127,7 @@ export const draftStamp = (
     d.fromWarehouseId,
     d.toWarehouseId,
     ...d.lines.map((l) => `${l.itemUnitId}:${l.qty}:${l.cost}`),
+    createHash("sha1")
+      .update(JSON.stringify(d.lines.map((l) => l.serialNos)))
+      .digest("hex"),
   ].join("|");
