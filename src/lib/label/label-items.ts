@@ -57,33 +57,46 @@ export type LabelHit = {
   itemId: number;
   code: string;
   name: string;
-  units: (LabelItem & { name: string })[];
+  units: LabelItem[];
   defaultUnitId: number;
   exact: boolean;
   blocked: string | null;
   info: string;
 };
 
-/** Cari item untuk dicetak labelnya. Satuan yang barcodenya dipindai langsung terpilih. */
-export async function labelSearch(q: string): Promise<LabelHit[]> {
-  const hits = await searchItems(q, { limit: 20 });
+type Found = { itemId: number; code: string; name: string; scannedUnitRowId: number | null; rank?: string };
+async function toHits(found: Found[]): Promise<LabelHit[]> {
   const rows = await labelItems(
     prisma,
-    hits.map((h) => h.itemId),
+    found.map((f) => f.itemId),
   );
-  return hits.map((h) => {
-    const units = rows.filter((r) => r.itemId === h.itemId);
+  return found.map((f) => {
+    const units = rows.filter((r) => r.itemId === f.itemId);
     return {
-      itemId: h.itemId,
-      code: h.code,
-      name: h.name,
+      itemId: f.itemId,
+      code: f.code,
+      name: f.name,
       units,
-      defaultUnitId: h.scannedUnitRowId ?? units[0]?.itemUnitId ?? 0,
-      exact: h.rank === "barcode" || h.rank === "code",
+      defaultUnitId: f.scannedUnitRowId ?? units[0]?.itemUnitId ?? 0,
+      exact: f.rank === "barcode" || f.rank === "code",
       blocked: units.length === 0 ? "belum punya satuan" : null,
       info: units.map((u) => u.unit).join(", "),
     };
   });
+}
+
+/** Cari item untuk dicetak labelnya. Satuan yang barcodenya dipindai langsung terpilih. */
+export const labelSearch = async (q: string) => toHits(await searchItems(q, { limit: 20 }));
+
+/** Satu item dari tautan di daftar item. null = tidak ada, nonaktif, atau belum punya satuan. */
+export async function labelHit(itemId: number): Promise<LabelHit | null> {
+  const item = await prisma.item.findFirst({
+    where: { id: itemId, active: true },
+    select: { id: true, code: true, name: true },
+  });
+  if (!item) return null;
+  const [hit] = await toHits([{ ...item, itemId: item.id, scannedUnitRowId: null }]);
+  return hit.blocked ? null : hit;
 }
 
 export const toSize = (t: LabelTemplate): LabelSize =>

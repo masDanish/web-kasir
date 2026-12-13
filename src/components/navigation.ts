@@ -12,6 +12,7 @@ export const NAVIGATION: NavSection[] = [
     links: [
       { label: "Item", href: "/item", icon: "item", permission: "item.view" },
       { label: "Promo", href: "/promo", icon: "promo", permission: "promo.view" },
+      { label: "Cetak Barcode", href: "/label", icon: "label", permission: "label.view" },
       { label: "Supplier", href: "/supplier", icon: "supplier", permission: "supplier.view" },
       { label: "Pelanggan", href: "/pelanggan", icon: "customer", permission: "pelanggan.view" },
       { label: "Grup Pelanggan", href: "/grup", icon: "customerGroup", permission: "grup.view" },

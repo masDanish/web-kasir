@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { rp } from "@/lib/core/format";
-import { CircleDollarSign, Image as ImageIcon, Layers, Percent, Ruler, ScrollText } from "lucide-react";
+import { Barcode, CircleDollarSign, Image as ImageIcon, Layers, Percent, Ruler, ScrollText } from "lucide-react";
 import { ActionForm } from "@/components/action-form";
 import { AppShell } from "@/components/app-shell";
 import { DataTable } from "@/components/data-table";
@@ -25,6 +25,7 @@ async function Isi({ searchParams }: { searchParams: SP }) {
   const canCreate = can(perms, "item.create");
   const canUpdate = can(perms, "item.update");
   const canDelete = can(perms, "item.delete");
+  const canLabel = can(perms, "label.view");
 
   const sp = await searchParams;
   const { q, page } = readParams(sp);
@@ -97,6 +98,11 @@ async function Isi({ searchParams }: { searchParams: SP }) {
                 <IconLink href={`/item/${r.id}/foto`} label="Gambar">
                   <ImageIcon size={15} />
                 </IconLink>
+                {canLabel && (
+                  <IconLink href={`/label?item=${r.id}`} label="Cetak barcode">
+                    <Barcode size={15} />
+                  </IconLink>
+                )}
                 {r.type === "ASSEMBLY" && (
                   <IconLink href={`/item/${r.id}/rakitan`} label="Komponen">
                     <Layers size={15} />

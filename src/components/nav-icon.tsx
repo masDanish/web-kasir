@@ -5,6 +5,7 @@ import {
   ArrowUpFromLine,
   BanknoteArrowDown,
   BanknoteArrowUp,
+  Barcode,
   BellRing,
   BookOpen,
   Boxes,
@@ -73,6 +74,7 @@ const ICONS = {
   // master data
   item: Package,
   promo: Percent,
+  label: Barcode,
   supplier: Truck,
   customer: Users,
   sales: Handshake,
