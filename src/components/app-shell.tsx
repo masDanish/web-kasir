@@ -52,6 +52,8 @@ const navigation: NavSection[] = [
     { label: "Item Keluar", href: "/persediaan/keluar", icon: "stockOut", permission: "itemkeluar.view" },
     { label: "Transfer Gudang", href: "/persediaan/transfer", icon: "transfer", permission: "transfer.view" },
     { label: "Stok Opname", href: "/persediaan/opname", icon: "opname", permission: "opname.view" },
+    { label: "Stok Minimum", href: "/persediaan/minimum", icon: "lowStock", permission: "stokminimum.view" },
+    { label: "Mutasi Stok", href: "/persediaan/mutasi", icon: "stockControl", permission: "mutasi.view" },
     { label: "Saldo Awal Item", href: "/saldo-awal", icon: "▤", permission: "saldoawal.view" },
   ]},
   { title: "Akuntansi", links: [

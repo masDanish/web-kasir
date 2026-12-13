@@ -6,6 +6,7 @@ import { localDate } from "../src/lib/opening";
 import { prisma } from "../src/lib/prisma";
 import { parseSale, postSale } from "../src/lib/pos-sale";
 import { openShift } from "../src/lib/shift";
+import { countLowStock, listLowStock, listMutation, totalMutation } from "../src/lib/stock-report";
 import { addOpnameItem, countOpnameLine, createOpname, loadOpnameItems, opnameDiff, postOpname, resetOpnameLine } from "../src/lib/stock-opname";
 import { verifyBalances, verifyLayers } from "../src/lib/stock";
 import { deleteStockDraft, parseStockDraft, postItemIn, postItemOut, saveStockDraft, voidStockDoc, type FormType, type StockCtx } from "../src/lib/stock-doc";
@@ -188,6 +189,41 @@ async function ujiOpname(d: Data) {
   cek("dihitung dalam dus", dus.diff, punya.neg().add(24));
   await tolak("satuan milik item lain", () => tx((t) => countOpnameLine(t, ctx, o6.id, barisA, "1", b.dus)), "Satuan item tidak ditemukan");
 }
+async function ujiLaporan(d: Data) {
+  console.log("\n== Laporan ==");
+  const { A, barang } = d;
+  const cab = A.ctx.branch.id;
+  const semua = { branchId: cab, warehouseId: null, categoryId: null, q: "" };
+  const hal = { skip: 0, take: 100 };
+  const awal = { from: new Date(0), toExclusive: new Date(Date.now() + 86_400_000) };
+  const rows = await listMutation(prisma, semua, awal, hal);
+  const total = await totalMutation(prisma, semua, awal);
+  cek("mutasi: nilai akhir = nilai stok", new Prisma.Decimal(total.endValue).toFixed(2), await nilaiStok(cab));
+  const saldoAkhir = await prisma.stockBalance.groupBy({ by: ["itemId"], where: { warehouse: { branchId: cab } }, _sum: { qty: true } });
+  cek("mutasi: stok akhir = saldo tersimpan", rows.filter((r) => !new Prisma.Decimal(r.endQty).eq(saldoAkhir.find((s) => s.itemId === r.id)?._sum.qty ?? 0)).length, 0);
+  // dipotong di tengah: akhir periode pertama = awal periode kedua
+  const semuaMutasi = await prisma.stockMovement.findMany({ where: { warehouse: { branchId: cab } }, orderBy: { date: "asc" }, select: { date: true } });
+  const tengah = semuaMutasi[Math.floor(semuaMutasi.length / 2)].date;
+  const satu = await totalMutation(prisma, semua, { from: awal.from, toExclusive: tengah });
+  const dua = await totalMutation(prisma, semua, { from: tengah, toExclusive: awal.toExclusive });
+  cek("mutasi: akhir periode 1 = awal periode 2", satu.endValue, dua.openValue);
+  const sebelum = await prisma.stockMovement.aggregate({ _sum: { value: true }, where: { warehouse: { branchId: cab }, date: { lt: tengah } } });
+  cek("mutasi: batas waktu sama dengan Prisma", new Prisma.Decimal(satu.endValue).toFixed(2), new Prisma.Decimal(sebelum._sum.value ?? 0).toFixed(2));
+  const perGudang = await Promise.all((await prisma.warehouse.findMany({ where: { branchId: cab } })).map((w) => totalMutation(prisma, { ...semua, warehouseId: w.id }, awal)));
+  cek("mutasi: jumlah per gudang = semua gudang", perGudang.reduce((s, t) => s.add(t.endValue), new Prisma.Decimal(0)).toFixed(2), new Prisma.Decimal(total.endValue).toFixed(2));
+
+  const a = barang[0];
+  const punya = new Prisma.Decimal((await prisma.stockBalance.aggregate({ _sum: { qty: true }, where: { itemId: a.id, warehouse: { branchId: cab, isTransit: false } } }))._sum.qty ?? 0);
+  const rendah = async (min: Prisma.Decimal, q = a.code) => {
+    await prisma.item.update({ where: { id: a.id }, data: { minStock: min } });
+    const f = { ...semua, q };
+    const r = await listLowStock(prisma, f, hal);
+    return `${await countLowStock(prisma, f)} ${r[0]?.short ?? "-"}`;
+  };
+  cek("minimum: stok sama dengan batas belum masuk", await rendah(punya), "0 -");
+  cek("minimum: kurang 1,5", await rendah(punya.add("1.5")), "1 1.5000");
+  cek("pencarian % dan _ apa adanya", await rendah(punya.add(1), "%_"), "0 -");
+}
 async function ujiTransfer(d: Data) {
   console.log("\n== Transfer ==");
   const { A, B, barang } = d;
@@ -294,6 +330,7 @@ async function main() {
   await ujiMasukKeluar(d);
   await ujiOpname(d);
   await ujiTransfer(d);
+  await ujiLaporan(d);
   const ids = d.barang.map((b) => b.id);
   cek("saldo = jumlah mutasi", (await verifyBalances(prisma, ids)).length, 0);
   cek("lapisan = saldo", (await verifyLayers(prisma, ids)).length, 0);

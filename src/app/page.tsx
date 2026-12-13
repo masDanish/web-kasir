@@ -5,6 +5,7 @@ import { TableCard } from "@/components/data-table";
 import { Skeleton } from "@/components/skeleton";
 import { requireBranch } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { countLowStock, listLowStock } from "@/lib/stock-report";
 
 async function DashboardData() {
   const { branch } = await requireBranch();
@@ -13,8 +14,9 @@ async function DashboardData() {
   const end = new Date(start); end.setDate(end.getDate() + 1);
   const yesterdayStart = new Date(start); yesterdayStart.setDate(yesterdayStart.getDate() - 1);
   const yesterdayEnd = new Date(start);
+  const everywhere = { branchId: branch.id, warehouseId: null, categoryId: null, q: "" };
 
-  const [sales, yesterdaySales, itemCount, items, overdue] = await Promise.all([
+  const [sales, yesterdaySales, itemCount, lowRows, lowCount, overdue] = await Promise.all([
     prisma.document.aggregate({
       where: { branchId: branch.id, type: { in: ["SALE", "POS_SALE"] }, status: "POSTED", date: { gte: start, lt: end } },
       _sum: { total: true }, _count: { _all: true },
@@ -24,11 +26,8 @@ async function DashboardData() {
       _sum: { total: true }, _count: { _all: true },
     }),
     prisma.item.count({ where: { active: true } }),
-    prisma.item.findMany({
-      where: { active: true, type: "GOODS" },
-      include: { balances: { where: { warehouse: { branchId: branch.id } } } },
-      orderBy: { name: "asc" },
-    }),
+    listLowStock(prisma, everywhere, { skip: 0, take: 5 }),
+    countLowStock(prisma, everywhere),
     prisma.document.findMany({
       where: { branchId: branch.id, type: "SALE", status: "POSTED", dueDate: { lt: now }, customerId: { not: null } },
       include: { customer: true, allocations: true },
@@ -42,10 +41,8 @@ async function DashboardData() {
   // selisih terhadap kemarin dalam persen; null bila kemarin tidak ada penjualan (tidak bisa dibandingkan)
   const delta = yesterdayTotal === 0 ? null : ((todayTotal - yesterdayTotal) / yesterdayTotal) * 100;
 
-  const lowStock = items.map((item) => {
-    const stock = item.balances.reduce((sum, balance) => sum + Number(balance.qty), 0);
-    return { id: item.id, name: item.name, stock, minimum: Number(item.minStock) };
-  }).filter((item) => item.stock < item.minimum).slice(0, 5);
+  // daftarnya hanya 5 teratas, jumlahnya dari semua barang
+  const lowStock = lowRows.map((r) => ({ id: r.id, name: r.name, stock: Number(r.stock), minimum: Number(r.minimum) }));
 
   const overdueRows = overdue.map((doc) => ({
     number: doc.number, customer: doc.customer?.name ?? "Pelanggan",
@@ -99,9 +96,9 @@ async function DashboardData() {
         <div className="ipos-stat">
           <div className="ipos-stat-top">
             <div className="ipos-stat-label">Di bawah stok minimum</div>
-            <span className={`ipos-stat-chip ${lowStock.length ? "ipos-stat-chip-danger" : "ipos-stat-chip-success"}`}><AlertTriangle size={16} /></span>
+            <span className={`ipos-stat-chip ${lowCount ? "ipos-stat-chip-danger" : "ipos-stat-chip-success"}`}><AlertTriangle size={16} /></span>
           </div>
-          <div className={`ipos-stat-value ipos-stat-value-calm ${lowStock.length ? "ipos-danger-text" : ""}`}>{lowStock.length}</div>
+          <div className={`ipos-stat-value ipos-stat-value-calm ${lowCount ? "ipos-danger-text" : ""}`}>{lowCount.toLocaleString("id-ID")}</div>
           <div className="ipos-stat-note">Dari {itemCount.toLocaleString("id-ID")} item aktif</div>
         </div>
       </div>
