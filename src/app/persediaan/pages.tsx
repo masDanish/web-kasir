@@ -49,7 +49,7 @@ export async function DocList({
   type,
   searchParams,
 }: {
-  type: StockDocType;
+  type: FormType | "OPNAME";
   searchParams: Promise<Awaited<SP> & { menunggu?: string | string[] }>;
 }) {
   const kind = type === "OPNAME" ? OPNAME : KINDS[type];

@@ -17,12 +17,13 @@ type Tx = Prisma.TransactionClient;
 
 export type StockCtx = { branch: BranchRef; userId: number };
 export type FormType = "ITEM_IN" | "ITEM_OUT" | "TRANSFER";
-export type StockDocType = FormType | "OPNAME";
+export type StockDocType = FormType | "OPNAME" | "POINT_REDEEM";
 export const STOCK_DOC: Record<StockDocType, { label: string; numberCode: string }> = {
   ITEM_IN: { label: "Item masuk", numberCode: "IM" },
   ITEM_OUT: { label: "Item keluar", numberCode: "IK" },
   TRANSFER: { label: "Transfer", numberCode: "TR" },
   OPNAME: { label: "Opname", numberCode: "OP" },
+  POINT_REDEEM: { label: "Tukar poin", numberCode: "TP" },
 };
 export const MAX_STOCK_LINES = 200;
 
@@ -344,13 +345,13 @@ export async function postItemOut(tx: Tx, ctx: StockCtx, id: number): Promise<{ 
 }
 
 /**
- * Batalkan item masuk, item keluar, atau opname: stok dan jurnal dibalik bertanggal sekarang.
+ * Batalkan item masuk, item keluar, opname, atau barang tukar poin: stok dan jurnal dibalik bertanggal sekarang.
  * Ditolak mesin stok bila barang yang dulu masuk sudah terpakai.
  */
 export async function voidStockDoc(
   tx: Tx,
   ctx: StockCtx,
-  type: "ITEM_IN" | "ITEM_OUT" | "OPNAME",
+  type: "ITEM_IN" | "ITEM_OUT" | "OPNAME" | "POINT_REDEEM",
   id: number,
   reason: string,
 ): Promise<void> {

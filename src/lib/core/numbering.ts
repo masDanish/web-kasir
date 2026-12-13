@@ -15,6 +15,7 @@ export const TYPES = [
   ["IK", "Item keluar", "IK"],
   ["TR", "Transfer gudang", "TRF"],
   ["OP", "Stok opname", "OP"],
+  ["TP", "Tukar poin", "TP"],
   ["KASI", "Kas masuk", "KSIN"],
   ["KASO", "Kas keluar", "KASO"],
   ["KASTR", "Transfer kas", "KASTR"],

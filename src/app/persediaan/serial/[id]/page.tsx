@@ -25,6 +25,7 @@ const PAGES: Record<string, [path: string, menu: string]> = {
   ITEM_OUT: ["/persediaan/keluar", "itemkeluar"],
   OPNAME: ["/persediaan/opname", "opname"],
   TRANSFER: ["/persediaan/transfer", "transfer"],
+  POINT_REDEEM: ["/poin/tukar", "poin"],
   TRANSFER_TERIMA: ["/persediaan/transfer", "transfer"],
 };
 

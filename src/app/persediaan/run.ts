@@ -2,6 +2,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { apiContext } from "@/lib/core/auth";
 import { JournalError } from "@/lib/accounting/journal";
 import { prisma } from "@/lib/core/prisma";
+import { PosError } from "@/lib/pos/pos-pricing";
 import { PurchaseError } from "@/lib/purchase/purchase";
 import { StockError } from "@/lib/stock/stock";
 import type { StockCtx } from "@/lib/stock/stock-doc";
@@ -20,8 +21,9 @@ export async function runStock<T extends object>(
   try {
     return { ok: true, ...(await prisma.$transaction((tx) => fn(tx, ctx), { timeout: 60_000, maxWait: 10_000 })) };
   } catch (e) {
+    // tukar poin memakai penolakan PosError;
     // tanggal, uang, dan alasan batal memakai pembaca yang sama dengan pembelian, jadi PurchaseError juga wajar di sini
-    if (e instanceof StockError || e instanceof PurchaseError || e instanceof JournalError)
+    if (e instanceof StockError || e instanceof PosError || e instanceof PurchaseError || e instanceof JournalError)
       return { ok: false, message: e.message };
     throw e;
   }

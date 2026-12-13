@@ -12,12 +12,14 @@ export function PartySelect({
   current,
   href,
   onPick,
+  endpoint = "/api/keuangan/pihak",
 }: {
   kind: "supplier" | "pelanggan";
   label: string;
   current: string | null;
   href?: string;
   onPick?: (row: PickRow) => void;
+  endpoint?: string;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -37,9 +39,7 @@ export function PartySelect({
       >
         <UserRound size={15} /> {current ?? `Pilih ${label.toLowerCase()}`}
       </button>
-      {open && (
-        <Picker label={label} kind={kind} endpoint="/api/keuangan/pihak" onClose={() => setOpen(false)} onPick={pick} />
-      )}
+      {open && <Picker label={label} kind={kind} endpoint={endpoint} onClose={() => setOpen(false)} onPick={pick} />}
     </div>
   );
 }

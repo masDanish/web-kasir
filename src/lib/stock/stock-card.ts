@@ -116,6 +116,7 @@ const BASE_LABEL: Record<string, string> = {
   ITEM_OUT: "Item keluar",
   OPNAME: "Stok opname",
   TRANSFER: "Transfer gudang",
+  POINT_REDEEM: "Tukar poin",
   TRANSFER_TERIMA: "Terima transfer antar cabang",
   PO_DP: "DP pesanan beli",
   PO_DP_RETURN: "Pengembalian DP pesanan beli",
