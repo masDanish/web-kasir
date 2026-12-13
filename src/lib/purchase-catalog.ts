@@ -46,3 +46,14 @@ export async function purchaseSearch(branchId: number, q: string): Promise<Purch
   const scanned = new Map(hits.map((h) => [h.itemId, h.scannedUnitRowId]));
   return (await purchaseItems(prisma, branchId, hits.map((h) => h.itemId))).map((i) => ({ ...i, defaultUnitId: scanned.get(i.itemId) ?? i.defaultUnitId }));
 }
+
+/** Supplier aktif untuk dialog pencarian. */
+export async function supplierOptions(text: string): Promise<{ id: number; name: string; info: string }[]> {
+  const q = text.trim().slice(0, 100);
+  const like = { contains: q, mode: "insensitive" as const };
+  const rows = await prisma.supplier.findMany({
+    where: { active: true, ...(q ? { OR: [{ code: like }, { name: like }, { phone: like }] } : {}) },
+    orderBy: [{ name: "asc" }, { id: "asc" }], take: 20,
+  });
+  return rows.map((s) => ({ id: s.id, name: s.name, info: [s.code, s.phone, s.creditDays ? `kredit ${s.creditDays} hari` : "tunai"].filter(Boolean).join(" · ") }));
+}

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { ArrowLeft, Pencil, Undo2 } from "lucide-react";
+import { ArrowLeft, Pencil, Undo2, Wallet } from "lucide-react";
 import { ActionForm } from "@/components/action-form";
 import { AppShell } from "@/components/app-shell";
 import { ItemImage } from "@/components/item-image";
@@ -36,7 +36,7 @@ async function Isi({ params }: { params: Params }) {
       source: { include: { lines: { orderBy: { lineNo: "asc" } }, sales: { orderBy: { position: "asc" } } } },
       sales: { include: { salesperson: { select: { name: true } } }, orderBy: { position: "asc" } },
       lines: { include: { item: { select: { code: true, name: true, image: { select: { updatedAt: true } } } }, itemUnit: { include: { unit: true } } }, orderBy: { lineNo: "asc" } },
-      allocations: { include: { payment: { include: { bank: { select: { name: true } }, user: { select: { username: true } } } } }, orderBy: { paymentId: "asc" } },
+      allocations: { include: { payment: { include: { bank: { select: { name: true } }, user: { select: { username: true } }, reversedBy: { select: { id: true } } } } }, orderBy: { paymentId: "asc" } },
       derived: { where: { type: "SALES_RETURN" }, select: { id: true, number: true, date: true, status: true, total: true }, orderBy: { id: "asc" } },
     },
   });
@@ -50,6 +50,7 @@ async function Isi({ params }: { params: Params }) {
   const banks = draft ? await prisma.bank.findMany({ where: { active: true }, select: { id: true, name: true }, orderBy: { name: "asc" } }) : [];
   const journal = !draft && allow("jurnal.view") ? await prisma.journal.findFirst({ where: { branchId: branch.id, refType: "SALE", refNo: d.number }, select: { id: true } }) : null;
   const hasReturn = d.derived.some((r) => r.status === "POSTED");
+  const settled = d.allocations.some((a) => a.payment.clientKey && !a.payment.reversedBy);
 
   return (
     <div className="flex flex-col gap-5">
@@ -90,6 +91,7 @@ async function Isi({ params }: { params: Params }) {
             </div>
           )}
           {d.status === "POSTED" && allow("returjual.create") && <div><Link href={`/penjualan/retur/baru?faktur=${d.id}`} className="ipos-btn"><Undo2 size={14} /> Retur barang</Link></div>}
+          {due.balance.gt(0) && allow("bayarpiutang.create") && <div><Link href={`/penjualan/pembayaran/baru?faktur=${d.id}`} className="ipos-btn"><Wallet size={14} /> Terima pembayaran</Link></div>}
           {journal && <p><Link href={`/jurnal/${journal.id}`} className="ipos-link">Lihat jurnal</Link></p>}
         </div>
       </section>
@@ -105,16 +107,16 @@ async function Isi({ params }: { params: Params }) {
         <section className="ipos-card">
           <div className="ipos-card-title">Tagihan</div>
           <div className="ipos-card-body flex flex-col gap-4">
-            <p>Total: <b>{rp(due.total)}</b> · Dipotong DP: <b>{rp(due.deposit)}</b> · Diterima: <b>{rp(due.paid)}</b> · Dipotong retur: <b>{rp(due.returned)}</b> · Sisa piutang: <b>{rp(due.balance)}</b></p>
+            <p>Total: <b>{rp(due.total)}</b> · Dipotong DP: <b>{rp(due.deposit)}</b> · Diterima: <b>{rp(due.paid)}</b> · Potongan: <b>{rp(due.discount)}</b> · Dipotong retur: <b>{rp(due.returned)}</b> · Sisa piutang: <b>{rp(due.balance)}</b></p>
             {d.allocations.length > 0 && (
               <div className="ipos-table-wrap ipos-table-scroll">
                 <table className="ipos-table" aria-label="Pembayaran">
-                  <thead><tr><th>Nomor</th><th>Waktu</th><th>Jenis</th><th>Cara bayar</th><th>Referensi</th><th>Oleh</th><th className="text-right">Nilai (Rp)</th></tr></thead>
+                  <thead><tr><th>Nomor</th><th>Waktu</th><th>Jenis</th><th>Cara bayar</th><th>Referensi</th><th>Oleh</th><th className="text-right">Nilai (Rp)</th><th className="text-right">Potongan (Rp)</th></tr></thead>
                   <tbody>
-                    {d.allocations.map(({ payment: p, amount }) => (
+                    {d.allocations.map(({ payment: p, amount, discount }) => (
                       <tr key={p.id}>
-                        <td>{p.number}</td><td>{waktu(p.date, branch.timezone)}</td><td>{p.direction === "IN" ? "Pembayaran" : "Uang kembali"}</td>
-                        <td>{[METHOD_LABEL[p.method], p.bank?.name].filter(Boolean).join(" ")}</td><td>{p.reference ?? "-"}</td><td>{p.user.username}</td><td className="num">{rp(amount)}</td>
+                        <td>{p.clientKey && allow("bayarpiutang.view") ? <Link href={`/penjualan/pembayaran/${p.id}`} className="ipos-link">{p.number}</Link> : p.number}</td><td>{waktu(p.date, branch.timezone)}</td><td>{p.direction === "IN" ? "Pembayaran" : "Uang kembali"}</td>
+                        <td>{[METHOD_LABEL[p.method], p.bank?.name].filter(Boolean).join(" ")}</td><td>{p.reference ?? "-"}</td><td>{p.user.username}</td><td className="num">{rp(amount)}</td><td className="num">{rp(discount)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -130,7 +132,7 @@ async function Isi({ params }: { params: Params }) {
         <section className="ipos-card max-w-3xl">
           <div className="ipos-card-title">Batalkan faktur</div>
           <div className="ipos-card-body flex flex-col gap-4">
-            {hasReturn ? <p>Faktur ini sudah punya retur. Batalkan returnya lebih dulu.</p> : <>
+            {hasReturn ? <p>Faktur ini sudah punya retur. Batalkan returnya lebih dulu.</p> : settled ? <p>Faktur ini sudah punya pelunasan. Batalkan pelunasannya lebih dulu.</p> : <>
               <p>Barang kembali ke gudang, jurnal dibalik, dan DP serta sisa pesanan dikembalikan.</p>
               <ActionForm action={batalFaktur} label="Batalkan faktur">
                 <input type="hidden" name="id" value={d.id} />
