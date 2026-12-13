@@ -3,16 +3,22 @@
 import Link from "next/link";
 import { useState } from "react";
 import {
+  ArrowLeftRight,
+  BellRing,
   BookOpen,
   Building2,
   ChevronDown,
+  ClipboardCheck,
   ClipboardList,
   Clock,
   CreditCard,
   FileText,
   Hash,
   History,
+  ListChecks,
   Package,
+  PackageMinus,
+  PackagePlus,
   Percent,
   LayoutDashboard,
   MapPin,
@@ -41,6 +47,7 @@ const iconMap: Record<string, LucideIcon> = {
   item: Package, promo: Percent, category: Tags, brand: Tag, bank: CreditCard, emoney: Wallet,
   account: BookOpen, settings: Settings, user: UserCog, role: UsersRound,
   company: Building2, transactionNumber: Hash, shift: Clock, cashier: ScanBarcode, purchaseOrder: ClipboardList, purchaseInvoice: FileText, purchaseReturn: Undo2, priceHistory: History,
+  stockIn: PackagePlus, stockOut: PackageMinus, opname: ClipboardCheck, transfer: ArrowLeftRight, lowStock: BellRing, stockControl: ListChecks,
 };
 
 function NavItem({ link, active }: { link: NavLink; active: string }) {

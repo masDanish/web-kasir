@@ -1,0 +1,201 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useId, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { AlertCircle, LoaderCircle, Trash2 } from "lucide-react";
+import { ItemImage } from "@/components/item-image";
+import type { StockItem, StockQuote, StockUnit } from "@/lib/stock-catalog";
+import type { FormType } from "@/lib/stock-doc";
+import { editable, readPrice, readQty, rupiah } from "../pembelian/input";
+import { ItemSearch } from "../pembelian/item-search";
+import { simpanDokumen } from "./actions";
+import { KINDS } from "./kinds";
+
+export type StockLine = { itemId: number; code: string; name: string; imageVersion: number | null; units: StockUnit[]; baseUnit: string; itemUnitId: number; qty: string; cost: string };
+export type StockForm = { warehouseId: number; toWarehouseId: number; date: string; note: string; lines: StockLine[] };
+type Row = StockLine & { key: number };
+export type Target = { id: number; name: string; branch: string; own: boolean };
+const angka = (v: string) => Number(v).toLocaleString("id-ID", { maximumFractionDigits: 4 });
+
+/** Formulir item masuk, item keluar, dan transfer. Nilai dan stok selalu berasal dari server. */
+export function StockEditor({ id, type, initial, warehouses, targets = [], today }: {
+  id: number | null;
+  type: FormType;
+  initial: StockForm;
+  warehouses: { id: number; name: string }[];
+  targets?: Target[]; // transfer: gudang tujuan semua cabang
+  today: string;
+}) {
+  const uid = useId(); // halaman lain bisa masih tersimpan di dokumen, jadi id harus unik
+  const kind = KINDS[type];
+  const router = useRouter();
+  const [doc, setDoc] = useState(initial);
+  const [rows, setRows] = useState<Row[]>(() => initial.lines.map((l, i) => ({ ...l, key: i })));
+  const [quote, setQuote] = useState<{ key: string; data: StockQuote | null; error: string | null }>({ key: "", data: null, error: null });
+  const [state, setState] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
+  const [dirty, setDirty] = useState(false);
+  const [focusKey, setFocusKey] = useState<number | null>(null);
+  const clientKey = useRef<string | null>(null);
+  const nextKey = useRef(initial.lines.length);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const incoming = type === "ITEM_IN";
+
+  const touch = () => { setDirty(true); setState((x) => (x.error ? { ...x, error: null } : x)); };
+  const patch = (p: Partial<StockForm>) => { touch(); setDoc((d) => ({ ...d, ...p })); };
+  const patchRow = (key: number, p: Partial<Row>) => { touch(); setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...p } : r))); };
+  const add = (item: StockItem) => {
+    const unit = item.units.find((u) => u.id === item.defaultUnitId) ?? item.units[0];
+    const key = nextKey.current++;
+    touch();
+    setRows((rs) => [...rs, { key, itemId: item.itemId, code: item.code, name: item.name, imageVersion: item.imageVersion, units: item.units, baseUnit: item.baseUnit, itemUnitId: unit.id, qty: "1", cost: editable(unit.cost) }]);
+    setFocusKey(key);
+  };
+  const remove = (key: number) => {
+    touch();
+    setRows((rs) => rs.filter((r) => r.key !== key));
+    searchRef.current?.focus();
+  };
+
+  useEffect(() => {
+    if (focusKey === null) return;
+    const el = document.getElementById(`${uid}-qty-${focusKey}`) as HTMLInputElement | null;
+    el?.focus();
+    el?.select();
+  }, [focusKey, uid]);
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+
+  const problem = ((): string | null => {
+    for (const [i, r] of rows.entries()) {
+      if (readQty(r.qty) === null) return `Baris ${i + 1}: jumlah belum benar. Contoh: 1000 atau 1,5`;
+      if (incoming && readPrice(r.cost) === null) return `Baris ${i + 1}: harga pokok belum benar. Contoh: 12500 atau 12.500`;
+    }
+    return null;
+  })();
+  const body = problem || rows.length === 0 ? "" : JSON.stringify({ type, warehouseId: doc.warehouseId, lines: rows.map((r) => ({ itemUnitId: r.itemUnitId, qty: readQty(r.qty), cost: readPrice(r.cost) })) });
+
+  useEffect(() => {
+    if (!body) return;
+    const ctrl = new AbortController();
+    const t = setTimeout(async () => {
+      try {
+        const res = await fetch("/api/persediaan/hitung", { method: "POST", body, headers: { "Content-Type": "application/json" }, signal: ctrl.signal });
+        const data = (await res.json()) as StockQuote & { message?: string };
+        setQuote(res.ok ? { key: body, data, error: null } : { key: body, data: null, error: data.message ?? "Gagal menghitung." });
+      } catch (e) {
+        if ((e as Error).name !== "AbortError") setQuote({ key: body, data: null, error: "Gagal menghubungi server." });
+      }
+    }, 250);
+    return () => {
+      clearTimeout(t);
+      ctrl.abort();
+    };
+  }, [body]);
+  const fresh = quote.key === body;
+  const q = body && fresh ? quote.data : null;
+  const choices = targets.filter((t) => t.id !== doc.warehouseId);
+  const target = choices.find((t) => t.id === doc.toWarehouseId);
+
+  const submit = async () => {
+    if (state.busy) return;
+    const bad = type === "TRANSFER" && !target ? "Pilih gudang tujuan." : rows.length === 0 ? "Belum ada barang." : problem;
+    if (bad) return setState({ busy: false, error: bad });
+    setState({ busy: true, error: null });
+    clientKey.current ??= crypto.randomUUID(); // kunci tetap sama bila tombol ditekan lagi setelah koneksi putus
+    try {
+      const r = await simpanDokumen({ ...JSON.parse(body), id, clientKey: clientKey.current, toWarehouseId: target?.id, date: doc.date, note: doc.note });
+      if (!r.ok) return setState({ busy: false, error: r.message });
+      setDirty(false);
+      sessionStorage.setItem("ipos_success_toast", r.message);
+      window.dispatchEvent(new CustomEvent("ipos:success", { detail: r.message }));
+      router.push(`${kind.path}/${r.id}`);
+    } catch {
+      setState({ busy: false, error: "Koneksi terputus, hasilnya belum pasti. Tekan Simpan lagi: dokumen tidak akan dobel." });
+    }
+  };
+  // Enter di isian baris: jumlah, harga pokok (item masuk), lalu kembali ke pencarian
+  const next = (e: React.KeyboardEvent, to: string | null) => {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    const el = to ? (document.getElementById(to) as HTMLInputElement | null) : searchRef.current;
+    el?.focus();
+    el?.select();
+  };
+  const short = q?.lines.flatMap((l, i) => (l.short ? [rows[i].name] : [])) ?? [];
+  const error = state.error ?? problem ?? (body && fresh ? quote.error : null);
+
+  return (
+    <div className="flex flex-col gap-5">
+      <section className="ipos-card">
+        <div className="ipos-card-body">
+          <div className="ipos-form-grid">
+            <label className="ipos-field"><span>{type === "TRANSFER" ? "Dari gudang *" : "Gudang *"}</span>
+              <select value={doc.warehouseId} onChange={(e) => patch({ warehouseId: Number(e.target.value) })}>{warehouses.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select>
+            </label>
+            {type === "TRANSFER" && (
+              <label className="ipos-field"><span>Ke gudang *</span>
+                <select value={target?.id ?? ""} onChange={(e) => patch({ toWarehouseId: Number(e.target.value) })}>
+                  <option value="" disabled>Pilih gudang tujuan</option>
+                  {[...new Set(choices.map((t) => t.branch))].map((b) => <optgroup key={b} label={b}>{choices.filter((t) => t.branch === b).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</optgroup>)}
+                </select>
+              </label>
+            )}
+            <label className="ipos-field"><span>Tanggal *</span><input type="date" value={doc.date} max={today} required onChange={(e) => patch({ date: e.target.value })} /></label>
+            <label className="ipos-field"><span>Keterangan</span><input value={doc.note} maxLength={200} placeholder={type === "ITEM_OUT" ? "Contoh: kemasan rusak" : undefined} onChange={(e) => patch({ note: e.target.value })} /></label>
+          </div>
+          {target && !target.own && <p className="ipos-muted mt-3">Tujuannya cabang lain. Setelah diposting, barang berstatus dalam perjalanan sampai cabang {target.branch} menerimanya.</p>}
+        </div>
+      </section>
+
+      <section className="ipos-card">
+        <div className="ipos-card-body flex flex-col gap-4">
+          <ItemSearch<StockItem> endpoint={`/api/persediaan/item?gudang=${doc.warehouseId}`} inputRef={searchRef} onPick={add} />
+          <div className="ipos-table-wrap ipos-table-scroll">
+            <table className="ipos-table ipos-buy-table" aria-label="Barang">
+              <thead><tr><th>Item</th><th className="text-right">Stok di gudang</th><th>Jumlah</th><th>Satuan</th>{incoming && <><th>Harga pokok (Rp)</th><th className="text-right">Nilai (Rp)</th></>}<th><span className="sr-only">Hapus</span></th></tr></thead>
+              <tbody>
+                {rows.length === 0 && <tr><td colSpan={7}>Belum ada barang. Pindai barcode atau ketik nama di atas.</td></tr>}
+                {rows.map((r, i) => {
+                  const unit = r.units.find((u) => u.id === r.itemUnitId);
+                  const line = q?.lines[i];
+                  return (
+                    <tr key={r.key}>
+                      <td><div className="ipos-sales-item"><ItemImage itemId={r.itemId} version={r.imageVersion} name={r.name} size={44} /><div>{r.name}<small className="ipos-muted block">{r.code}</small></div></div></td>
+                      <td className="num">{line ? <span className={line.short ? "ipos-danger-text" : undefined}>{angka(line.stock)} {r.baseUnit}</span> : "…"}</td>
+                      <td><input id={`${uid}-qty-${r.key}`} className="ipos-input ipos-buy-qty" inputMode="decimal" maxLength={14} aria-label={`Jumlah baris ${i + 1}`} aria-invalid={readQty(r.qty) === null || line?.short} value={r.qty} onChange={(e) => patchRow(r.key, { qty: e.target.value })} onKeyDown={(e) => next(e, incoming ? `${uid}-harga-${r.key}` : null)} /></td>
+                      <td>
+                        <select className="ipos-input ipos-buy-unit" aria-label={`Satuan baris ${i + 1}`} value={r.itemUnitId}
+                          onChange={(e) => { const u = r.units.find((x) => x.id === Number(e.target.value))!; patchRow(r.key, { itemUnitId: u.id, cost: editable(u.cost) }); }}>
+                          {r.units.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+                        </select>
+                        {unit && Number(unit.conversion) !== 1 && <small className="ipos-muted block">isi {angka(unit.conversion)} {r.baseUnit}</small>}
+                      </td>
+                      {incoming && <>
+                        <td><input id={`${uid}-harga-${r.key}`} className="ipos-input ipos-buy-price" inputMode="decimal" maxLength={18} aria-label={`Harga pokok baris ${i + 1}`} aria-invalid={readPrice(r.cost) === null} value={r.cost} onChange={(e) => patchRow(r.key, { cost: e.target.value })} onKeyDown={(e) => next(e, null)} /></td>
+                        <td className="num">{rupiah(line?.value)}</td>
+                      </>}
+                      <td><button type="button" className="ipos-icon-btn ipos-icon-danger" aria-label={`Hapus baris ${i + 1}`} title="Hapus baris" onClick={() => remove(r.key)}><Trash2 size={14} /></button></td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+              {incoming && rows.length > 0 && <tfoot><tr><td colSpan={5}><b>Total nilai</b></td><td className="num"><b>{rupiah(q?.total)}</b></td><td /></tr></tfoot>}
+            </table>
+          </div>
+          {short.length > 0 && <p className="ipos-danger-text">Stok tidak cukup: {[...new Set(short)].join(", ")}. Draf boleh disimpan, tetapi tidak bisa diposting.</p>}
+        </div>
+      </section>
+
+      {error && <div className="ipos-banner" role="alert"><AlertCircle size={17} /><span>{error}</span></div>}
+      <div className="flex gap-3 justify-end">
+        <Link href={id === null ? kind.path : `${kind.path}/${id}`} className="ipos-btn">Batal</Link>
+        <button type="button" className="ipos-btn ipos-btn-primary" disabled={state.busy} onClick={submit}>{state.busy && <LoaderCircle size={16} className="ipos-spin" />} Simpan draf</button>
+      </div>
+    </div>
+  );
+}

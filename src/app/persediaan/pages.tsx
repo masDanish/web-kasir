@@ -1,0 +1,232 @@
+// Isi halaman daftar, rincian, dan formulir yang sama untuk item masuk, item keluar, dan transfer.
+import Link from "next/link";
+import { notFound, redirect } from "next/navigation";
+import { ArrowLeft, Pencil } from "lucide-react";
+import { ActionForm } from "@/components/action-form";
+import { Field, inputClass } from "@/components/field";
+import { ItemImage } from "@/components/item-image";
+import { AddLink } from "@/components/page-intro";
+import { StatusBadge } from "@/components/status-badge";
+import { Prisma } from "@/generated/prisma/client";
+import { can, requirePermission } from "@/lib/auth";
+import { localDate } from "@/lib/opening";
+import { pageInfo, readParams, type SP } from "@/lib/paging";
+import { prisma } from "@/lib/prisma";
+import { draftStamp, stockItems } from "@/lib/stock-catalog";
+import type { FormType } from "@/lib/stock-doc";
+import { rp, waktu } from "../kasir/shift/summary";
+import { editorWarehouses, pageId } from "../pembelian/editor-data";
+import { editable } from "../pembelian/input";
+import { tanggal } from "../pembelian/pesanan/parts";
+import { batalDokumen, hapusDokumen, postingDokumen } from "./actions";
+import { StockEditor, type Target } from "./editor";
+import { KINDS } from "./kinds";
+
+const D = Prisma.Decimal;
+export type Params = Promise<{ id: string }>;
+export const angka = (v: Prisma.Decimal) => Number(v).toLocaleString("id-ID", { maximumFractionDigits: 4 });
+
+/** Status yang dilihat pengguna. Transfer antar cabang punya satu keadaan tambahan: dalam perjalanan. */
+export function StockBadge({ doc }: { doc: { type: string; status: string; receivedAt: Date | null } }) {
+  if (doc.status === "DRAFT") return <StatusBadge active tone="inactive" activeLabel="Draf" />;
+  if (doc.status === "VOID") return <StatusBadge active tone="inactive" activeLabel="Dibatalkan" />;
+  if (doc.type === "TRANSFER") return doc.receivedAt ? <StatusBadge active activeLabel="Diterima" /> : <StatusBadge active tone="pending" activeLabel="Dalam perjalanan" />;
+  return <StatusBadge active activeLabel="Terposting" />;
+}
+
+/** Dokumen yang boleh dilihat cabang ini: miliknya, dan transfer terposting yang menuju gudangnya. */
+export const visibleTo = (branchId: number, type: FormType): Prisma.StockDocumentWhereInput =>
+  type === "TRANSFER" ? { type, OR: [{ branchId }, { status: { not: "DRAFT" }, toWarehouse: { branchId } }] } : { type, branchId };
+
+export async function DocList({ type, searchParams }: { type: FormType; searchParams: SP }) {
+  const kind = KINDS[type];
+  const { user, branch } = await requirePermission(`${kind.menu}.view`);
+  const { q, page } = readParams(await searchParams);
+  const like = { contains: q, mode: "insensitive" as const };
+  const where: Prisma.StockDocumentWhereInput = {
+    AND: [visibleTo(branch.id, type), q ? { OR: [{ number: like }, { note: like }, { fromWarehouse: { name: like } }, { toWarehouse: { name: like } }, { lines: { some: { item: { OR: [{ code: like }, { name: like }] } } } }] } : {}],
+  };
+  const total = await prisma.stockDocument.count({ where });
+  const info = pageInfo(total, page);
+  const rows = await prisma.stockDocument.findMany({
+    where, orderBy: { id: "desc" }, skip: info.skip, take: info.take,
+    include: { fromWarehouse: { select: { name: true, branch: { select: { name: true } } } }, toWarehouse: { select: { name: true, branchId: true, branch: { select: { name: true } } } }, user: { select: { username: true } }, _count: { select: { lines: true } } },
+  });
+  const transfer = type === "TRANSFER";
+  const incoming = transfer ? await prisma.stockDocument.count({ where: { type, status: "POSTED", receivedAt: null, branchId: { not: branch.id }, toWarehouse: { branchId: branch.id } } }) : 0;
+  const link = (p: number) => `${kind.path}?${new URLSearchParams({ ...(q && { q }), page: String(p) })}`;
+  const place = (w: { name: string; branch: { name: string } } | null, show: boolean) => (w ? <>{w.name}{show && <small className="ipos-muted block">{w.branch.name}</small>}</> : "-");
+  return (
+    <section className="ipos-card ipos-card-body flex flex-col gap-4">
+      {incoming > 0 && <p><b>{incoming} kiriman</b> dari cabang lain menunggu diterima di cabang ini.</p>}
+      <div className="ipos-table-toolbar">
+        <form className="ipos-table-search" role="search">
+          <input name="q" defaultValue={q} maxLength={100} placeholder="Nomor, gudang, keterangan, atau barang" aria-label={`Cari ${kind.noun}`} />
+          <button type="submit" className="ipos-btn">Cari</button>
+        </form>
+        <div className="ipos-table-toolbar-end">
+          <span className="ipos-table-count">{total.toLocaleString("id-ID")} dokumen</span>
+          {can(user.role.permissions, `${kind.menu}.create`) && <AddLink href={`${kind.path}/baru`} label={`Buat ${kind.noun}`} />}
+        </div>
+      </div>
+      <div className="ipos-table-wrap ipos-table-scroll">
+        <table className="ipos-table" aria-label={kind.title}>
+          <thead><tr><th>Nomor</th><th>Tanggal</th>{transfer ? <><th>Dari</th><th>Ke</th></> : <th>Gudang</th>}<th className="text-right">Barang</th><th>Keterangan</th><th>Oleh</th><th>Status</th><th>Aksi</th></tr></thead>
+          <tbody>
+            {rows.length === 0 ? <tr><td colSpan={9}>{q ? "Tidak ada dokumen yang cocok." : kind.empty}</td></tr> : rows.map((d) => {
+              const cross = transfer && d.toWarehouse?.branchId !== d.branchId;
+              return (
+                <tr key={d.id}>
+                  <td>{d.number}</td><td>{tanggal(d.date, branch.timezone)}</td>
+                  {transfer ? <><td>{place(d.fromWarehouse, cross)}</td><td>{place(d.toWarehouse, cross)}</td></> : <td>{place(d.toWarehouse ?? d.fromWarehouse, false)}</td>}
+                  <td className="num">{d._count.lines}</td><td>{d.note ?? "-"}</td><td>{d.user?.username ?? "-"}</td>
+                  <td><StockBadge doc={d} /></td>
+                  <td><Link href={`${kind.path}/${d.id}`} className="ipos-link" aria-label={`Rincian ${d.number}`}>Rincian</Link></td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      {info.pages > 1 && (
+        <div className="flex items-center gap-3">
+          <span>Halaman {info.current} dari {info.pages}</span>
+          {info.current > 1 && <Link className="ipos-link" href={link(info.current - 1)}>Sebelumnya</Link>}
+          {info.current < info.pages && <Link className="ipos-link" href={link(info.current + 1)}>Berikutnya</Link>}
+        </div>
+      )}
+    </section>
+  );
+}
+
+const VOID_HINT: Record<FormType, string> = {
+  ITEM_IN: "Barang keluar lagi dari gudang dan jurnal dibalik. Ditolak bila barangnya sudah terpakai.",
+  ITEM_OUT: "Barang kembali ke gudang dengan biaya semula dan jurnal dibalik.",
+  TRANSFER: "Barang kembali ke gudang asal dengan biaya semula. Ditolak bila barangnya sudah terpakai di gudang tujuan.",
+};
+
+export async function DocDetail({ type, params, extra }: { type: FormType; params: Params; extra?: (doc: { id: number; number: string; incoming: boolean; allow: (p: string) => boolean }) => React.ReactNode }) {
+  const kind = KINDS[type];
+  const { user, branch } = await requirePermission(`${kind.menu}.view`);
+  const id = pageId((await params).id);
+  if (id === null) notFound();
+  const who = { select: { username: true } };
+  const d = await prisma.stockDocument.findFirst({
+    where: { AND: [{ id }, visibleTo(branch.id, type)] },
+    include: {
+      user: who, voidedBy: who, receivedBy: who, fromWarehouse: { include: { branch: true } }, toWarehouse: { include: { branch: true } },
+      lines: { include: { item: { select: { code: true, name: true, image: { select: { updatedAt: true } } } }, itemUnit: { include: { unit: true } } }, orderBy: { id: "asc" } },
+    },
+  });
+  if (!d) notFound();
+  const allow = (p: string) => can(user.role.permissions, p);
+  const mine = d.branchId === branch.id;
+  const draft = d.status === "DRAFT";
+  const cross = type === "TRANSFER" && d.toWarehouse?.branchId !== d.branchId;
+  // nilai yang benar-benar diposting; draf item keluar dan transfer belum punya nilai karena biayanya baru ditentukan FIFO
+  const moves = draft ? [] : await prisma.stockMovement.findMany({ where: { refType: type, refNo: d.number, qty: type === "ITEM_IN" ? { gt: 0 } : { lt: 0 } }, select: { stockLineId: true, value: true } });
+  const valueOf = (lineId: number, i: number) => (draft ? (type === "ITEM_IN" ? d.lines[i].qty.mul(d.lines[i].cost) : null) : moves.filter((m) => m.stockLineId === lineId).reduce((s, m) => s.add(m.value.abs()), new D(0)));
+  const values = d.lines.map((l, i) => valueOf(l.id, i));
+  const journal = !draft && allow("jurnal.view") ? await prisma.journal.findFirst({ where: { branchId: branch.id, refType: mine ? type : "TRANSFER_TERIMA", refNo: d.number }, select: { id: true } }) : null;
+  const canVoid = mine && d.status === "POSTED" && allow(`${kind.menu}.delete`) && !(cross && d.receivedAt);
+  const hidden = <><input type="hidden" name="id" value={d.id} /><input type="hidden" name="type" value={type} /></>;
+  return (
+    <div className="flex flex-col gap-5">
+      <Link href={kind.path} className="ipos-back-link"><ArrowLeft size={15} /> Kembali ke daftar {kind.noun}</Link>
+      <section className="ipos-card">
+        <div className="ipos-card-title flex flex-wrap items-center gap-3">{kind.title} {d.number} <StockBadge doc={d} /></div>
+        <div className="ipos-card-body flex flex-col gap-4">
+          {d.status === "VOID" && <p className="ipos-danger-text">Dibatalkan {d.voidedAt && waktu(d.voidedAt, branch.timezone)} oleh {d.voidedBy?.username ?? "-"}. Alasan: {d.voidReason}</p>}
+          <p>
+            {type === "TRANSFER"
+              ? <>Dari: <b>{d.fromWarehouse?.name}{cross && ` (${d.fromWarehouse?.branch.name})`}</b> · Ke: <b>{d.toWarehouse?.name}{cross && ` (${d.toWarehouse?.branch.name})`}</b></>
+              : <>Gudang: <b>{(d.toWarehouse ?? d.fromWarehouse)?.name}</b></>}
+            {" "}· {draft ? "Tanggal" : "Waktu"}: <b>{draft ? tanggal(d.date, branch.timezone) : waktu(d.date, branch.timezone)}</b> · Dibuat oleh: <b>{d.user?.username ?? "-"}</b>
+            {cross && d.receivedAt && <> · Diterima: <b>{waktu(d.receivedAt, branch.timezone)}</b> oleh <b>{d.receivedBy?.username ?? "-"}</b></>}
+          </p>
+          {d.note && <p>Keterangan: {d.note}</p>}
+          <div className="ipos-table-wrap ipos-table-scroll">
+            <table className="ipos-table" aria-label="Barang">
+              <thead><tr><th>Item</th><th className="text-right">Jumlah</th><th className="text-right">Harga pokok per satuan (Rp)</th><th className="text-right">Nilai (Rp)</th></tr></thead>
+              <tbody>
+                {d.lines.map((l, i) => (
+                  <tr key={l.id}>
+                    <td><div className="ipos-sales-item"><ItemImage itemId={l.itemId} version={l.item.image?.updatedAt.getTime() ?? null} name={l.item.name} size={44} /><div>{l.item.name}<small className="ipos-muted block">{l.item.code}</small></div></div></td>
+                    <td className="num">{angka(l.qty)} {l.itemUnit.unit.name}{!l.conversion.eq(1) && <small className="ipos-muted block">isi {angka(l.conversion)}</small>}</td>
+                    <td className="num">{values[i] ? rp(values[i].div(l.qty)) : "saat posting"}</td>
+                    <td className="num">{values[i] ? rp(values[i]) : "-"}</td>
+                  </tr>
+                ))}
+              </tbody>
+              {values.every((v) => v !== null) && <tfoot><tr><td colSpan={3}><b>Total nilai</b></td><td className="num"><b>{rp(values.reduce<Prisma.Decimal>((s, v) => s.add(v!), new D(0)))}</b></td></tr></tfoot>}
+            </table>
+          </div>
+          {draft && (
+            <div className="ipos-doc-actions">
+              {allow(`${kind.menu}.update`) && <Link href={`${kind.path}/${d.id}/ubah`} className="ipos-btn"><Pencil size={14} /> Ubah</Link>}
+              {allow(`${kind.menu}.delete`) && <div className="ipos-doc-delete"><ActionForm action={hapusDokumen} label="Hapus" itemKind={`Draf ${kind.noun}`} itemName={d.number} successHref={kind.path}>{hidden}</ActionForm></div>}
+            </div>
+          )}
+          {journal && <p><Link href={`/jurnal/${journal.id}`} className="ipos-link">Lihat jurnal</Link></p>}
+        </div>
+      </section>
+      {draft && allow(`${kind.menu}.create`) && (
+        <section className="ipos-card max-w-3xl">
+          <div className="ipos-card-title">{cross ? "Kirim barang" : `Posting ${kind.noun}`}</div>
+          <div className="ipos-card-body flex flex-col gap-4">
+            <p>{cross ? `Barang keluar dari gudang asal dan menunggu diterima cabang ${d.toWarehouse?.branch.name}.` : "Stok berubah saat diposting. Setelah itu isinya tidak bisa diubah, hanya dibatalkan."}</p>
+            <ActionForm action={postingDokumen} label={cross ? "Kirim barang" : `Posting ${kind.noun}`}>{hidden}<input type="hidden" name="seen" value={draftStamp(d)} /></ActionForm>
+          </div>
+        </section>
+      )}
+      {extra?.({ id: d.id, number: d.number, incoming: !mine && d.status === "POSTED" && !d.receivedAt, allow })}
+      {canVoid && (
+        <section className="ipos-card max-w-3xl">
+          <div className="ipos-card-title">Batalkan {kind.noun}</div>
+          <div className="ipos-card-body flex flex-col gap-4">
+            <p>{VOID_HINT[type]}</p>
+            <ActionForm action={batalDokumen} label={`Batalkan ${kind.noun}`}>
+              {hidden}
+              <Field label="Alasan pembatalan *"><input name="reason" required minLength={3} maxLength={200} autoComplete="off" className={inputClass} /></Field>
+            </ActionForm>
+          </div>
+        </section>
+      )}
+    </div>
+  );
+}
+
+/** Gudang tujuan transfer: semua gudang aktif di cabang aktif, cabang sendiri lebih dulu. */
+async function transferTargets(branchId: number): Promise<Target[]> {
+  const rows = await prisma.warehouse.findMany({ where: { active: true, isTransit: false, branch: { active: true } }, select: { id: true, name: true, branchId: true, branch: { select: { name: true } } }, orderBy: [{ branch: { name: "asc" } }, { name: "asc" }] });
+  return rows.map((w) => ({ id: w.id, name: w.name, branch: w.branch.name, own: w.branchId === branchId })).sort((a, b) => Number(b.own) - Number(a.own));
+}
+
+export async function DocNew({ type }: { type: FormType }) {
+  const { branch } = await requirePermission(`${KINDS[type].menu}.create`);
+  const warehouses = await editorWarehouses(branch.id);
+  if (warehouses.length === 0) return <section className="ipos-card ipos-card-body">Cabang ini belum punya gudang aktif. <Link href="/gudang" className="ipos-link">Atur gudang</Link></section>;
+  const today = localDate(new Date(), branch.timezone);
+  return <StockEditor id={null} type={type} warehouses={warehouses} targets={type === "TRANSFER" ? await transferTargets(branch.id) : []} today={today} initial={{ warehouseId: warehouses[0].id, toWarehouseId: 0, date: today, note: "", lines: [] }} />;
+}
+
+export async function DocEdit({ type, params }: { type: FormType; params: Params }) {
+  const { branch } = await requirePermission(`${KINDS[type].menu}.update`);
+  const id = pageId((await params).id);
+  if (id === null) notFound();
+  const d = await prisma.stockDocument.findFirst({ where: { id, type, branchId: branch.id }, include: { lines: { orderBy: { id: "asc" } } } });
+  if (!d) notFound();
+  if (d.status !== "DRAFT") redirect(`${KINDS[type].path}/${id}`);
+  const warehouseId = (type === "ITEM_IN" ? d.toWarehouseId : d.fromWarehouseId) ?? 0;
+  const items = new Map((await stockItems(prisma, [...new Set(d.lines.map((l) => l.itemId))])).map((i) => [i.itemId, i]));
+  return (
+    <StockEditor id={id} type={type} warehouses={await editorWarehouses(branch.id, warehouseId)} targets={type === "TRANSFER" ? await transferTargets(branch.id) : []} today={localDate(new Date(), branch.timezone)}
+      initial={{
+        warehouseId, toWarehouseId: type === "TRANSFER" ? d.toWarehouseId ?? 0 : 0, date: localDate(d.date, branch.timezone), note: d.note ?? "",
+        lines: d.lines.map((l) => {
+          const { code, name, imageVersion, units, baseUnit } = items.get(l.itemId)!;
+          return { itemId: l.itemId, code, name, imageVersion, units, baseUnit, itemUnitId: l.itemUnitId, qty: l.qty.toString().replace(".", ","), cost: editable(l.cost.toFixed(2)) };
+        }),
+      }} />
+  );
+}

@@ -1,0 +1,70 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import type { Result } from "@/components/action-form";
+import { readKey, readVoidReason } from "@/lib/purchase";
+import { StockError } from "@/lib/stock";
+import { draftStamp } from "@/lib/stock-catalog";
+import { deleteStockDraft, lockStockDraft, parseStockDraft, postItemIn, postItemOut, saveStockDraft, STOCK_DOC, voidStockDoc, type FormType } from "@/lib/stock-doc";
+import { postTransfer, voidTransfer } from "@/lib/stock-send";
+import type { SaveResult } from "../pembelian/editor";
+import { readId, toResult } from "../pembelian/run";
+import { KINDS } from "./kinds";
+import { runStock } from "./run";
+
+/** Dokumen persediaan mengubah stok dan jurnal, jadi semua halaman dibaca ulang. */
+const refresh = () => revalidatePath("/", "layout");
+/** Jenis dokumen dari browser menentukan hak yang diperiksa dan dokumen yang dicari, jadi hanya nilai yang dikenal yang diterima. */
+const readType = (v: unknown): FormType | null => (typeof v === "string" && Object.hasOwn(KINDS, v) ? (v as FormType) : null);
+const UNKNOWN = { ok: false as const, message: "Jenis dokumen tidak dikenal." };
+
+export async function simpanDokumen(raw: unknown): Promise<SaveResult> {
+  const r = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
+  const type = readType(r.type);
+  if (!type) return UNKNOWN;
+  const isNew = r.id === null || r.id === undefined;
+  const res = await runStock(`${KINDS[type].menu}.${isNew ? "create" : "update"}`, async (tx, ctx) => {
+    const d = await saveStockDraft(tx, ctx, type, { id: isNew ? null : readId(r.id), clientKey: readKey(r.clientKey), input: parseStockDraft(raw, type) });
+    return { id: d.id, message: `Draf ${KINDS[type].noun} ${d.number} disimpan.` };
+  });
+  if (res.ok) revalidatePath("/persediaan", "layout");
+  return res;
+}
+
+export async function postingDokumen(_prev: Result, form: FormData): Promise<Result> {
+  const type = readType(form.get("type"));
+  if (!type) return UNKNOWN;
+  const res = await runStock(`${KINDS[type].menu}.create`, async (tx, ctx) => {
+    const id = readId(form.get("id"));
+    if (draftStamp(await lockStockDraft(tx, ctx, type, id)) !== form.get("seen")) throw new StockError("Draf ini baru saja diubah. Muat ulang halaman, lalu periksa lagi.");
+    if (type === "TRANSFER") {
+      const t = await postTransfer(tx, ctx, id);
+      return { message: t.received ? `Transfer ${t.number} selesai.` : `Transfer ${t.number} dikirim dan menunggu diterima cabang tujuan.` };
+    }
+    const d = await (type === "ITEM_IN" ? postItemIn : postItemOut)(tx, ctx, id);
+    return { message: `${STOCK_DOC[type].label} ${d.number} diposting.` };
+  });
+  if (res.ok) refresh();
+  return toResult(res);
+}
+
+export async function hapusDokumen(_prev: Result, form: FormData): Promise<Result> {
+  const type = readType(form.get("type"));
+  if (!type) return UNKNOWN;
+  return toResult(await runStock(`${KINDS[type].menu}.delete`, async (tx, ctx) => {
+    await deleteStockDraft(tx, ctx, type, readId(form.get("id")));
+    return { message: `Draf ${KINDS[type].noun} dihapus.` };
+  }));
+}
+
+export async function batalDokumen(_prev: Result, form: FormData): Promise<Result> {
+  const type = readType(form.get("type"));
+  if (!type) return UNKNOWN;
+  const res = await runStock(`${KINDS[type].menu}.delete`, async (tx, ctx) => {
+    const [id, reason] = [readId(form.get("id")), readVoidReason(form.get("reason"))];
+    await (type === "TRANSFER" ? voidTransfer(tx, ctx, id, reason) : voidStockDoc(tx, ctx, type, id, reason));
+    return { message: `${STOCK_DOC[type].label} dibatalkan.` };
+  });
+  if (res.ok) refresh();
+  return toResult(res);
+}
