@@ -1,4 +1,5 @@
-import Link from "next/link";
+import { DetailLink, EmptyRow, Pager, SearchForm } from "@/components/list-parts";
+import { rp, tanggal } from "@/lib/core/format";
 import { Suspense } from "react";
 import { AppShell } from "@/components/app-shell";
 import { inputClass } from "@/components/field";
@@ -10,8 +11,7 @@ import { prisma } from "@/lib/core/prisma";
 import { SALES_ORDER_STATE_LABEL } from "@/lib/sales/sales-order";
 import { first, pageInfo, readParams } from "@/lib/core/paging";
 import { orderState } from "@/lib/purchase/orders";
-import { rp } from "../../kasir/shift/summary";
-import { OrderBadge, tanggal } from "../../pembelian/pesanan/parts";
+import { OrderBadge } from "../../pembelian/pesanan/parts";
 
 type Raw = string | string[] | undefined;
 type SP = Promise<{ q?: Raw; page?: Raw; status?: Raw }>;
@@ -52,15 +52,14 @@ async function Isi({ searchParams }: { searchParams: SP }) {
   return (
     <section className="ipos-card ipos-card-body flex flex-col gap-4">
       <div className="ipos-table-toolbar">
-        <form className="ipos-table-search flex-wrap" role="search">
-          <input
-            name="q"
-            defaultValue={q}
-            maxLength={100}
-            placeholder="Nomor atau nama pelanggan"
-            aria-label="Cari pesanan"
-          />
+        <SearchForm
+          q={q}
+          placeholder="Nomor atau nama pelanggan"
+          label="Cari pesanan"
+          resetHref={q || status ? "/penjualan/pesanan" : undefined}
+        >
           <select
+            key={status}
             name="status"
             defaultValue={status}
             aria-label="Status"
@@ -74,10 +73,7 @@ async function Isi({ searchParams }: { searchParams: SP }) {
               </option>
             ))}
           </select>
-          <button type="submit" className="ipos-btn">
-            Cari
-          </button>
-        </form>
+        </SearchForm>
         <div className="ipos-table-toolbar-end">
           <span className="ipos-table-count">{total.toLocaleString("id-ID")} pesanan</span>
           {can(user.role.permissions, "pesananjual.create") && (
@@ -99,9 +95,9 @@ async function Isi({ searchParams }: { searchParams: SP }) {
           </thead>
           <tbody>
             {rows.length === 0 ? (
-              <tr>
-                <td colSpan={6}>{q || status ? "Tidak ada pesanan yang cocok." : "Belum ada pesanan penjualan."}</td>
-              </tr>
+              <EmptyRow span={6} filtered={!!(q || status)}>
+                {q || status ? "Tidak ada pesanan yang cocok." : "Belum ada pesanan penjualan."}
+              </EmptyRow>
             ) : (
               rows.map((d) => (
                 <tr key={d.id}>
@@ -113,9 +109,7 @@ async function Isi({ searchParams }: { searchParams: SP }) {
                     <OrderBadge state={orderState(d)} labels={SALES_ORDER_STATE_LABEL} />
                   </td>
                   <td>
-                    <Link href={`/penjualan/pesanan/${d.id}`} className="ipos-link" aria-label={`Rincian ${d.number}`}>
-                      Rincian
-                    </Link>
+                    <DetailLink href={`/penjualan/pesanan/${d.id}`} name={d.number} />
                   </td>
                 </tr>
               ))
@@ -123,23 +117,7 @@ async function Isi({ searchParams }: { searchParams: SP }) {
           </tbody>
         </table>
       </div>
-      {info.pages > 1 && (
-        <div className="flex items-center gap-3">
-          <span>
-            Halaman {info.current} dari {info.pages}
-          </span>
-          {info.current > 1 && (
-            <Link className="ipos-link" href={link(info.current - 1)}>
-              Sebelumnya
-            </Link>
-          )}
-          {info.current < info.pages && (
-            <Link className="ipos-link" href={link(info.current + 1)}>
-              Berikutnya
-            </Link>
-          )}
-        </div>
-      )}
+      <Pager current={info.current} pages={info.pages} total={total} link={link} />
     </section>
   );
 }

@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { Fact, Info, Pager } from "@/components/list-parts";
+import { rp, selisihText, waktu } from "@/lib/core/format";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ArrowLeft } from "lucide-react";
@@ -9,7 +11,7 @@ import { pageInfo, readParams, type SP } from "@/lib/core/paging";
 import { prisma } from "@/lib/core/prisma";
 import { shiftSummary } from "@/lib/pos/shift";
 import { noteInclude, NoteTable } from "../../nota/note-table";
-import { DrawerTable, rp, selisihText, ShiftTable, waktu } from "../summary";
+import { DrawerTable, ShiftTable } from "../summary";
 
 type Params = Promise<{ id: string }>;
 
@@ -43,39 +45,25 @@ async function Isi({ params, searchParams }: { params: Params; searchParams: SP 
       <section className="ipos-card">
         <div className="ipos-card-title">Shift {shift.user.username}</div>
         <div className="ipos-card-body flex flex-col gap-4">
-          <p>
-            Buka: <b>{waktu(shift.openedAt, branch.timezone)}</b> · Tutup:{" "}
-            <b>{shift.closedAt ? waktu(shift.closedAt, branch.timezone) : "masih terbuka"}</b>
-          </p>
+          <Info>
+            <Fact label="Buka">{waktu(shift.openedAt, branch.timezone)}</Fact>
+            <Fact label="Tutup">{shift.closedAt ? waktu(shift.closedAt, branch.timezone) : "masih terbuka"}</Fact>
+            {shift.closingNote && <Fact label="Catatan">{shift.closingNote}</Fact>}
+          </Info>
           <ShiftTable s={s} />
           {shift.closingCash && shift.expectedCash && (
-            <p>
-              Uang fisik: <b>{rp(shift.closingCash)}</b> · Selisih:{" "}
-              <b>{selisihText(shift.closingCash.sub(shift.expectedCash))}</b>
-            </p>
+            <Info>
+              <Fact label="Uang fisik">{rp(shift.closingCash)}</Fact>
+              <Fact label="Selisih">{selisihText(shift.closingCash.sub(shift.expectedCash))}</Fact>
+            </Info>
           )}
-          {shift.closingNote && <p>Catatan: {shift.closingNote}</p>}
         </div>
       </section>
       <section className="ipos-card">
         <div className="ipos-card-title">Nota</div>
         <div className="ipos-card-body flex flex-col gap-3">
           <NoteTable rows={notes} timezone={branch.timezone} />
-          <div className="flex items-center gap-3">
-            <span>
-              Halaman {info.current} dari {info.pages} ({count} nota)
-            </span>
-            {info.current > 1 && (
-              <Link className="ipos-link" href={`/kasir/shift/${id}?page=${info.current - 1}`}>
-                Sebelumnya
-              </Link>
-            )}
-            {info.current < info.pages && (
-              <Link className="ipos-link" href={`/kasir/shift/${id}?page=${info.current + 1}`}>
-                Berikutnya
-              </Link>
-            )}
-          </div>
+          <Pager current={info.current} pages={info.pages} total={count} link={(p) => `/kasir/shift/${id}?page=${p}`} />
         </div>
       </section>
       <section className="ipos-card">

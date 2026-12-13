@@ -1,11 +1,11 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { rp } from "@/lib/core/format";
 import type { Result } from "@/components/action-form";
 import { closeMonth, closeYear, isYearEnd, reopenPeriod } from "@/lib/accounting/closing";
 import { runFinance } from "../keuangan/run";
 import { toResult } from "../pembelian/run";
-import { rp } from "../kasir/shift/summary";
 import { bulan } from "./period";
 
 // menutup periode menghitung saldo stok semua cabang, jadi diberi waktu lebih lama dari transaksi biasa

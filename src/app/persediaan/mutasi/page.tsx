@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { tanggal } from "@/lib/core/format";
 import { Suspense } from "react";
 import { AppShell } from "@/components/app-shell";
 import { Skeleton } from "@/components/skeleton";
@@ -8,7 +9,6 @@ import { first } from "@/lib/core/paging";
 import { prisma } from "@/lib/core/prisma";
 import { addDays } from "@/lib/stock/stock-card";
 import { listMutation, totalMutation } from "@/lib/stock/stock-report";
-import { tanggal } from "../../pembelian/pesanan/parts";
 import { jumlah, pageOf, readFilter, ReportView, uang, type ReportSP } from "../report";
 
 const PATH = "/persediaan/mutasi";

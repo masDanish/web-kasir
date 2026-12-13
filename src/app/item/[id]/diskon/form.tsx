@@ -56,7 +56,7 @@ export async function GroupDiscountForm({ item, editing }: { item: DiscountItem;
             </div>
           </div>
         </ActionForm>
-        <Link href={back} className="mt-3 inline-block underline">
+        <Link href={back} className="ipos-link mt-3 inline-block">
           Batal, kembali ke daftar diskon
         </Link>
       </div>

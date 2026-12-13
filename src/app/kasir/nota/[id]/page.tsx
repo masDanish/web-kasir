@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { Fact, Info } from "@/components/list-parts";
+import { rp, waktu } from "@/lib/core/format";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ArrowLeft, Printer, Undo2 } from "lucide-react";
@@ -10,7 +12,6 @@ import { Prisma } from "@/generated/prisma/client";
 import { can, requirePermission } from "@/lib/core/auth";
 import { prisma } from "@/lib/core/prisma";
 import { findOpenShift, METHOD_LABEL } from "@/lib/pos/shift";
-import { rp, waktu } from "../../shift/summary";
 import { cancelSale } from "../actions";
 
 type Params = Promise<{ id: string }>;
@@ -68,17 +69,19 @@ async function Isi({ params }: { params: Params }) {
         <div className="ipos-card-title">Nota {d.number}</div>
         <div className="ipos-card-body flex flex-col gap-4">
           {d.status === "VOID" && (
-            <p className="ipos-danger-text" role="status">
+            <p className="ipos-error" role="status">
               Dibatalkan {d.voidedAt && waktu(d.voidedAt, branch.timezone)} oleh {d.voidedBy?.username ?? "-"}. Alasan:{" "}
               {d.voidReason}
             </p>
           )}
-          <p>
-            Waktu: <b>{waktu(d.date, branch.timezone)}</b> · Kasir: <b>{d.user.username}</b> · Pelanggan:{" "}
-            <b>{d.customer?.name ?? "Umum"}</b> · Gudang: <b>{d.warehouse?.name ?? "-"}</b>
-          </p>
-          {d.sales.length > 0 && <p>Sales: {d.sales.map((s) => s.salesperson.name).join(", ")}</p>}
-          {d.note && <p>Catatan: {d.note}</p>}
+          <Info>
+            <Fact label="Waktu">{waktu(d.date, branch.timezone)}</Fact>
+            <Fact label="Kasir">{d.user.username}</Fact>
+            <Fact label="Pelanggan">{d.customer?.name ?? "Umum"}</Fact>
+            <Fact label="Gudang">{d.warehouse?.name ?? "-"}</Fact>
+            {d.sales.length > 0 && <Fact label="Sales">{d.sales.map((s) => s.salesperson.name).join(", ")}</Fact>}
+            {d.note && <Fact label="Catatan">{d.note}</Fact>}
+          </Info>
           <div className="ipos-table-wrap ipos-table-scroll">
             <table className="ipos-table" aria-label="Barang">
               <thead>
@@ -170,7 +173,7 @@ async function Isi({ params }: { params: Params }) {
           {d.derived.length > 0 && (
             <div>
               <p>Retur dari nota ini:</p>
-              <ul>
+              <ul className="ipos-list">
                 {d.derived.map((r) => (
                   <li key={r.id}>
                     {can(user.role.permissions, "returjual.view") ? (
@@ -187,7 +190,7 @@ async function Isi({ params }: { params: Params }) {
               </ul>
             </div>
           )}
-          <div className="flex flex-wrap gap-3">
+          <div className="ipos-doc-actions">
             <a href={`/kasir/struk/${d.id}?ulang=1`} target="_blank" rel="noreferrer" className="ipos-btn">
               <Printer size={15} /> Cetak ulang
             </a>

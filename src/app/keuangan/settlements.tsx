@@ -1,7 +1,9 @@
 // Isi halaman daftar, pembayaran baru, dan rincian yang sama untuk hutang dan piutang.
 import Link from "next/link";
+import { DetailLink, EmptyRow, Fact, Info, Pager, SearchForm } from "@/components/list-parts";
+import { rp, tanggal, waktu } from "@/lib/core/format";
 import { notFound } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, NotebookPen } from "lucide-react";
 import { ActionForm } from "@/components/action-form";
 import { Field, inputClass } from "@/components/field";
 import { AddLink } from "@/components/page-intro";
@@ -12,11 +14,9 @@ import { first, pageInfo, readParams } from "@/lib/core/paging";
 import { prisma } from "@/lib/core/prisma";
 import { MAX_BILLS, openBills, settlementRef, type Side } from "@/lib/accounting/settlement";
 import { METHOD_LABEL } from "@/lib/pos/shift";
-import { rp, waktu } from "../kasir/shift/summary";
 import { pageId } from "../pembelian/editor-data";
-import { tanggal } from "../pembelian/pesanan/parts";
 import { batalPelunasan } from "./actions";
-import { DocStatus, Pager } from "./parts";
+import { DocStatus } from "./parts";
 import { PartySelect } from "./party-select";
 import { SettleForm } from "./settle-form";
 import { SETTLE } from "./sides";
@@ -71,18 +71,12 @@ export async function SettlementList({ side, searchParams }: { side: Side; searc
   return (
     <section className="ipos-card ipos-card-body flex flex-col gap-4">
       <div className="ipos-table-toolbar">
-        <form className="ipos-table-search" role="search">
-          <input
-            name="q"
-            defaultValue={q}
-            maxLength={100}
-            placeholder={`Nomor, faktur, referensi, atau ${t.party.toLowerCase()}`}
-            aria-label="Cari pembayaran"
-          />
-          <button type="submit" className="ipos-btn">
-            Cari
-          </button>
-        </form>
+        <SearchForm
+          q={q}
+          placeholder={`Nomor, faktur, referensi, atau ${t.party.toLowerCase()}`}
+          label="Cari pembayaran"
+          resetHref={q ? t.path : undefined}
+        />
         <div className="ipos-table-toolbar-end">
           <span className="ipos-table-count">{total.toLocaleString("id-ID")} pembayaran</span>
           {can(user.role.permissions, `${t.menu}.create`) && (
@@ -107,9 +101,9 @@ export async function SettlementList({ side, searchParams }: { side: Side; searc
           </thead>
           <tbody>
             {rows.length === 0 ? (
-              <tr>
-                <td colSpan={9}>{q ? "Tidak ada pembayaran yang cocok." : "Belum ada pembayaran."}</td>
-              </tr>
+              <EmptyRow span={9} filtered={!!q}>
+                {q ? "Tidak ada pembayaran yang cocok." : "Belum ada pembayaran."}
+              </EmptyRow>
             ) : (
               rows.map((p) => (
                 <tr key={p.id}>
@@ -124,9 +118,7 @@ export async function SettlementList({ side, searchParams }: { side: Side; searc
                     <DocStatus ok={!p.reversedBy} />
                   </td>
                   <td>
-                    <Link href={`${t.path}/${p.id}`} className="ipos-link" aria-label={`Rincian ${p.number}`}>
-                      Rincian
-                    </Link>
+                    <DetailLink href={`${t.path}/${p.id}`} name={p.number} />
                   </td>
                 </tr>
               ))
@@ -137,6 +129,7 @@ export async function SettlementList({ side, searchParams }: { side: Side; searc
       <Pager
         current={info.current}
         pages={info.pages}
+        total={total}
         link={(p) => `${t.path}?${new URLSearchParams({ ...(q && { q }), page: String(p) })}`}
       />
     </section>
@@ -252,23 +245,19 @@ export async function SettlementDetail({ side, params }: { side: Side; params: P
         </div>
         <div className="ipos-card-body flex flex-col gap-4">
           {p.reversedBy && (
-            <p className="ipos-danger-text">
+            <p className="ipos-error">
               Dibatalkan {waktu(p.reversedBy.date, branch.timezone)} oleh {p.reversedBy.user.username}. Alasan:{" "}
               {p.reversedBy.note}
             </p>
           )}
-          <p>
-            {t.party}: <b>{(p.supplier ?? p.customer)?.name}</b> · Tanggal: <b>{tanggal(p.date, branch.timezone)}</b> ·
-            Cara bayar: <b>{[METHOD_LABEL[p.method], p.bank?.name].filter(Boolean).join(" ")}</b>
-            {p.reference && (
-              <>
-                {" "}
-                · Referensi: <b>{p.reference}</b>
-              </>
-            )}{" "}
-            · Dicatat oleh: <b>{p.user.username}</b>
-          </p>
-          {p.note && <p>Catatan: {p.note}</p>}
+          <Info>
+            <Fact label={t.party}>{(p.supplier ?? p.customer)?.name}</Fact>
+            <Fact label="Tanggal">{tanggal(p.date, branch.timezone)}</Fact>
+            <Fact label="Cara bayar">{[METHOD_LABEL[p.method], p.bank?.name].filter(Boolean).join(" ")}</Fact>
+            {p.reference && <Fact label="Referensi">{p.reference}</Fact>}
+            <Fact label="Dicatat oleh">{p.user.username}</Fact>
+            {p.note && <Fact label="Catatan">{p.note}</Fact>}
+          </Info>
           <div className="ipos-table-wrap ipos-table-scroll">
             <table className="ipos-table" aria-label="Faktur yang dibayar">
               <thead>
@@ -323,13 +312,13 @@ export async function SettlementDetail({ side, params }: { side: Side; params: P
               </tfoot>
             </table>
           </div>
-          {journal && (
-            <p>
-              <Link href={`/jurnal/${journal.id}`} className="ipos-link">
-                Lihat jurnal
+          <div className="ipos-doc-actions">
+            {journal && (
+              <Link href={`/jurnal/${journal.id}`} className="ipos-btn">
+                <NotebookPen size={14} /> Lihat jurnal
               </Link>
-            </p>
-          )}
+            )}
+          </div>
         </div>
       </section>
       {!p.reversedBy && allow(`${t.menu}.delete`) && (

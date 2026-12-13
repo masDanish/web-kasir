@@ -1,7 +1,9 @@
 // Isi halaman daftar, formulir, dan rincian yang sama untuk saldo awal hutang dan piutang.
 import Link from "next/link";
+import { DetailLink, EmptyRow, Fact, Info, Pager, SearchForm } from "@/components/list-parts";
+import { rp, tanggal, waktu } from "@/lib/core/format";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Wallet } from "lucide-react";
+import { ArrowLeft, NotebookPen, Wallet } from "lucide-react";
 import { ActionForm } from "@/components/action-form";
 import { Field, inputClass } from "@/components/field";
 import { AddLink } from "@/components/page-intro";
@@ -13,12 +15,10 @@ import { pageInfo, readParams } from "@/lib/core/paging";
 import { prisma } from "@/lib/core/prisma";
 import { livePayments, payableFrom, payableSelect } from "@/lib/purchase/purchase-invoice";
 import type { Side } from "@/lib/accounting/settlement";
-import { rp, waktu } from "../kasir/shift/summary";
-import { DocStatus, Pager } from "../keuangan/parts";
+import { DocStatus } from "../keuangan/parts";
 import type { ListSP, Params } from "../keuangan/settlements";
 import { SETTLE } from "../keuangan/sides";
 import { pageId } from "../pembelian/editor-data";
-import { tanggal } from "../pembelian/pesanan/parts";
 import { DebtForm } from "./debt-form";
 import { batalFakturLama } from "./opening-actions";
 
@@ -64,18 +64,12 @@ export async function DebtList({ side, searchParams }: { side: Side; searchParam
   return (
     <section className="ipos-card ipos-card-body flex flex-col gap-4">
       <div className="ipos-table-toolbar">
-        <form className="ipos-table-search" role="search">
-          <input
-            name="q"
-            defaultValue={q}
-            maxLength={100}
-            placeholder={`Nomor, faktur lama, atau ${s.party.toLowerCase()}`}
-            aria-label="Cari saldo awal"
-          />
-          <button type="submit" className="ipos-btn">
-            Cari
-          </button>
-        </form>
+        <SearchForm
+          q={q}
+          placeholder={`Nomor, faktur lama, atau ${s.party.toLowerCase()}`}
+          label="Cari saldo awal"
+          resetHref={q ? path : undefined}
+        />
         <div className="ipos-table-toolbar-end">
           <span className="ipos-table-count">{total.toLocaleString("id-ID")} faktur lama</span>
           {can(user.role.permissions, `saldo${side}.create`) && (
@@ -100,9 +94,9 @@ export async function DebtList({ side, searchParams }: { side: Side; searchParam
           </thead>
           <tbody>
             {rows.length === 0 ? (
-              <tr>
-                <td colSpan={9}>{q ? "Tidak ada faktur lama yang cocok." : "Belum ada faktur lama."}</td>
-              </tr>
+              <EmptyRow span={9} filtered={!!q}>
+                {q ? "Tidak ada faktur lama yang cocok." : "Belum ada faktur lama."}
+              </EmptyRow>
             ) : (
               rows.map((d) => (
                 <tr key={d.id}>
@@ -117,9 +111,7 @@ export async function DebtList({ side, searchParams }: { side: Side; searchParam
                     <DocStatus ok={d.status === "POSTED"} />
                   </td>
                   <td>
-                    <Link href={`${path}/${d.id}`} className="ipos-link" aria-label={`Rincian ${d.number}`}>
-                      Rincian
-                    </Link>
+                    <DetailLink href={`${path}/${d.id}`} name={d.number} />
                   </td>
                 </tr>
               ))
@@ -130,6 +122,7 @@ export async function DebtList({ side, searchParams }: { side: Side; searchParam
       <Pager
         current={info.current}
         pages={info.pages}
+        total={total}
         link={(p) => `${path}?${new URLSearchParams({ ...(q && { q }), page: String(p) })}`}
       />
     </section>
@@ -194,30 +187,36 @@ export async function DebtDetail({ side, params }: { side: Side; params: Params 
         </div>
         <div className="ipos-card-body flex flex-col gap-4">
           {d.status === "VOID" && (
-            <p className="ipos-danger-text">
+            <p className="ipos-error">
               Dibatalkan {d.voidedAt && waktu(d.voidedAt, branch.timezone)} oleh {d.voidedBy?.username ?? "-"}. Alasan:{" "}
               {d.voidReason}
             </p>
           )}
-          <p>
-            Nomor: <b>{d.number}</b> · {s.party}: <b>{(d.supplier ?? d.customer)?.name}</b> · Tanggal:{" "}
-            <b>{tanggal(d.date, branch.timezone)}</b> · Jatuh tempo:{" "}
-            <b>{d.dueDate ? tanggal(d.dueDate, branch.timezone) : "-"}</b> · Dicatat oleh: <b>{d.user.username}</b>
-          </p>
-          {d.note && <p>Catatan: {d.note}</p>}
-          <p>
-            Saldo awal: <b>{rp(due.total)}</b> · {t.paid}: <b>{rp(due.paid)}</b> · Potongan: <b>{rp(due.discount)}</b> ·
-            Sisa: <b>{rp(due.balance)}</b>
-          </p>
-          <div className="flex flex-wrap items-center gap-3">
+          <Info>
+            <Fact label="Nomor">{d.number}</Fact>
+            <Fact label={s.party}>{(d.supplier ?? d.customer)?.name}</Fact>
+            <Fact label="Tanggal">{tanggal(d.date, branch.timezone)}</Fact>
+            <Fact label="Jatuh tempo">{d.dueDate ? tanggal(d.dueDate, branch.timezone) : "-"}</Fact>
+            <Fact label="Dicatat oleh">{d.user.username}</Fact>
+            {d.note && <Fact label="Catatan">{d.note}</Fact>}
+          </Info>
+          <Info>
+            <Fact label="Saldo awal">{rp(due.total)}</Fact>
+            <Fact label={t.paid}>{rp(due.paid)}</Fact>
+            <Fact label="Potongan">{rp(due.discount)}</Fact>
+            <Fact label="Sisa" strong>
+              {rp(due.balance)}
+            </Fact>
+          </Info>
+          <div className="ipos-doc-actions">
             {due.balance.gt(0) && allow(`${t.menu}.create`) && (
               <Link href={`${t.path}/baru?faktur=${d.id}`} className="ipos-btn">
                 <Wallet size={14} /> {side === "hutang" ? "Bayar hutang" : "Terima pembayaran"}
               </Link>
             )}
             {journal && (
-              <Link href={`/jurnal/${journal.id}`} className="ipos-link">
-                Lihat jurnal
+              <Link href={`/jurnal/${journal.id}`} className="ipos-btn">
+                <NotebookPen size={14} /> Lihat jurnal
               </Link>
             )}
           </div>

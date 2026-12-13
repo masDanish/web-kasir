@@ -42,7 +42,7 @@ export function ComponentForm({ assembly, editing }: { assembly: AssemblyItem; e
             </p>
           </div>
         </ActionForm>
-        <Link href={back} className="mt-3 inline-block underline">
+        <Link href={back} className="ipos-link mt-3 inline-block">
           Batal, kembali ke daftar komponen
         </Link>
       </div>

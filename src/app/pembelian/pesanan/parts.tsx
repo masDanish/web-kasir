@@ -19,6 +19,3 @@ export function OrderBadge({
 }) {
   return <StatusBadge active tone={TONE[state]} activeLabel={labels[state]} />;
 }
-
-export const tanggal = (at: Date, timeZone: string) =>
-  new Intl.DateTimeFormat("id-ID", { timeZone, dateStyle: "medium" }).format(at);

@@ -1,4 +1,8 @@
 import Link from "next/link";
+import { ScrollText, Search } from "lucide-react";
+import { rp, tanggal } from "@/lib/core/format";
+import { EmptyRow, Fact, Info } from "@/components/list-parts";
+import { Skeleton } from "@/components/skeleton";
 import { Suspense } from "react";
 import { AppShell } from "@/components/app-shell";
 import { PrintButton } from "@/components/print-button";
@@ -14,7 +18,6 @@ type SP = Promise<{ item?: Raw; wh?: Raw; from?: Raw; to?: Raw; unit?: Raw }>;
 const one = (v: Raw) => ((Array.isArray(v) ? v[0] : v) ?? "").trim();
 const num = (n: { toString(): string }) => Number(n.toString());
 const qtyText = (n: number) => n.toLocaleString("id-ID", { maximumFractionDigits: 4 });
-const rp = (n: number) => n.toLocaleString("id-ID", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 const css = `
 @media print {
@@ -79,55 +82,66 @@ async function Isi({ searchParams }: { searchParams: SP }) {
   const unitName = shownUnit?.unit.name ?? "";
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-5">
       <style>{css}</style>
       <section className="ipos-card no-print">
         <div className="ipos-card-body">
-          <form method="get" action="/kartu-stok" className="ipos-form-grid">
-            <label className="ipos-field">
-              Kode atau barcode item *
-              <input name="item" defaultValue={q} autoComplete="off" />
-            </label>
-            <label className="ipos-field">
-              Gudang
-              <select name="wh" defaultValue={whId || ""}>
-                <option value="">(Semua gudang)</option>
-                {warehouses.map((w) => (
-                  <option key={w.id} value={w.id}>
-                    {w.code} - {w.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="ipos-field">
-              Dari tanggal
-              <input name="from" type="date" defaultValue={from} />
-            </label>
-            <label className="ipos-field">
-              Sampai tanggal
-              <input name="to" type="date" defaultValue={to} />
-            </label>
-            {units.length > 1 && (
+          <form method="get" action="/kartu-stok" className="flex flex-col gap-4" role="search">
+            <div className="ipos-form-grid">
               <label className="ipos-field">
-                Tampilkan dalam satuan
-                <select name="unit" defaultValue={shownUnit?.id ?? ""}>
-                  {units.map((u) => (
-                    <option key={u.id} value={u.id}>
-                      {u.unit.name}
+                Kode atau barcode item *
+                <input name="item" defaultValue={q} autoComplete="off" />
+              </label>
+              <label className="ipos-field">
+                Gudang
+                <select name="wh" defaultValue={whId || ""}>
+                  <option value="">(Semua gudang)</option>
+                  {warehouses.map((w) => (
+                    <option key={w.id} value={w.id}>
+                      {w.code} - {w.name}
                     </option>
                   ))}
                 </select>
               </label>
-            )}
-            <div className="flex items-end gap-3">
-              <button className="ipos-btn ipos-btn-primary">Tampilkan</button>
+              <label className="ipos-field">
+                Dari tanggal
+                <input name="from" type="date" defaultValue={from} />
+              </label>
+              <label className="ipos-field">
+                Sampai tanggal
+                <input name="to" type="date" defaultValue={to} />
+              </label>
+              {units.length > 1 && (
+                <label className="ipos-field">
+                  Tampilkan dalam satuan
+                  <select name="unit" defaultValue={shownUnit?.id ?? ""}>
+                    {units.map((u) => (
+                      <option key={u.id} value={u.id}>
+                        {u.unit.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+              <button className="ipos-btn ipos-btn-primary">
+                <Search size={14} /> Tampilkan
+              </button>
               {card && <PrintButton />}
             </div>
           </form>
         </div>
       </section>
 
-      {!q && <p className="ipos-card ipos-card-body">Isi kode atau barcode item, lalu tekan Tampilkan.</p>}
+      {!q && (
+        <div className="ipos-card ipos-card-body">
+          <div className="ipos-empty">
+            <ScrollText size={28} />
+            <span className="ipos-empty-note">Isi kode atau barcode item, lalu tekan Tampilkan.</span>
+          </div>
+        </div>
+      )}
       {q && !item && (
         <div className="ipos-card ipos-card-body flex flex-col gap-2">
           <p role="alert" className="ipos-error">
@@ -139,7 +153,7 @@ async function Isi({ searchParams }: { searchParams: SP }) {
               {found.candidates.map((c) => (
                 <Link
                   key={c.code}
-                  className="mr-3 underline"
+                  className="ipos-link mr-3"
                   href={`/kartu-stok?${new URLSearchParams({ item: c.code, from, to })}`}
                 >
                   {c.code} - {c.name}
@@ -163,88 +177,91 @@ async function Isi({ searchParams }: { searchParams: SP }) {
       {item && card && (
         <section className="ipos-card">
           <div className="ipos-card-title">
-            Kartu Stok · {item.code} {item.name}
+            {item.name} <small className="ipos-muted">{item.code}</small>
           </div>
-          <div className="ipos-card-body flex flex-col gap-3">
-            <div>
-              Cabang {branch.name} · Gudang {warehouses.find((w) => w.id === whId)?.code ?? "semua"} · {from} s/d {to} ·
-              Satuan {unitName}
-              <span className="hidden print:inline"> · Dicetak oleh {user.username}</span>
-            </div>
-            <table className="ipos-table">
-              <thead>
-                <tr>
-                  <th>Tanggal</th>
-                  <th>Transaksi</th>
-                  <th>Nomor</th>
-                  <th>Gudang</th>
-                  <th>Masuk</th>
-                  <th>Keluar</th>
-                  <th>Saldo</th>
-                  <th>Biaya / {unitName}</th>
-                  <th>Nilai</th>
-                  <th>Saldo nilai</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <td colSpan={6}>
-                    <b>Saldo awal periode</b>
-                  </td>
-                  <td>
-                    <b>{qtyText(num(card.opening.qty) / conv)}</b>
-                  </td>
-                  <td />
-                  <td />
-                  <td>
-                    <b>{rp(num(card.opening.value))}</b>
-                  </td>
-                </tr>
-                {card.rows.length === 0 ? (
+          <div className="ipos-card-body flex flex-col gap-4">
+            <Info>
+              <Fact label="Cabang">{branch.name}</Fact>
+              <Fact label="Gudang">{warehouses.find((w) => w.id === whId)?.name ?? "Semua gudang"}</Fact>
+              <Fact label="Periode">
+                {fromDate && tanggal(fromDate, branch.timezone)} s/d{" "}
+                {toDate && tanggal(new Date(toDate.getTime() - 1), branch.timezone)}
+              </Fact>
+              <Fact label="Satuan">{unitName}</Fact>
+            </Info>
+            <p className="hidden print:block">Dicetak oleh {user.username}</p>
+            <div className="ipos-table-wrap ipos-table-scroll">
+              <table className="ipos-table" aria-label="Kartu stok">
+                <thead>
                   <tr>
-                    <td colSpan={10} className="p-4 text-center">
-                      Tidak ada pergerakan pada periode ini.
+                    <th>Tanggal</th>
+                    <th>Transaksi</th>
+                    <th>Nomor</th>
+                    <th>Gudang</th>
+                    <th className="text-right">Masuk</th>
+                    <th className="text-right">Keluar</th>
+                    <th className="text-right">Saldo</th>
+                    <th className="text-right">Biaya / {unitName}</th>
+                    <th className="text-right">Nilai</th>
+                    <th className="text-right">Saldo nilai</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td colSpan={6} className="text-left">
+                      <b>Saldo awal periode</b>
+                    </td>
+                    <td className="num">
+                      <b>{qtyText(num(card.opening.qty) / conv)}</b>
+                    </td>
+                    <td />
+                    <td />
+                    <td className="num">
+                      <b>{rp(num(card.opening.value))}</b>
                     </td>
                   </tr>
-                ) : (
-                  card.rows.map((r) => (
-                    <tr key={r.id}>
-                      <td>{localDate(r.date, branch.timezone)}</td>
-                      <td>{refLabel(r.refType)}</td>
-                      <td>{r.refNo}</td>
-                      <td>{r.warehouseCode}</td>
-                      <td>{num(r.qtyIn) ? qtyText(num(r.qtyIn) / conv) : ""}</td>
-                      <td>{num(r.qtyOut) ? qtyText(num(r.qtyOut) / conv) : ""}</td>
-                      <td>{qtyText(num(r.balanceQty) / conv)}</td>
-                      <td>{rp(num(r.cost) * conv)}</td>
-                      <td>{rp(num(r.value))}</td>
-                      <td>{rp(num(r.balanceValue))}</td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-              <tfoot>
-                <tr>
-                  <td colSpan={4}>
-                    <b>Total periode</b>
-                  </td>
-                  <td>
-                    <b>{qtyText(card.rows.reduce((s, r) => s + num(r.qtyIn), 0) / conv)}</b>
-                  </td>
-                  <td>
-                    <b>{qtyText(card.rows.reduce((s, r) => s + num(r.qtyOut), 0) / conv)}</b>
-                  </td>
-                  <td>
-                    <b>{qtyText(num(card.closing.qty) / conv)}</b>
-                  </td>
-                  <td />
-                  <td />
-                  <td>
-                    <b>{rp(num(card.closing.value))}</b>
-                  </td>
-                </tr>
-              </tfoot>
-            </table>
+                  {card.rows.length === 0 ? (
+                    <EmptyRow span={10}>Tidak ada pergerakan pada periode ini.</EmptyRow>
+                  ) : (
+                    card.rows.map((r) => (
+                      <tr key={r.id}>
+                        <td>{tanggal(r.date, branch.timezone)}</td>
+                        <td>{refLabel(r.refType)}</td>
+                        <td>{r.refNo}</td>
+                        <td>{r.warehouseCode}</td>
+                        <td className="num">{num(r.qtyIn) ? qtyText(num(r.qtyIn) / conv) : ""}</td>
+                        <td className="num">{num(r.qtyOut) ? qtyText(num(r.qtyOut) / conv) : ""}</td>
+                        <td className="num">{qtyText(num(r.balanceQty) / conv)}</td>
+                        <td className="num">{rp(num(r.cost) * conv)}</td>
+                        <td className="num">{rp(num(r.value))}</td>
+                        <td className="num">{rp(num(r.balanceValue))}</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <td colSpan={4}>
+                      <b>Total periode</b>
+                    </td>
+                    <td className="num">
+                      <b>{qtyText(card.rows.reduce((s, r) => s + num(r.qtyIn), 0) / conv)}</b>
+                    </td>
+                    <td className="num">
+                      <b>{qtyText(card.rows.reduce((s, r) => s + num(r.qtyOut), 0) / conv)}</b>
+                    </td>
+                    <td className="num">
+                      <b>{qtyText(num(card.closing.qty) / conv)}</b>
+                    </td>
+                    <td />
+                    <td />
+                    <td className="num">
+                      <b>{rp(num(card.closing.value))}</b>
+                    </td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
             {card.truncated && (
               <p role="alert" className="ipos-error">
                 Hasil dibatasi 1.000 baris pertama; persempit periode.
@@ -269,7 +286,7 @@ export default function Page({ searchParams }: { searchParams: SP }) {
       title="Kartu Stok Barang"
       description="Riwayat masuk, keluar, dan saldo satu barang per gudang dan periode."
     >
-      <Suspense fallback={<div className="ipos-card ipos-card-body">Memuat...</div>}>
+      <Suspense fallback={<Skeleton />}>
         <Isi searchParams={searchParams} />
       </Suspense>
     </AppShell>

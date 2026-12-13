@@ -1,4 +1,5 @@
-import Link from "next/link";
+import { DetailLink, EmptyRow, Pager, SearchForm } from "@/components/list-parts";
+import { rp, tanggal } from "@/lib/core/format";
 import { Suspense } from "react";
 import { AppShell } from "@/components/app-shell";
 import { AddLink } from "@/components/page-intro";
@@ -7,8 +8,6 @@ import { StatusBadge } from "@/components/status-badge";
 import { can, requirePermission } from "@/lib/core/auth";
 import { pageInfo, readParams, type SP } from "@/lib/core/paging";
 import { prisma } from "@/lib/core/prisma";
-import { rp } from "../../kasir/shift/summary";
-import { tanggal } from "../../pembelian/pesanan/parts";
 
 async function Isi({ searchParams }: { searchParams: SP }) {
   const { user, branch } = await requirePermission("returjual.view");
@@ -40,18 +39,12 @@ async function Isi({ searchParams }: { searchParams: SP }) {
   return (
     <section className="ipos-card ipos-card-body flex flex-col gap-4">
       <div className="ipos-table-toolbar">
-        <form className="ipos-table-search" role="search">
-          <input
-            name="q"
-            defaultValue={q}
-            maxLength={100}
-            placeholder="Nomor retur, faktur, nota, atau pelanggan"
-            aria-label="Cari retur"
-          />
-          <button type="submit" className="ipos-btn">
-            Cari
-          </button>
-        </form>
+        <SearchForm
+          q={q}
+          placeholder="Nomor retur, faktur, nota, atau pelanggan"
+          label="Cari retur"
+          resetHref={q ? "/penjualan/retur" : undefined}
+        />
         <div className="ipos-table-toolbar-end">
           <span className="ipos-table-count">{total.toLocaleString("id-ID")} retur</span>
           {can(user.role.permissions, "returjual.create") && (
@@ -74,9 +67,9 @@ async function Isi({ searchParams }: { searchParams: SP }) {
           </thead>
           <tbody>
             {rows.length === 0 ? (
-              <tr>
-                <td colSpan={7}>{q ? "Tidak ada retur yang cocok." : "Belum ada retur penjualan."}</td>
-              </tr>
+              <EmptyRow span={7} filtered={!!q}>
+                {q ? "Tidak ada retur yang cocok." : "Belum ada retur penjualan."}
+              </EmptyRow>
             ) : (
               rows.map((d) => (
                 <tr key={d.id}>
@@ -89,9 +82,7 @@ async function Isi({ searchParams }: { searchParams: SP }) {
                     <StatusBadge active={d.status === "POSTED"} activeLabel="Terposting" inactiveLabel="Dibatalkan" />
                   </td>
                   <td>
-                    <Link href={`/penjualan/retur/${d.id}`} className="ipos-link" aria-label={`Rincian ${d.number}`}>
-                      Rincian
-                    </Link>
+                    <DetailLink href={`/penjualan/retur/${d.id}`} name={d.number} />
                   </td>
                 </tr>
               ))
@@ -99,23 +90,7 @@ async function Isi({ searchParams }: { searchParams: SP }) {
           </tbody>
         </table>
       </div>
-      {info.pages > 1 && (
-        <div className="flex items-center gap-3">
-          <span>
-            Halaman {info.current} dari {info.pages}
-          </span>
-          {info.current > 1 && (
-            <Link className="ipos-link" href={link(info.current - 1)}>
-              Sebelumnya
-            </Link>
-          )}
-          {info.current < info.pages && (
-            <Link className="ipos-link" href={link(info.current + 1)}>
-              Berikutnya
-            </Link>
-          )}
-        </div>
-      )}
+      <Pager current={info.current} pages={info.pages} total={total} link={link} />
     </section>
   );
 }

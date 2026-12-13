@@ -1,10 +1,12 @@
 import { Suspense } from "react";
+import { rp } from "@/lib/core/format";
+import { CircleDollarSign, Image as ImageIcon, Layers, Percent, Ruler, ScrollText } from "lucide-react";
 import { ActionForm } from "@/components/action-form";
 import { AppShell } from "@/components/app-shell";
 import { DataTable } from "@/components/data-table";
 import { ItemImage } from "@/components/item-image";
 import { AddLink } from "@/components/page-intro";
-import { ChipLink, EditLink, RowActions } from "@/components/row-actions";
+import { EditLink, IconLink, RowActions } from "@/components/row-actions";
 import { Skeleton } from "@/components/skeleton";
 import { StatusBadge } from "@/components/status-badge";
 import { can, requirePermission } from "@/lib/core/auth";
@@ -13,7 +15,6 @@ import { pageInfo, readParams } from "@/lib/core/paging";
 import { countItems, pageItemIds } from "@/lib/catalog/item-search";
 import { prisma } from "@/lib/core/prisma";
 import { submit } from "./actions";
-import Link from "next/link";
 
 type Raw = string | string[] | undefined;
 type SP = Promise<{ q?: Raw; page?: Raw; saved?: Raw }>;
@@ -55,29 +56,52 @@ async function Isi({ searchParams }: { searchParams: SP }) {
         action={canCreate ? <AddLink href="/item/baru" label="Tambah Item" /> : null}
         columns={[
           {
-            header: "Gambar",
+            header: "Item",
             cell: (r) => (
-              <ItemImage itemId={r.id} version={r.image?.updatedAt.getTime() ?? null} name={r.name} size={36} />
+              <div className="ipos-sales-item">
+                <ItemImage itemId={r.id} version={r.image?.updatedAt.getTime() ?? null} name={r.name} size={36} />
+                <div>
+                  {r.name}
+                  <small className="ipos-muted block">{r.code}</small>
+                </div>
+              </div>
             ),
           },
-          { header: "Kode", cell: (r) => <span className="font-mono">{r.code}</span> },
-          { header: "Nama", cell: (r) => <span className="font-semibold">{r.name}</span> },
-          { header: "Jenis item", cell: (r) => TYPE_LABEL[r.type] ?? r.type },
-          { header: "Kelompok", cell: (r) => r.category?.name ?? "—" },
-          { header: "Satuan dasar", cell: (r) => baseUnitOf(r.units)?.unit.name ?? "—" },
-          { header: "Harga pokok", className: "num", cell: (r) => r.costPrice.toFixed(2) },
+          {
+            header: "Jenis",
+            cell: (r) => (
+              <>
+                {r.category?.name ?? "—"}
+                <small className="ipos-muted block">{TYPE_LABEL[r.type] ?? r.type}</small>
+              </>
+            ),
+          },
+          { header: "Satuan", cell: (r) => baseUnitOf(r.units)?.unit.name ?? "—" },
+          { header: "Harga pokok", className: "num", cell: (r) => rp(r.costPrice) },
           {
             header: "Kelola",
             cell: (r) => (
-              <div className="flex flex-wrap items-center gap-1.5">
-                <ChipLink href={`/item/${r.id}/satuan`}>Satuan</ChipLink>
-                <ChipLink href={`/item/${r.id}/harga`}>Harga</ChipLink>
-                <ChipLink href={`/item/${r.id}/diskon`}>Diskon</ChipLink>
-                <Link href={`/kartu-stok?item=${encodeURIComponent(r.code)}`} className="underline">
-                  Kartu stok
-                </Link>
-                <ChipLink href={`/item/${r.id}/foto`}>Gambar</ChipLink>
-                {r.type === "ASSEMBLY" && <ChipLink href={`/item/${r.id}/rakitan`}>Komponen</ChipLink>}
+              <div className="ipos-item-links">
+                <IconLink href={`/item/${r.id}/satuan`} label="Satuan">
+                  <Ruler size={15} />
+                </IconLink>
+                <IconLink href={`/item/${r.id}/harga`} label="Harga">
+                  <CircleDollarSign size={15} />
+                </IconLink>
+                <IconLink href={`/item/${r.id}/diskon`} label="Diskon">
+                  <Percent size={15} />
+                </IconLink>
+                <IconLink href={`/kartu-stok?item=${encodeURIComponent(r.code)}`} label="Kartu stok">
+                  <ScrollText size={15} />
+                </IconLink>
+                <IconLink href={`/item/${r.id}/foto`} label="Gambar">
+                  <ImageIcon size={15} />
+                </IconLink>
+                {r.type === "ASSEMBLY" && (
+                  <IconLink href={`/item/${r.id}/rakitan`} label="Komponen">
+                    <Layers size={15} />
+                  </IconLink>
+                )}
               </div>
             ),
           },

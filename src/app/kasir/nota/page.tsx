@@ -1,7 +1,6 @@
-import Link from "next/link";
+import { Pager, SearchForm } from "@/components/list-parts";
 import { Suspense } from "react";
 import { AppShell } from "@/components/app-shell";
-import { inputClass } from "@/components/field";
 import { Skeleton } from "@/components/skeleton";
 import { can, requirePermission } from "@/lib/core/auth";
 import { pageInfo, readParams, type SP } from "@/lib/core/paging";
@@ -40,36 +39,15 @@ async function Isi({ searchParams }: { searchParams: SP }) {
     <section className="ipos-card">
       <div className="ipos-card-title">{seeAll ? "Nota cabang ini" : "Nota saya"}</div>
       <div className="ipos-card-body flex flex-col gap-3">
-        <form className="flex max-w-xl gap-3" role="search">
-          <input
-            name="q"
-            defaultValue={q}
-            maxLength={100}
-            autoFocus
-            placeholder="Nomor nota atau nama pelanggan"
-            aria-label="Cari nota"
-            className={inputClass}
-          />
-          <button type="submit" className="ipos-btn">
-            Cari
-          </button>
-        </form>
+        <SearchForm
+          q={q}
+          placeholder="Nomor nota atau nama pelanggan"
+          label="Cari nota"
+          resetHref={q ? "/kasir/nota" : undefined}
+          autoFocus
+        />
         <NoteTable rows={rows} timezone={branch.timezone} />
-        <div className="flex items-center gap-3">
-          <span>
-            Halaman {info.current} dari {info.pages} ({total} nota)
-          </span>
-          {info.current > 1 && (
-            <Link className="ipos-link" href={link(info.current - 1)}>
-              Sebelumnya
-            </Link>
-          )}
-          {info.current < info.pages && (
-            <Link className="ipos-link" href={link(info.current + 1)}>
-              Berikutnya
-            </Link>
-          )}
-        </div>
+        <Pager current={info.current} pages={info.pages} total={total} link={link} />
       </div>
     </section>
   );

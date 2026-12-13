@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { waktu } from "@/lib/core/format";
 import Link from "next/link";
 import { Suspense } from "react";
 import { FreshPage } from "@/components/fresh-page";
@@ -8,7 +9,6 @@ import { readPosSettings } from "@/lib/pos/pos-settings";
 import { prisma } from "@/lib/core/prisma";
 import { findOpenShift } from "@/lib/pos/shift";
 import { PosLoader } from "./pos-loader";
-import { waktu } from "./shift/summary";
 
 export const metadata: Metadata = { title: "Kasir" };
 

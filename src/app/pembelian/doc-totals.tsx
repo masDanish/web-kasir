@@ -1,5 +1,5 @@
 import type { Prisma } from "@/generated/prisma/client";
-import { rp } from "../kasir/shift/summary";
+import { rp } from "@/lib/core/format";
 
 type Dec = Prisma.Decimal;
 type Doc = {

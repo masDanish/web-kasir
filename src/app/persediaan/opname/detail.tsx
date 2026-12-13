@@ -1,6 +1,8 @@
 import Link from "next/link";
+import { EmptyRow, Fact, Info } from "@/components/list-parts";
+import { rp, waktu } from "@/lib/core/format";
 import { notFound } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, NotebookPen } from "lucide-react";
 import { ActionForm } from "@/components/action-form";
 import { Field, inputClass } from "@/components/field";
 import { ItemImage } from "@/components/item-image";
@@ -8,7 +10,6 @@ import { Prisma } from "@/generated/prisma/client";
 import { can, requirePermission } from "@/lib/core/auth";
 import { prisma } from "@/lib/core/prisma";
 import { opnameDiff } from "@/lib/stock/stock-opname";
-import { rp, waktu } from "../../kasir/shift/summary";
 import { editorWarehouses, pageId } from "../../pembelian/editor-data";
 import { OPNAME } from "../kinds";
 import { angka, StockBadge, type Params } from "../pages";
@@ -102,16 +103,17 @@ export async function OpnameDetail({ params }: { params: Params }) {
         </div>
         <div className="ipos-card-body flex flex-col gap-4">
           {d.status === "VOID" && (
-            <p className="ipos-danger-text">
+            <p className="ipos-error">
               Dibatalkan {d.voidedAt && waktu(d.voidedAt, branch.timezone)} oleh {d.voidedBy?.username ?? "-"}. Alasan:{" "}
               {d.voidReason}
             </p>
           )}
-          <p>
-            Gudang: <b>{d.toWarehouse?.name}</b> · {draft ? "Dibuka" : "Waktu posting"}:{" "}
-            <b>{waktu(d.date, branch.timezone)}</b> · Dibuat oleh: <b>{d.user?.username ?? "-"}</b>
-          </p>
-          {d.note && <p>Keterangan: {d.note}</p>}
+          <Info>
+            <Fact label="Gudang">{d.toWarehouse?.name}</Fact>
+            <Fact label={draft ? "Dibuka" : "Waktu posting"}>{waktu(d.date, branch.timezone)}</Fact>
+            <Fact label="Dibuat oleh">{d.user?.username ?? "-"}</Fact>
+            {d.note && <Fact label="Keterangan">{d.note}</Fact>}
+          </Info>
           {!counting && (
             <div className="ipos-table-wrap ipos-table-scroll">
               <table className="ipos-table" aria-label="Hasil opname">
@@ -125,11 +127,7 @@ export async function OpnameDetail({ params }: { params: Params }) {
                   </tr>
                 </thead>
                 <tbody>
-                  {lines.length === 0 && (
-                    <tr>
-                      <td colSpan={5}>Belum ada barang.</td>
-                    </tr>
-                  )}
+                  {lines.length === 0 && <EmptyRow span={5}>Belum ada barang.</EmptyRow>}
                   {lines.map((l) => (
                     <tr key={l.id}>
                       <td>
@@ -202,28 +200,28 @@ export async function OpnameDetail({ params }: { params: Params }) {
               </Field>
             </ActionForm>
           )}
-          {draft && allow("opname.delete") && (
-            <div className="ipos-doc-actions">
-              <div className="ipos-doc-delete">
-                <ActionForm
-                  action={hapusOpname}
-                  label="Hapus"
-                  itemKind="Lembar opname"
-                  itemName={d.number}
-                  successHref={OPNAME.path}
-                >
-                  {hidden}
-                </ActionForm>
-              </div>
-            </div>
-          )}
-          {journal && (
-            <p>
-              <Link href={`/jurnal/${journal.id}`} className="ipos-link">
-                Lihat jurnal
+          <div className="ipos-doc-actions">
+            {draft && allow("opname.delete") && (
+              <>
+                <div className="ipos-doc-delete">
+                  <ActionForm
+                    action={hapusOpname}
+                    label="Hapus"
+                    itemKind="Lembar opname"
+                    itemName={d.number}
+                    successHref={OPNAME.path}
+                  >
+                    {hidden}
+                  </ActionForm>
+                </div>
+              </>
+            )}
+            {journal && (
+              <Link href={`/jurnal/${journal.id}`} className="ipos-btn">
+                <NotebookPen size={14} /> Lihat jurnal
               </Link>
-            </p>
-          )}
+            )}
+          </div>
         </div>
       </section>
       {counting && (

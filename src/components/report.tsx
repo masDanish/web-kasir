@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ArrowLeft } from "lucide-react";
 import { PrintButton } from "@/components/print-button";
 
 /** Gaya cetak A4: hanya isi .report yang ikut tercetak. */
@@ -49,8 +50,8 @@ export function Report({
       <style>{reportCss}</style>
       <div className="no-print mb-4 flex items-center gap-3">
         <PrintButton />
-        <Link href={backHref} className="underline">
-          Kembali
+        <Link href={backHref} className="ipos-btn">
+          <ArrowLeft size={14} /> Kembali
         </Link>
       </div>
 

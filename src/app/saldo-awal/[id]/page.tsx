@@ -1,14 +1,17 @@
 import Link from "next/link";
+import { StatusBadge } from "@/components/status-badge";
+import { ArrowLeft, Pencil } from "lucide-react";
+import { rp, tanggal } from "@/lib/core/format";
+import { EmptyRow, Fact, Info } from "@/components/list-parts";
+import { Skeleton } from "@/components/skeleton";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ActionForm } from "@/components/action-form";
 import { AppShell } from "@/components/app-shell";
 import { can, requirePermission } from "@/lib/core/auth";
-import { localDate, STATUS_LABEL } from "@/lib/core/dates";
+import { STATUS_LABEL } from "@/lib/core/dates";
 import { prisma } from "@/lib/core/prisma";
 import { submit } from "../actions";
-
-const rp = (n: number) => n.toLocaleString("id-ID", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 async function Isi({ params }: { params: Promise<{ id: string }> }) {
   const { user, branch } = await requirePermission("saldoawal.view");
@@ -39,28 +42,30 @@ async function Isi({ params }: { params: Promise<{ id: string }> }) {
   const total = doc.lines.reduce((s, l) => s + Number(l.qty) * Number(l.cost), 0);
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-5">
+      <Link href="/saldo-awal" className="ipos-back-link">
+        <ArrowLeft size={15} /> Kembali ke daftar saldo awal
+      </Link>
       <section className="ipos-card">
-        <div className="ipos-card-title">
-          {doc.number} · {STATUS_LABEL[doc.status] ?? doc.status}
+        <div className="ipos-card-title flex flex-wrap items-center gap-3">
+          {doc.number}{" "}
+          <StatusBadge
+            active
+            tone={doc.status === "POSTED" ? "active" : doc.status === "DRAFT" ? "pending" : "inactive"}
+            activeLabel={STATUS_LABEL[doc.status] ?? doc.status}
+          />
         </div>
-        <div className="ipos-card-body flex flex-col gap-2">
-          <div>
-            Tanggal: <b>{localDate(doc.date, branch.timezone)}</b>
-          </div>
-          <div>
-            Gudang: <b>{doc.toWarehouse ? `${doc.toWarehouse.code} - ${doc.toWarehouse.name}` : "-"}</b>
-          </div>
-          {doc.note && <div>Catatan: {doc.note}</div>}
-          {journal && (
-            <div>
-              Jurnal: <b>{journal.number}</b>
-            </div>
-          )}
-          <div className="flex flex-wrap items-center gap-3">
+        <div className="ipos-card-body flex flex-col gap-4">
+          <Info>
+            <Fact label="Tanggal">{tanggal(doc.date, branch.timezone)}</Fact>
+            <Fact label="Gudang">{doc.toWarehouse ? `${doc.toWarehouse.code} - ${doc.toWarehouse.name}` : "-"}</Fact>
+            {journal && <Fact label="Jurnal">{journal.number}</Fact>}
+            {doc.note && <Fact label="Catatan">{doc.note}</Fact>}
+          </Info>
+          <div className="ipos-doc-actions">
             {draft && canUpdate && (
-              <Link href={`/saldo-awal/${doc.id}/ubah`} className="underline">
-                Ubah tanggal, gudang, catatan
+              <Link href={`/saldo-awal/${doc.id}/ubah`} className="ipos-btn">
+                <Pencil size={14} /> Ubah tanggal, gudang, catatan
               </Link>
             )}
             {draft && canUpdate && (
@@ -70,10 +75,12 @@ async function Isi({ params }: { params: Promise<{ id: string }> }) {
               </ActionForm>
             )}
             {draft && canDelete && (
-              <ActionForm action={submit} label="Hapus draf">
-                <input type="hidden" name="intent" value="delete" />
-                <input type="hidden" name="id" value={doc.id} />
-              </ActionForm>
+              <div className="ipos-doc-delete">
+                <ActionForm action={submit} label="Hapus draf">
+                  <input type="hidden" name="intent" value="delete" />
+                  <input type="hidden" name="id" value={doc.id} />
+                </ActionForm>
+              </div>
             )}
             {doc.status === "POSTED" && canDelete && (
               <ActionForm action={submit} label="Batalkan (void)">
@@ -81,71 +88,66 @@ async function Isi({ params }: { params: Promise<{ id: string }> }) {
                 <input type="hidden" name="id" value={doc.id} />
               </ActionForm>
             )}
-            <Link href="/saldo-awal" className="underline">
-              Kembali ke daftar
-            </Link>
           </div>
         </div>
       </section>
 
       <section className="ipos-card">
         <div className="ipos-card-title">Baris barang</div>
-        <div className="ipos-card-body flex flex-col gap-3">
-          <table className="ipos-table">
-            <thead>
-              <tr>
-                <th>Kode</th>
-                <th>Nama</th>
-                <th>Satuan</th>
-                <th>Jumlah</th>
-                <th>Harga pokok / satuan</th>
-                <th>Nilai</th>
-                {draft && <th>Aksi</th>}
-              </tr>
-            </thead>
-            <tbody>
-              {doc.lines.length === 0 ? (
+        <div className="ipos-card-body">
+          <div className="ipos-table-wrap ipos-table-scroll">
+            <table className="ipos-table" aria-label="Baris barang">
+              <thead>
                 <tr>
-                  <td colSpan={draft ? 7 : 6} className="p-4 text-center">
-                    Belum ada baris.
-                  </td>
+                  <th>Kode</th>
+                  <th>Nama</th>
+                  <th>Satuan</th>
+                  <th className="text-right">Jumlah</th>
+                  <th className="text-right">Harga pokok / satuan</th>
+                  <th className="text-right">Nilai</th>
+                  {draft && <th>Aksi</th>}
                 </tr>
-              ) : (
-                doc.lines.map((l) => (
-                  <tr key={l.id}>
-                    <td>{l.item.code}</td>
-                    <td>{l.item.name}</td>
-                    <td>{l.itemUnit.unit.name}</td>
-                    <td>{l.qty.toString()}</td>
-                    <td>{rp(Number(l.cost))}</td>
-                    <td>{rp(Number(l.qty) * Number(l.cost))}</td>
-                    {draft && (
-                      <td>
-                        {canUpdate && (
-                          <ActionForm action={submit} label="Hapus">
-                            <input type="hidden" name="intent" value="removeLine" />
-                            <input type="hidden" name="id" value={doc.id} />
-                            <input type="hidden" name="lineId" value={l.id} />
-                          </ActionForm>
-                        )}
-                      </td>
-                    )}
-                  </tr>
-                ))
-              )}
-            </tbody>
-            <tfoot>
-              <tr>
-                <td colSpan={5} className="text-right">
-                  <b>Total</b>
-                </td>
-                <td>
-                  <b>{rp(total)}</b>
-                </td>
-                {draft && <td />}
-              </tr>
-            </tfoot>
-          </table>
+              </thead>
+              <tbody>
+                {doc.lines.length === 0 ? (
+                  <EmptyRow span={draft ? 7 : 6}>Belum ada baris.</EmptyRow>
+                ) : (
+                  doc.lines.map((l) => (
+                    <tr key={l.id}>
+                      <td>{l.item.code}</td>
+                      <td>{l.item.name}</td>
+                      <td>{l.itemUnit.unit.name}</td>
+                      <td className="num">{Number(l.qty).toLocaleString("id-ID", { maximumFractionDigits: 4 })}</td>
+                      <td className="num">{rp(Number(l.cost))}</td>
+                      <td className="num">{rp(Number(l.qty) * Number(l.cost))}</td>
+                      {draft && (
+                        <td>
+                          {canUpdate && (
+                            <ActionForm action={submit} label="Hapus" iconOnly itemKind="Baris" itemName={l.item.name}>
+                              <input type="hidden" name="intent" value="removeLine" />
+                              <input type="hidden" name="id" value={doc.id} />
+                              <input type="hidden" name="lineId" value={l.id} />
+                            </ActionForm>
+                          )}
+                        </td>
+                      )}
+                    </tr>
+                  ))
+                )}
+              </tbody>
+              <tfoot>
+                <tr>
+                  <td colSpan={5} className="text-right">
+                    <b>Total</b>
+                  </td>
+                  <td className="num">
+                    <b>{rp(total)}</b>
+                  </td>
+                  {draft && <td />}
+                </tr>
+              </tfoot>
+            </table>
+          </div>
         </div>
       </section>
 
@@ -200,7 +202,7 @@ export default function Page({ params }: { params: Promise<{ id: string }> }) {
       title="Saldo Awal Item"
       description="Dokumen draf bisa diubah; setelah diposting hanya bisa dibatalkan."
     >
-      <Suspense fallback={<div className="ipos-card ipos-card-body">Memuat...</div>}>
+      <Suspense fallback={<Skeleton />}>
         <Isi params={params} />
       </Suspense>
     </AppShell>

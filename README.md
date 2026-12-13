@@ -10,11 +10,13 @@ Aplikasi kasir (POS) dan manajemen toko berbasis web untuk usaha dengan beberapa
 - **Autentikasi.** Password di-hash dengan bcrypt. Sesi memakai token acak yang disimpan sebagai hash SHA-256, berlaku 8 jam, dan dikirim lewat cookie `httpOnly`.
 - **Role dan hak akses.** Permission per modul (misalnya `supplier.view`, `bank.create`), atau `*` untuk akses penuh. Menu menyesuaikan hak pengguna.
 - **Master data.** Supplier, Pelanggan, Sales, Grup Pelanggan, Wilayah, Gudang, Satuan, Jenis, Merek, Bank, dan E-Money.
-- **Akuntansi dasar.** Daftar akun berbentuk pohon dan Setting Perkiraan per cabang.
+- **Item.** Satuan konversi, harga bertingkat, diskon, rakitan, gambar, dan promo.
+- **Pembelian dan penjualan.** Pesanan dengan uang muka, faktur, retur, pembayaran hutang dan piutang, limit kredit, dan history harga.
+- **Kasir.** Layar POS, shift, tahan transaksi, struk 58/80 mm, dan layar pelanggan.
+- **Persediaan.** HPP FIFO, item masuk dan keluar, transfer antar gudang dan cabang, opname, kartu stok, mutasi, dan stok minimum.
+- **Akuntansi.** Daftar akun, Setting Perkiraan per cabang, kas, jurnal otomatis dan manual, saldo awal, serta proses bulanan dan tahunan.
 - **Nomor transaksi.** Format bisa diatur, misalnya `[CNT]/KSR/[DEPT]/[BLNTHN]`, dengan reset bulanan.
 - **Cetak.** Daftar master bisa dicetak dari halamannya.
-
-Skema database juga sudah menyiapkan HPP metode FIFO, harga bertingkat, serial number, dan promo. Halaman untuk fitur-fitur itu belum ada (lihat [Status](#status)).
 
 ## Tampilan
 
@@ -90,7 +92,7 @@ Prasyarat: Node.js 20 atau lebih baru, npm, dan PostgreSQL.
 
 Buka <http://localhost:3000> dan masuk dengan username `admin` dan password sesuai `SEED_ADMIN_PASSWORD`.
 
-Skrip lain: `npm run build`, `npm run start`, `npm run lint`.
+Skrip lain: `npm run build`, `npm run start`, `npm run lint`, `npm run format`, `npm run uji`.
 
 ### Data awal
 
@@ -98,15 +100,13 @@ Skrip lain: `npm run build`, `npm run start`, `npm run lint`.
 
 ### Skrip uji
 
-Folder `prisma/` berisi skrip uji manual (`test-*.ts`) yang dijalankan dengan `tsx`, misalnya:
-
 ```bash
-npx tsx prisma/data-uji/master.ts
-npx tsx prisma/data-uji/seribu.ts isi
-npx tsx prisma/data-uji/seribu.ts hapus
+npm run uji                  # semua skrip uji
+npm run uji -- kas jurnal    # sebagian
+npx tsx prisma/data-contoh.ts  # isi data contoh (kode CTH...)
 ```
 
-Jalankan hanya pada database pengembangan.
+Jalankan hanya pada database pengembangan. Data uji dihapus otomatis setelah selesai.
 
 ## Struktur proyek
 
@@ -115,17 +115,19 @@ prisma/
   schema.prisma       skema database
   migrations/         riwayat migrasi
   seed.ts             data awal
-  test-*.ts           skrip uji
+  data-contoh.ts      data contoh untuk peragaan
+  uji/                skrip uji
+  data-uji/           skrip pengisi data uji
+docs/                 naskah peragaan dan gambar
 src/
   app/                halaman dan server actions per modul
-    login/ pilih-cabang/
-    supplier/ pelanggan/ sales/ grup/ wilayah/
-    gudang/ satuan/ jenis/ merek/ bank/ emoney/
-    daftar-akun/ perkiraan/
-    pengguna/ role/ perusahaan/ nomor/
-    cetak/[master]/
-  components/         app shell, tabel, form, komponen UI
-  lib/                auth, session, permissions, numbering, prisma
+  components/         kerangka halaman, menu, ikon, tabel, formulir
+  lib/
+    core/             login, hak akses, database, nomor, tanggal, format
+    catalog/          item, harga, diskon, promo, rakitan
+    stock/            mesin stok FIFO dan dokumen persediaan
+    accounting/       jurnal, kas, pelunasan, saldo awal, tutup periode
+    purchase/ sales/ pos/
 prisma7.config.ts     konfigurasi Prisma
 ```
 
@@ -133,6 +135,4 @@ prisma7.config.ts     konfigurasi Prisma
 
 ![Peta modul](docs/images/modules.png)
 
-Sudah ada di antarmuka: login dan pilih cabang, role dan hak akses, 11 modul master data, daftar akun dan setting perkiraan, pengaturan pengguna, data perusahaan, nomor transaksi, dan cetak daftar master.
-
-Baru ada di skema database, belum ada halamannya: Item (harga bertingkat, satuan konversi), pembelian dan penjualan, kasir POS dan shift, pembayaran, stok (opname, transfer, FIFO), serta jurnal.
+Selesai: master data, pembelian, penjualan, kasir, persediaan, dan keuangan. Belum: fitur khusus (misalnya barang berseri), laporan, dan utilitas.

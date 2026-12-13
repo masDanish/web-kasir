@@ -409,7 +409,7 @@ button { transition: background .18s ease, border-color .18s ease, box-shadow .1
 .ipos-empty svg { color: var(--border-control); }
 .ipos-link { color: var(--link); text-decoration: underline; text-underline-offset: 2px; }
 .ipos-link:hover { color: var(--text); }
-.ipos-link-chip { display: inline-flex; align-items: center; min-height: 28px; padding: 4px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-soft); color: var(--text-button); font-size: 13px; font-weight: 600; white-space: nowrap; }
+.ipos-link-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 4px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-soft); color: var(--text-button); font-size: 13px; font-weight: 600; white-space: nowrap; }
 .ipos-link-chip:hover { color: var(--link); background: var(--surface-hover-blue); border-color: var(--border-icon-hover); }
 .ipos-section-title { margin: 0 0 8px; font-size: 14px; font-weight: 700; color: var(--text-heading); }
 .ipos-check { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--text-secondary); }
@@ -859,3 +859,60 @@ button { transition: background .18s ease, border-color .18s ease, box-shadow .1
 .ipos-sales-item > :first-child { flex: none; }
 .ipos-sign { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; margin-top: 28px; text-align: center; break-inside: avoid; }
 .ipos-sign span { display: block; margin-top: 64px; border-top: 1px solid currentColor; }
+
+/* ===== Bagian bersama halaman daftar dan rincian (components/list-parts.tsx) ===== */
+.ipos-table-search { flex-wrap: wrap; }
+.ipos-search-box { position: relative; }
+.ipos-table-search .ipos-search-box input { width: 290px; padding-left: 36px; }
+@media (max-width: 1440px) { .ipos-table th, .ipos-table td { padding-left: 11px; padding-right: 11px; } }
+.ipos-table-search select { width: auto; min-height: 40px; }
+.ipos-table-pagination { flex-wrap: wrap; }
+.ipos-table-pagination a, .ipos-table-pagination [aria-disabled="true"] { display: inline-flex; align-items: center; gap: 4px; }
+.ipos-table-pagination [aria-disabled="true"] { opacity: .4; }
+.ipos-info { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 14px 20px; margin: 0; padding: 14px 16px; border: 1px solid var(--border-soft); border-radius: var(--radius-md); background: var(--surface-tint); }
+.ipos-info dt { font-size: 12px; font-weight: 600; color: var(--text-muted); }
+.ipos-info dd { margin: 3px 0 0; font-size: 14px; font-weight: 600; color: var(--text-strong); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.ipos-info [data-strong] dd { font-weight: 800; color: var(--link); }
+.ipos-list { margin: 0; padding: 0; list-style: none; border: 1px solid var(--border-soft); border-radius: var(--radius-md); font-size: 13px; color: var(--text-secondary); }
+.ipos-list li { padding: 10px 14px; }
+.ipos-list li + li { border-top: 1px solid var(--border-soft); }
+.ipos-doc-actions:empty { display: none; }
+.ipos-doc-actions > .ipos-form { flex: 0 0 auto; width: auto; }
+.ipos-table td[colspan].text-left { padding: 12px 16px; text-align: left; }
+.ipos-item-links { display: flex; gap: 4px; }
+.ipos-item-links .ipos-icon-btn { width: 30px; height: 30px; min-width: 30px; min-height: 30px; }
+/* baris jumlah di kaki tabel: rata kanan, bukan rata tengah seperti baris kosong */
+.ipos-table tfoot td { background: var(--surface-heading); border-top: 1px solid var(--border); }
+.ipos-table tfoot td[colspan] { padding: 12px 16px; text-align: right; color: var(--text-table); }
+
+/* judul halaman dengan ikon menunya */
+.ipos-page-title { display: flex; align-items: flex-start; gap: 14px; min-width: 0; }
+.ipos-page-icon { display: grid; place-items: center; width: 42px; height: 42px; flex: 0 0 42px; border-radius: var(--radius-md); background: var(--primary-soft); color: var(--primary); }
+.ipos-page-title h1 { line-height: 42px; }
+.ipos-page-title p { margin-top: 2px; }
+.ipos-branch-pill { display: inline-flex; align-items: center; gap: 7px; }
+
+/* kelompok menu: ikon dan judul, isinya menjorok di bawahnya */
+.ipos-nav-heading { gap: 11px; min-height: 40px; padding: 8px 11px; color: var(--text-secondary); }
+.ipos-nav-heading[data-current] { color: var(--text-active); }
+.ipos-nav-heading[data-current] .ipos-nav-icon { color: var(--link); }
+.ipos-nav-group { margin-bottom: 2px; }
+.ipos-nav-heading + .ipos-nav-items { margin: 0 0 8px 19px; padding-left: 8px; border-left: 1px solid var(--border); }
+.ipos-nav-items .ipos-nav-link { min-height: 36px; padding: 6px 10px; gap: 10px; }
+
+/* dashboard: tabel kecil tidak perlu selebar tabel daftar */
+.ipos-grid-panels { grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); }
+.ipos-grid-panels > * { min-width: 0; }
+.ipos-grid-panels .ipos-table { min-width: 0; }
+.ipos-grid-panels .ipos-table th, .ipos-grid-panels .ipos-table td { padding: 11px 13px; }
+@media (max-width: 680px) {
+  .ipos-page-icon { width: 36px; height: 36px; flex-basis: 36px; }
+  .ipos-page-title h1 { line-height: 36px; }
+  .ipos-table-search { width: 100%; }
+  .ipos-search-box { flex: 1 1 200px; }
+  .ipos-breadcrumb { font-size: 0; }
+  .ipos-breadcrumb span { display: none; }
+  .ipos-branch-pill { white-space: nowrap; }
+  .ipos-table-search .ipos-search-box input { width: 100%; min-width: 0; }
+  .ipos-info { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

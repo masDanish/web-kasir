@@ -44,7 +44,7 @@ export function HeaderForm({
             </div>
           </div>
         </ActionForm>
-        <Link href={editing ? `/saldo-awal/${editing.id}` : "/saldo-awal"} className="mt-3 inline-block underline">
+        <Link href={editing ? `/saldo-awal/${editing.id}` : "/saldo-awal"} className="ipos-link mt-3 inline-block">
           Batal
         </Link>
       </div>

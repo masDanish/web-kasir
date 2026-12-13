@@ -1,7 +1,9 @@
 import Link from "next/link";
+import { Fact, Info } from "@/components/list-parts";
+import { rp, waktu } from "@/lib/core/format";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, NotebookPen } from "lucide-react";
 import { ActionForm } from "@/components/action-form";
 import { AppShell } from "@/components/app-shell";
 import { Field, inputClass } from "@/components/field";
@@ -11,7 +13,6 @@ import { Prisma } from "@/generated/prisma/client";
 import { can, requirePermission } from "@/lib/core/auth";
 import { prisma } from "@/lib/core/prisma";
 import { METHOD_LABEL } from "@/lib/pos/shift";
-import { rp, waktu } from "../../../kasir/shift/summary";
 import { DocTotals } from "../../doc-totals";
 import { pageId } from "../../editor-data";
 import { batalRetur } from "../actions";
@@ -63,29 +64,29 @@ async function Isi({ params }: { params: Params }) {
         </div>
         <div className="ipos-card-body flex flex-col gap-4">
           {d.status === "VOID" && (
-            <p className="ipos-danger-text">
+            <p className="ipos-error">
               Dibatalkan {d.voidedAt && waktu(d.voidedAt, branch.timezone)} oleh {d.voidedBy?.username ?? "-"}. Alasan:{" "}
               {d.voidReason}
             </p>
           )}
-          <p>
-            Supplier: <b>{d.supplier?.name ?? "-"}</b> · Waktu: <b>{waktu(d.date, branch.timezone)}</b> · Gudang:{" "}
-            <b>{d.warehouse?.name ?? "-"}</b> · Dibuat oleh: <b>{d.user.username}</b>
+          <Info>
+            <Fact label="Supplier">{d.supplier?.name ?? "-"}</Fact>
+            <Fact label="Waktu">{waktu(d.date, branch.timezone)}</Fact>
+            <Fact label="Gudang">{d.warehouse?.name ?? "-"}</Fact>
+            <Fact label="Dibuat oleh">{d.user.username}</Fact>
             {d.source && (
-              <>
-                {" "}
-                · Faktur:{" "}
+              <Fact label="Faktur">
                 {allow("pembelian.view") ? (
                   <Link href={`/pembelian/faktur/${d.source.id}`} className="ipos-link">
                     {d.source.number}
                   </Link>
                 ) : (
-                  <b>{d.source.number}</b>
+                  d.source.number
                 )}
-              </>
+              </Fact>
             )}
-          </p>
-          {d.note && <p>Catatan: {d.note}</p>}
+            {d.note && <Fact label="Catatan">{d.note}</Fact>}
+          </Info>
           <div className="ipos-table-wrap ipos-table-scroll">
             <table className="ipos-table" aria-label="Barang">
               <thead>
@@ -113,11 +114,12 @@ async function Isi({ params }: { params: Params }) {
               <DocTotals doc={d} span={3} />
             </table>
           </div>
-          <p>
-            Memotong hutang: <b>{rp(offset)}</b> · Uang kembali dari supplier: <b>{rp(refund)}</b>
-          </p>
+          <Info>
+            <Fact label="Memotong hutang">{rp(offset)}</Fact>
+            <Fact label="Uang kembali dari supplier">{rp(refund)}</Fact>
+          </Info>
           {d.allocations.length > 0 && (
-            <ul>
+            <ul className="ipos-list">
               {d.allocations.map(({ payment: p, amount }) => (
                 <li key={p.id}>
                   {p.number} · {waktu(p.date, branch.timezone)} ·{" "}
@@ -127,13 +129,13 @@ async function Isi({ params }: { params: Params }) {
               ))}
             </ul>
           )}
-          {journal && (
-            <p>
-              <Link href={`/jurnal/${journal.id}`} className="ipos-link">
-                Lihat jurnal
+          <div className="ipos-doc-actions">
+            {journal && (
+              <Link href={`/jurnal/${journal.id}`} className="ipos-btn">
+                <NotebookPen size={14} /> Lihat jurnal
               </Link>
-            </p>
-          )}
+            )}
+          </div>
         </div>
       </section>
       {d.status === "POSTED" && allow("returbeli.delete") && (

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { EmptyRow } from "@/components/list-parts";
 import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AlertCircle, LoaderCircle, Trash2, Truck } from "lucide-react";
@@ -343,9 +344,7 @@ export function PurchaseEditor({
               </thead>
               <tbody>
                 {rows.length === 0 && (
-                  <tr>
-                    <td colSpan={7}>Belum ada barang. Pindai barcode atau ketik nama di atas.</td>
-                  </tr>
+                  <EmptyRow span={7}>Belum ada barang. Pindai barcode atau ketik nama di atas.</EmptyRow>
                 )}
                 {rows.map((r, i) => {
                   const unit = r.units.find((u) => u.id === r.itemUnitId);

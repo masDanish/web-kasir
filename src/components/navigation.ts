@@ -1,0 +1,118 @@
+import type { IconName } from "@/components/nav-icon";
+
+export type NavEntry = { label: string; href: string; icon: IconName; permission?: string };
+export type NavSection = { title: string; icon?: IconName; flat?: boolean; links: NavEntry[] };
+
+/** Isi menu samping. Menu baru ditambah di sini; izinnya dari `lib/core/permissions.ts`. */
+export const NAVIGATION: NavSection[] = [
+  { title: "Utama", flat: true, links: [{ label: "Dashboard", href: "/", icon: "dashboard" }] },
+  {
+    title: "Master Data",
+    icon: "master",
+    links: [
+      { label: "Item", href: "/item", icon: "item", permission: "item.view" },
+      { label: "Promo", href: "/promo", icon: "promo", permission: "promo.view" },
+      { label: "Supplier", href: "/supplier", icon: "supplier", permission: "supplier.view" },
+      { label: "Pelanggan", href: "/pelanggan", icon: "customer", permission: "pelanggan.view" },
+      { label: "Grup Pelanggan", href: "/grup", icon: "customerGroup", permission: "grup.view" },
+      { label: "Sales", href: "/sales", icon: "sales", permission: "sales.view" },
+      { label: "Wilayah", href: "/wilayah", icon: "region", permission: "wilayah.view" },
+      { label: "Gudang", href: "/gudang", icon: "warehouse", permission: "gudang.view" },
+      { label: "Satuan", href: "/satuan", icon: "unit", permission: "satuan.view" },
+      { label: "Jenis", href: "/jenis", icon: "category", permission: "jenis.view" },
+      { label: "Merek", href: "/merek", icon: "brand", permission: "merek.view" },
+      { label: "Bank", href: "/bank", icon: "bank", permission: "bank.view" },
+      { label: "E-Money", href: "/emoney", icon: "emoney", permission: "emoney.view" },
+    ],
+  },
+  {
+    title: "Pembelian",
+    icon: "purchase",
+    links: [
+      { label: "Pesanan Pembelian", href: "/pembelian/pesanan", icon: "order", permission: "pesananbeli.view" },
+      { label: "Faktur Pembelian", href: "/pembelian/faktur", icon: "invoice", permission: "pembelian.view" },
+      { label: "Retur Pembelian", href: "/pembelian/retur", icon: "return", permission: "returbeli.view" },
+      { label: "Pembayaran Hutang", href: "/pembelian/pembayaran", icon: "payOut", permission: "bayarhutang.view" },
+      { label: "History Harga Beli", href: "/pembelian/harga", icon: "priceHistory", permission: "pembelian.view" },
+    ],
+  },
+  {
+    title: "Penjualan",
+    icon: "selling",
+    links: [
+      { label: "Kasir", href: "/kasir", icon: "cashier", permission: "kasir.create" },
+      { label: "Nota Kasir", href: "/kasir/nota", icon: "note", permission: "kasir.view" },
+      { label: "Shift Kasir", href: "/kasir/shift", icon: "shift", permission: "kasir.view" },
+      { label: "Pesanan Penjualan", href: "/penjualan/pesanan", icon: "order", permission: "pesananjual.view" },
+      { label: "Faktur Penjualan", href: "/penjualan/faktur", icon: "invoice", permission: "penjualan.view" },
+      { label: "Retur Penjualan", href: "/penjualan/retur", icon: "return", permission: "returjual.view" },
+      { label: "Pembayaran Piutang", href: "/penjualan/pembayaran", icon: "payIn", permission: "bayarpiutang.view" },
+      { label: "History Harga Jual", href: "/penjualan/harga", icon: "priceHistory", permission: "penjualan.view" },
+      { label: "Pengaturan Kasir", href: "/kasir/pengaturan", icon: "cashierSettings", permission: "kasirset.view" },
+    ],
+  },
+  {
+    title: "Persediaan",
+    icon: "stock",
+    links: [
+      { label: "Item Masuk", href: "/persediaan/masuk", icon: "stockIn", permission: "itemmasuk.view" },
+      { label: "Item Keluar", href: "/persediaan/keluar", icon: "stockOut", permission: "itemkeluar.view" },
+      { label: "Transfer Gudang", href: "/persediaan/transfer", icon: "transfer", permission: "transfer.view" },
+      { label: "Stok Opname", href: "/persediaan/opname", icon: "opname", permission: "opname.view" },
+      { label: "Kartu Stok Barang", href: "/kartu-stok", icon: "stockCard", permission: "item.view" },
+      { label: "Mutasi Stok", href: "/persediaan/mutasi", icon: "stockMutation", permission: "mutasi.view" },
+      { label: "Stok Minimum", href: "/persediaan/minimum", icon: "lowStock", permission: "stokminimum.view" },
+      { label: "Saldo Awal Item", href: "/saldo-awal", icon: "openingStock", permission: "saldoawal.view" },
+    ],
+  },
+  {
+    title: "Akuntansi",
+    icon: "accounting",
+    links: [
+      { label: "Daftar Akun", href: "/daftar-akun", icon: "account", permission: "akun.view" },
+      { label: "Setting Perkiraan", href: "/perkiraan", icon: "accountSettings", permission: "perkiraan.view" },
+      { label: "Kas Masuk", href: "/kas/masuk", icon: "cashIn", permission: "kasmasuk.view" },
+      { label: "Kas Keluar", href: "/kas/keluar", icon: "cashOut", permission: "kaskeluar.view" },
+      { label: "Transfer Kas", href: "/kas/transfer", icon: "cashTransfer", permission: "kastransfer.view" },
+      { label: "Jurnal", href: "/jurnal", icon: "journal", permission: "jurnal.view" },
+      {
+        label: "Saldo Awal Perkiraan",
+        href: "/saldo-awal/perkiraan",
+        icon: "openingBalance",
+        permission: "saldoakun.view",
+      },
+      {
+        label: "Saldo Awal Hutang",
+        href: "/saldo-awal/hutang",
+        icon: "openingPayable",
+        permission: "saldohutang.view",
+      },
+      {
+        label: "Saldo Awal Piutang",
+        href: "/saldo-awal/piutang",
+        icon: "openingReceivable",
+        permission: "saldopiutang.view",
+      },
+    ],
+  },
+  {
+    title: "Proses Data",
+    icon: "process",
+    links: [
+      { label: "Proses Bulanan dan Tahunan", href: "/tutup-buku", icon: "closing", permission: "tutupbuku.view" },
+    ],
+  },
+  {
+    title: "Pengaturan",
+    icon: "config",
+    links: [
+      { label: "Pengguna", href: "/pengguna", icon: "user", permission: "user.view" },
+      { label: "Role & Hak Akses", href: "/role", icon: "role", permission: "role.view" },
+      { label: "Data Perusahaan", href: "/perusahaan", icon: "company", permission: "perusahaan.view" },
+      { label: "Nomor Transaksi", href: "/nomor", icon: "transactionNumber", permission: "nomor.view" },
+    ],
+  },
+];
+
+/** Ikon halaman, diambil dari menu yang sedang aktif. */
+export const iconOf = (href: string) => NAVIGATION.flatMap((g) => g.links).find((l) => l.href === href)?.icon;

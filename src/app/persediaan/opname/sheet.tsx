@@ -1,6 +1,7 @@
 "use client";
 
 import { memo, useCallback, useEffect, useId, useRef, useState, useTransition } from "react";
+import { EmptyRow } from "@/components/list-parts";
 import { LoaderCircle, RotateCcw, Trash2 } from "lucide-react";
 import { ActionForm } from "@/components/action-form";
 import { ItemImage } from "@/components/item-image";
@@ -147,13 +148,11 @@ export function CountSheet({ id, warehouseId, lines }: { id: number; warehouseId
               </thead>
               <tbody>
                 {shown.length === 0 && (
-                  <tr>
-                    <td colSpan={6}>
-                      {lines.length === 0
-                        ? "Belum ada barang. Pindai barcode atau ketik nama di atas."
-                        : "Tidak ada barang di saringan ini."}
-                    </td>
-                  </tr>
+                  <EmptyRow span={6}>
+                    {lines.length === 0
+                      ? "Belum ada barang. Pindai barcode atau ketik nama di atas."
+                      : "Tidak ada barang di saringan ini."}
+                  </EmptyRow>
                 )}
                 {shown.map((l) => (
                   <Row

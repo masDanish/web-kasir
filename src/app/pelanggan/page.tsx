@@ -1,4 +1,5 @@
 import { Skeleton } from "@/components/skeleton";
+import { rp } from "@/lib/core/format";
 import Link from "next/link";
 import { Suspense } from "react";
 import { ActionForm } from "@/components/action-form";
@@ -291,7 +292,7 @@ export async function Isi({ searchParams, formOnly = false }: { searchParams: SP
             { header: "Grup", cell: (r) => r.group?.name ?? "-" },
             { header: "Telepon", cell: (r) => r.phone ?? "-" },
             { header: "Kota", cell: (r) => r.city ?? "-" },
-            { header: "Batas kredit", cell: (r) => r.creditLimit.toFixed(2) },
+            { header: "Batas kredit (Rp)", className: "num", cell: (r) => rp(r.creditLimit) },
             {
               header: "Status",
               className: "ipos-status-column",

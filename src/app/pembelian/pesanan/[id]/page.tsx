@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { Fact, Info } from "@/components/list-parts";
+import { rp, tanggal, waktu } from "@/lib/core/format";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ArrowLeft, PackageCheck, Pencil } from "lucide-react";
@@ -11,12 +13,11 @@ import { can, requirePermission } from "@/lib/core/auth";
 import { prisma } from "@/lib/core/prisma";
 import { depositOf, orderState } from "@/lib/purchase/purchase-order";
 import { METHOD_LABEL } from "@/lib/pos/shift";
-import { rp, waktu } from "../../../kasir/shift/summary";
 import { DocTotals } from "../../doc-totals";
 import { editable } from "../../input";
 import { MoneyFields } from "../../money-fields";
 import { batalPesanan, dpPesanan, hapusPesanan, postPesanan, tutupPesanan } from "../actions";
-import { OrderBadge, tanggal } from "../parts";
+import { OrderBadge } from "../parts";
 
 type Params = Promise<{ id: string }>;
 const angka = (v: Prisma.Decimal) => Number(v).toLocaleString("id-ID", { maximumFractionDigits: 4 });
@@ -72,16 +73,18 @@ async function Isi({ params }: { params: Params }) {
         </div>
         <div className="ipos-card-body flex flex-col gap-4">
           {d.status === "VOID" && (
-            <p className="ipos-danger-text">
+            <p className="ipos-error">
               Dibatalkan {d.voidedAt && waktu(d.voidedAt, branch.timezone)} oleh {d.voidedBy?.username ?? "-"}. Alasan:{" "}
               {d.voidReason}
             </p>
           )}
-          <p>
-            Supplier: <b>{d.supplier?.name ?? "-"}</b> · Tanggal: <b>{tanggal(d.date, branch.timezone)}</b> · Gudang:{" "}
-            <b>{d.warehouse?.name ?? "-"}</b> · Dibuat oleh: <b>{d.user.username}</b>
-          </p>
-          {d.note && <p>Catatan: {d.note}</p>}
+          <Info>
+            <Fact label="Supplier">{d.supplier?.name ?? "-"}</Fact>
+            <Fact label="Tanggal">{tanggal(d.date, branch.timezone)}</Fact>
+            <Fact label="Gudang">{d.warehouse?.name ?? "-"}</Fact>
+            <Fact label="Dibuat oleh">{d.user.username}</Fact>
+            {d.note && <Fact label="Catatan">{d.note}</Fact>}
+          </Info>
           <div className="ipos-table-wrap ipos-table-scroll">
             <table className="ipos-table" aria-label="Barang">
               <thead>
@@ -115,42 +118,42 @@ async function Isi({ params }: { params: Params }) {
               <DocTotals doc={d} span={6} />
             </table>
           </div>
-          {waiting && can(user.role.permissions, "pembelian.create") && (
-            <div>
+          <div className="ipos-doc-actions">
+            {waiting && can(user.role.permissions, "pembelian.create") && (
               <Link href={`/pembelian/faktur/baru?pesanan=${d.id}`} className="ipos-btn ipos-btn-primary">
                 <PackageCheck size={15} /> Terima barang
               </Link>
-            </div>
-          )}
-          {state === "DRAFT" && (
-            <div className="ipos-doc-actions">
-              {allow("update") && (
-                <Link href={`/pembelian/pesanan/${d.id}/ubah`} className="ipos-btn">
-                  <Pencil size={14} /> Ubah
-                </Link>
-              )}
-              {allow("delete") && (
-                <div className="ipos-doc-delete">
-                  <ActionForm
-                    action={hapusPesanan}
-                    label="Hapus"
-                    itemKind="Draf pesanan"
-                    itemName={d.number}
-                    successHref="/pembelian/pesanan"
-                  >
-                    <input type="hidden" name="id" value={d.id} />
-                  </ActionForm>
-                </div>
-              )}
-              {allow("create") && (
-                <div>
-                  <ActionForm action={postPesanan} label="Posting pesanan">
-                    <input type="hidden" name="id" value={d.id} />
-                  </ActionForm>
-                </div>
-              )}
-            </div>
-          )}
+            )}
+            {state === "DRAFT" && (
+              <>
+                {allow("update") && (
+                  <Link href={`/pembelian/pesanan/${d.id}/ubah`} className="ipos-btn">
+                    <Pencil size={14} /> Ubah
+                  </Link>
+                )}
+                {allow("delete") && (
+                  <div className="ipos-doc-delete">
+                    <ActionForm
+                      action={hapusPesanan}
+                      label="Hapus"
+                      itemKind="Draf pesanan"
+                      itemName={d.number}
+                      successHref="/pembelian/pesanan"
+                    >
+                      <input type="hidden" name="id" value={d.id} />
+                    </ActionForm>
+                  </div>
+                )}
+                {allow("create") && (
+                  <div>
+                    <ActionForm action={postPesanan} label="Posting pesanan">
+                      <input type="hidden" name="id" value={d.id} />
+                    </ActionForm>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
         </div>
       </section>
 
@@ -158,10 +161,14 @@ async function Isi({ params }: { params: Params }) {
         <section className="ipos-card">
           <div className="ipos-card-title">Uang muka (DP)</div>
           <div className="ipos-card-body flex flex-col gap-4">
-            <p>
-              Dibayar: <b>{rp(dp.paid)}</b> · Dipotong di faktur: <b>{rp(dp.used)}</b> · Dikembalikan:{" "}
-              <b>{rp(dp.returned)}</b> · Sisa DP: <b>{rp(dp.balance)}</b>
-            </p>
+            <Info>
+              <Fact label="Dibayar">{rp(dp.paid)}</Fact>
+              <Fact label="Dipotong di faktur">{rp(dp.used)}</Fact>
+              <Fact label="Dikembalikan">{rp(dp.returned)}</Fact>
+              <Fact label="Sisa DP" strong>
+                {rp(dp.balance)}
+              </Fact>
+            </Info>
             {payments.length > 0 && (
               <div className="ipos-table-wrap ipos-table-scroll">
                 <table className="ipos-table" aria-label="Riwayat DP">
@@ -232,7 +239,7 @@ async function Isi({ params }: { params: Params }) {
         <section className="ipos-card">
           <div className="ipos-card-title">Faktur dari pesanan ini</div>
           <div className="ipos-card-body">
-            <ul className="flex flex-col gap-2">
+            <ul className="ipos-list">
               {d.derived.map((f) => (
                 <li key={f.id}>
                   {can(user.role.permissions, "pembelian.view") ? (

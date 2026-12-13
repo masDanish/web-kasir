@@ -1,8 +1,8 @@
 import Link from "next/link";
+import { Pager, SearchForm } from "@/components/list-parts";
 import type { ReactNode } from "react";
-import { PAGE_SIZE } from "@/lib/core/paging";
 import { PageIntro } from "@/components/page-intro";
-import { Search, Printer, ChevronLeft, ChevronRight, RotateCcw, ClipboardList } from "lucide-react";
+import { ClipboardList, Printer } from "lucide-react";
 
 export type Column<T> = { header: string; cell: (row: T) => ReactNode; className?: string };
 
@@ -158,8 +158,6 @@ export function DataTable<T extends Row>({
     return qs ? `${basePath}?${qs}` : basePath;
   };
   const printHref = `/cetak${basePath}${q ? `?q=${encodeURIComponent(q)}` : ""}`;
-  const from = total === 0 ? 0 : (current - 1) * PAGE_SIZE + 1;
-  const to = Math.min(current * PAGE_SIZE, total);
   const hasToolbar = searchable || printable || toolbar !== undefined || paginated || !!action;
 
   return (
@@ -168,28 +166,7 @@ export function DataTable<T extends Row>({
       <section className="ipos-card ipos-card-body flex flex-col gap-4">
         {hasToolbar && (
           <div className="ipos-table-toolbar">
-            {searchable && (
-              <form action={basePath} method="get" className="ipos-table-search">
-                <div className="relative">
-                  <Search size={15} className="ipos-search-icon" />
-                  <input
-                    name="q"
-                    defaultValue={q}
-                    placeholder="Cari data..."
-                    aria-label="Cari"
-                    style={{ paddingLeft: 36 }}
-                  />
-                </div>
-                <button className="ipos-btn ipos-btn-primary" type="submit">
-                  Cari
-                </button>
-                {q && (
-                  <Link href={basePath} className="ipos-btn">
-                    <RotateCcw size={13} /> Reset
-                  </Link>
-                )}
-              </form>
-            )}
+            {searchable && <SearchForm q={q} action={basePath} resetHref={q ? basePath : undefined} />}
             {printable && (
               <Link href={printHref} target="_blank" className="ipos-btn">
                 <Printer size={14} /> Cetak daftar
@@ -210,40 +187,7 @@ export function DataTable<T extends Row>({
           emptyAction={action}
         />
 
-        {paginated && (
-          <div className="ipos-table-pagination">
-            <span>
-              Menampilkan{" "}
-              <strong>
-                {from}–{to}
-              </strong>{" "}
-              dari <strong>{total.toLocaleString("id-ID")}</strong> data
-            </span>
-            <div className="flex items-center gap-2">
-              {current > 1 ? (
-                <Link href={href(current - 1)} className="inline-flex items-center gap-1">
-                  <ChevronLeft size={14} /> Sebelumnya
-                </Link>
-              ) : (
-                <span className="opacity-40 inline-flex items-center gap-1">
-                  <ChevronLeft size={14} /> Sebelumnya
-                </span>
-              )}
-              <span>
-                Halaman <strong>{current}</strong> dari <strong>{pages}</strong>
-              </span>
-              {current < pages ? (
-                <Link href={href(current + 1)} className="inline-flex items-center gap-1">
-                  Berikutnya <ChevronRight size={14} />
-                </Link>
-              ) : (
-                <span className="opacity-40 inline-flex items-center gap-1">
-                  Berikutnya <ChevronRight size={14} />
-                </span>
-              )}
-            </div>
-          </div>
-        )}
+        {paginated && <Pager current={current} pages={pages} total={total} link={href} />}
       </section>
     </div>
   );

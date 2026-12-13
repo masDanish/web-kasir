@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { rp, tanggal } from "@/lib/core/format";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { AppShell } from "@/components/app-shell";
@@ -10,10 +11,8 @@ import { prisma } from "@/lib/core/prisma";
 import { readCompany } from "@/lib/pos/receipt";
 import { previewSalesDraft } from "@/lib/sales/sales";
 import { salesDepositOf } from "@/lib/sales/sales-order";
-import { rp } from "../../../../kasir/shift/summary";
 import { DocTotals } from "../../../../pembelian/doc-totals";
 import { pageId } from "../../../../pembelian/editor-data";
-import { tanggal } from "../../../../pembelian/pesanan/parts";
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ jenis?: string | string[] }> };
 

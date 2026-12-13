@@ -1,6 +1,7 @@
-import Link from "next/link";
+import { StatusBadge } from "@/components/status-badge";
+import { DetailLink, EmptyRow } from "@/components/list-parts";
+import { rp, waktu } from "@/lib/core/format";
 import type { Prisma } from "@/generated/prisma/client";
-import { rp, waktu } from "../shift/summary";
 
 export type NoteRow = {
   id: number;
@@ -31,11 +32,7 @@ export function NoteTable({ rows, timezone }: { rows: NoteRow[]; timezone: strin
         </thead>
         <tbody>
           {rows.length === 0 ? (
-            <tr>
-              <td colSpan={7} className="p-4 text-center">
-                Tidak ada nota.
-              </td>
-            </tr>
+            <EmptyRow span={7}>Tidak ada nota.</EmptyRow>
           ) : (
             rows.map((n) => (
               <tr key={n.id}>
@@ -44,11 +41,11 @@ export function NoteTable({ rows, timezone }: { rows: NoteRow[]; timezone: strin
                 <td>{n.user.username}</td>
                 <td>{n.customer?.name ?? "Umum"}</td>
                 <td className="text-right">{rp(n.total)}</td>
-                <td>{n.status === "VOID" ? <b className="ipos-danger-text">Dibatalkan</b> : "Selesai"}</td>
                 <td>
-                  <Link href={`/kasir/nota/${n.id}`} className="ipos-link">
-                    Rincian
-                  </Link>
+                  <StatusBadge active={n.status !== "VOID"} activeLabel="Selesai" inactiveLabel="Dibatalkan" />
+                </td>
+                <td>
+                  <DetailLink href={`/kasir/nota/${n.id}`} />
                 </td>
               </tr>
             ))

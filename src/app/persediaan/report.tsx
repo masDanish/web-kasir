@@ -1,12 +1,14 @@
 // Kerangka laporan persediaan: saringan, tabel layar dan cetak, serta halaman. Dipakai stok minimum dan mutasi stok.
 import Link from "next/link";
+import { Printer, RotateCcw, Search } from "lucide-react";
+import { EmptyRow, Pager } from "@/components/list-parts";
+import { waktu } from "@/lib/core/format";
 import { PrintButton } from "@/components/print-button";
 import { reportCss } from "@/components/report";
-import { first, PAGE_SIZE, pageInfo, readParams } from "@/lib/core/paging";
+import { first, pageInfo, readParams } from "@/lib/core/paging";
 import { prisma } from "@/lib/core/prisma";
 import { readCompany } from "@/lib/pos/receipt";
 import type { StockFilter } from "@/lib/stock/stock-report";
-import { waktu } from "../kasir/shift/summary";
 
 type Raw = string | string[] | undefined;
 export type ReportSP = Promise<{
@@ -106,9 +108,7 @@ export async function ReportView({
       </thead>
       <tbody>
         {rows.length === 0 ? (
-          <tr>
-            <td colSpan={columns.length + Number(print)}>{empty}</td>
-          </tr>
+          <EmptyRow span={columns.length + Number(print)}>{empty}</EmptyRow>
         ) : (
           rows.map((r, i) => (
             <tr key={r.id}>
@@ -205,14 +205,14 @@ export async function ReportView({
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <button type="submit" className="ipos-btn ipos-btn-primary">
-            Tampilkan
+            <Search size={14} /> Tampilkan
           </button>
           <Link href={path} className="ipos-btn">
-            Reset
+            <RotateCcw size={13} /> Reset
           </Link>
           {total > 0 && (
             <Link href={link({ cetak: "1" })} className="ipos-btn">
-              Cetak
+              <Printer size={14} /> Cetak
             </Link>
           )}
           <span className="ipos-table-count">{total.toLocaleString("id-ID")} barang</span>
@@ -220,23 +220,7 @@ export async function ReportView({
       </form>
       <div className="ipos-table-wrap ipos-table-scroll">{table}</div>
       <p className="ipos-muted">{note}</p>
-      {pages.pages > 1 && (
-        <div className="flex items-center gap-3">
-          <span>
-            Halaman {pages.current} dari {pages.pages} ({PAGE_SIZE} barang per halaman)
-          </span>
-          {pages.current > 1 && (
-            <Link className="ipos-link" href={link({ page: String(pages.current - 1) })}>
-              Sebelumnya
-            </Link>
-          )}
-          {pages.current < pages.pages && (
-            <Link className="ipos-link" href={link({ page: String(pages.current + 1) })}>
-              Berikutnya
-            </Link>
-          )}
-        </div>
-      )}
+      <Pager current={pages.current} pages={pages.pages} total={total} link={(p) => link({ page: String(p) })} />
     </section>
   );
 }

@@ -85,7 +85,7 @@ export async function UnitForm({ item, editing }: { item: LoadedItem; editing: R
             </div>
           </div>
         </ActionForm>
-        <Link href={back} className="mt-3 inline-block underline">
+        <Link href={back} className="ipos-link mt-3 inline-block">
           Batal, kembali ke daftar satuan
         </Link>
       </div>

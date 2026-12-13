@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { Skeleton } from "@/components/skeleton";
 import { AppShell } from "@/components/app-shell";
 import { requirePermission } from "@/lib/core/auth";
 import { localDate } from "@/lib/core/dates";
@@ -22,7 +23,7 @@ export default function Page() {
       title="Saldo Awal Item Baru"
       description="Isi tanggal dan gudang, baris barang diisi setelah disimpan."
     >
-      <Suspense fallback={<div className="ipos-card ipos-card-body">Memuat...</div>}>
+      <Suspense fallback={<Skeleton />}>
         <Isi />
       </Suspense>
     </AppShell>

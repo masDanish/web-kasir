@@ -1,4 +1,7 @@
 import Link from "next/link";
+import { RotateCcw, Search } from "lucide-react";
+import { EmptyRow, Pager } from "@/components/list-parts";
+import { rp, tanggal } from "@/lib/core/format";
 import { Suspense } from "react";
 import { AppShell } from "@/components/app-shell";
 import { Skeleton } from "@/components/skeleton";
@@ -8,8 +11,6 @@ import { startOfLocalDay } from "@/lib/core/dates";
 import { first, pageInfo, readParams } from "@/lib/core/paging";
 import { prisma } from "@/lib/core/prisma";
 import { addDays } from "@/lib/stock/stock-card";
-import { rp } from "../../kasir/shift/summary";
-import { tanggal } from "../../pembelian/pesanan/parts";
 
 type Raw = string | string[] | undefined;
 type SP = Promise<{ item?: Raw; pelanggan?: Raw; dari?: Raw; sampai?: Raw; page?: Raw }>;
@@ -103,10 +104,10 @@ async function Isi({ searchParams }: { searchParams: SP }) {
         </div>
         <div className="flex items-center gap-3">
           <button type="submit" className="ipos-btn ipos-btn-primary">
-            Tampilkan
+            <Search size={14} /> Tampilkan
           </button>
           <Link href="/penjualan/harga" className="ipos-btn">
-            Reset
+            <RotateCcw size={13} /> Reset
           </Link>
           <span className="ipos-table-count">{total.toLocaleString("id-ID")} penjualan</span>
         </div>
@@ -128,9 +129,7 @@ async function Isi({ searchParams }: { searchParams: SP }) {
           </thead>
           <tbody>
             {rows.length === 0 ? (
-              <tr>
-                <td colSpan={8}>Belum ada penjualan yang cocok.</td>
-              </tr>
+              <EmptyRow span={8}>Belum ada penjualan yang cocok.</EmptyRow>
             ) : (
               rows.map((l) => {
                 const to = href(l.document);
@@ -170,23 +169,7 @@ async function Isi({ searchParams }: { searchParams: SP }) {
         Harga bersih = harga per satuan setelah diskon baris, sebelum diskon nota dan pajak. Draf dan penjualan yang
         dibatalkan tidak dihitung.
       </p>
-      {info.pages > 1 && (
-        <div className="flex items-center gap-3">
-          <span>
-            Halaman {info.current} dari {info.pages}
-          </span>
-          {info.current > 1 && (
-            <Link className="ipos-link" href={link(info.current - 1)}>
-              Sebelumnya
-            </Link>
-          )}
-          {info.current < info.pages && (
-            <Link className="ipos-link" href={link(info.current + 1)}>
-              Berikutnya
-            </Link>
-          )}
-        </div>
-      )}
+      <Pager current={info.current} pages={info.pages} total={total} link={link} />
     </section>
   );
 }

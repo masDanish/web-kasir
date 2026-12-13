@@ -1,8 +1,12 @@
-import Link from "next/link";
+import { DetailLink, EmptyRow, Pager, SearchForm } from "@/components/list-parts";
+import { StatusBadge } from "@/components/status-badge";
+import { AddLink } from "@/components/page-intro";
+import { rp, tanggal } from "@/lib/core/format";
+import { Skeleton } from "@/components/skeleton";
 import { Suspense } from "react";
 import { AppShell } from "@/components/app-shell";
 import { can, requirePermission } from "@/lib/core/auth";
-import { localDate, STATUS_LABEL } from "@/lib/core/dates";
+import { STATUS_LABEL } from "@/lib/core/dates";
 import { pageInfo, readParams } from "@/lib/core/paging";
 import { prisma } from "@/lib/core/prisma";
 
@@ -29,84 +33,68 @@ async function Isi({ searchParams }: { searchParams: SP }) {
 
   return (
     <section className="ipos-card">
-      <div className="ipos-card-body flex flex-col gap-3">
-        <form action="/saldo-awal" method="get" className="flex gap-2">
-          <input
-            name="q"
-            defaultValue={q}
-            placeholder="Cari nomor..."
-            aria-label="Cari nomor"
-            className="rounded border p-2"
+      <div className="ipos-card-body flex flex-col gap-4">
+        <div className="ipos-table-toolbar">
+          <SearchForm
+            q={q}
+            action="/saldo-awal"
+            placeholder="Nomor dokumen"
+            label="Cari nomor"
+            resetHref={q ? "/saldo-awal" : undefined}
           />
-          <button className="ipos-btn">Cari</button>
-          {q && (
-            <Link href="/saldo-awal" className="self-center underline">
-              Reset
-            </Link>
-          )}
-        </form>
-        <table className="ipos-table">
-          <thead>
-            <tr>
-              <th>Nomor</th>
-              <th>Tanggal</th>
-              <th>Gudang</th>
-              <th>Baris</th>
-              <th>Nilai (Rp)</th>
-              <th>Status</th>
-              <th>Aksi</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.length === 0 ? (
-              <tr>
-                <td colSpan={7} className="p-4 text-center">
-                  Belum ada dokumen saldo awal.
-                </td>
-              </tr>
-            ) : (
-              rows.map((r) => {
-                const nilai = r.lines.reduce((s, l) => s + Number(l.qty) * Number(l.cost), 0);
-                return (
-                  <tr key={r.id}>
-                    <td>{r.number}</td>
-                    <td>{localDate(r.date, branch.timezone)}</td>
-                    <td>{r.toWarehouse ? `${r.toWarehouse.code} - ${r.toWarehouse.name}` : "-"}</td>
-                    <td>{r.lines.length}</td>
-                    <td>{nilai.toLocaleString("id-ID", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
-                    <td>{STATUS_LABEL[r.status] ?? r.status}</td>
-                    <td>
-                      <Link href={`/saldo-awal/${r.id}`} className="underline">
-                        Buka
-                      </Link>
-                    </td>
-                  </tr>
-                );
-              })
-            )}
-          </tbody>
-        </table>
-        <p>
-          Halaman {info.current} dari {info.pages} ({total} dokumen)
-        </p>
-        <div className="flex gap-3">
-          {info.current > 1 && (
-            <Link
-              className="underline"
-              href={`/saldo-awal?${new URLSearchParams({ ...(q ? { q } : {}), page: String(info.current - 1) })}`}
-            >
-              Sebelumnya
-            </Link>
-          )}
-          {info.current < info.pages && (
-            <Link
-              className="underline"
-              href={`/saldo-awal?${new URLSearchParams({ ...(q ? { q } : {}), page: String(info.current + 1) })}`}
-            >
-              Berikutnya
-            </Link>
-          )}
+          <div className="ipos-table-toolbar-end">
+            <span className="ipos-table-count">{total.toLocaleString("id-ID")} dokumen</span>
+          </div>
         </div>
+        <div className="ipos-table-wrap ipos-table-scroll">
+          <table className="ipos-table" aria-label="Saldo awal item">
+            <thead>
+              <tr>
+                <th>Nomor</th>
+                <th>Tanggal</th>
+                <th>Gudang</th>
+                <th className="text-right">Baris</th>
+                <th className="text-right">Nilai (Rp)</th>
+                <th>Status</th>
+                <th>Aksi</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.length === 0 ? (
+                <EmptyRow span={7}>Belum ada dokumen saldo awal.</EmptyRow>
+              ) : (
+                rows.map((r) => {
+                  const nilai = r.lines.reduce((s, l) => s + Number(l.qty) * Number(l.cost), 0);
+                  return (
+                    <tr key={r.id}>
+                      <td>{r.number}</td>
+                      <td>{tanggal(r.date, branch.timezone)}</td>
+                      <td>{r.toWarehouse ? `${r.toWarehouse.code} - ${r.toWarehouse.name}` : "-"}</td>
+                      <td className="num">{r.lines.length}</td>
+                      <td className="num">{rp(nilai)}</td>
+                      <td>
+                        <StatusBadge
+                          active
+                          tone={r.status === "POSTED" ? "active" : r.status === "DRAFT" ? "pending" : "inactive"}
+                          activeLabel={STATUS_LABEL[r.status] ?? r.status}
+                        />
+                      </td>
+                      <td>
+                        <DetailLink href={`/saldo-awal/${r.id}`} name={r.number} />
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+        <Pager
+          current={info.current}
+          pages={info.pages}
+          total={total}
+          link={(p) => `/saldo-awal?${new URLSearchParams({ ...(q ? { q } : {}), page: String(p) })}`}
+        />
       </div>
     </section>
   );
@@ -115,11 +103,7 @@ async function Isi({ searchParams }: { searchParams: SP }) {
 async function NewButton() {
   const { user } = await requirePermission("saldoawal.view");
   if (!can(user.role.permissions, "saldoawal.create")) return null;
-  return (
-    <Link href="/saldo-awal/baru" className="ipos-btn ipos-btn-primary">
-      Saldo awal baru
-    </Link>
-  );
+  return <AddLink href="/saldo-awal/baru" label="Saldo awal baru" />;
 }
 
 export default function Page({ searchParams }: { searchParams: SP }) {
@@ -134,7 +118,7 @@ export default function Page({ searchParams }: { searchParams: SP }) {
         </Suspense>
       }
     >
-      <Suspense fallback={<div className="ipos-card ipos-card-body">Memuat...</div>}>
+      <Suspense fallback={<Skeleton />}>
         <Isi searchParams={searchParams} />
       </Suspense>
     </AppShell>

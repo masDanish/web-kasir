@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { DetailLink, EmptyRow, Pager, SearchForm } from "@/components/list-parts";
+import { rp, tanggal } from "@/lib/core/format";
 import { Suspense } from "react";
 import { AppShell } from "@/components/app-shell";
 import { inputClass } from "@/components/field";
@@ -10,8 +12,6 @@ import { STATUS_LABEL } from "@/lib/core/dates";
 import { first, pageInfo, readParams } from "@/lib/core/paging";
 import { prisma } from "@/lib/core/prisma";
 import { receivableFrom, receivableSelect } from "@/lib/sales/receivable";
-import { rp } from "../../kasir/shift/summary";
-import { tanggal } from "../../pembelian/pesanan/parts";
 import { InvoiceBadge } from "../../pembelian/faktur/parts";
 
 type Raw = string | string[] | undefined;
@@ -52,15 +52,14 @@ async function Isi({ searchParams }: { searchParams: SP }) {
   return (
     <section className="ipos-card ipos-card-body flex flex-col gap-4">
       <div className="ipos-table-toolbar">
-        <form className="ipos-table-search flex-wrap" role="search">
-          <input
-            name="q"
-            defaultValue={q}
-            maxLength={100}
-            placeholder="Nomor faktur, pesanan, atau pelanggan"
-            aria-label="Cari faktur"
-          />
+        <SearchForm
+          q={q}
+          placeholder="Nomor faktur, pesanan, atau pelanggan"
+          label="Cari faktur"
+          resetHref={q || status ? "/penjualan/faktur" : undefined}
+        >
           <select
+            key={status}
             name="status"
             defaultValue={status ?? ""}
             aria-label="Status"
@@ -74,10 +73,7 @@ async function Isi({ searchParams }: { searchParams: SP }) {
               </option>
             ))}
           </select>
-          <button type="submit" className="ipos-btn">
-            Cari
-          </button>
-        </form>
+        </SearchForm>
         <div className="ipos-table-toolbar-end">
           <span className="ipos-table-count">{total.toLocaleString("id-ID")} faktur</span>
           {allow("penjualan.create") && allow("pesananjual.view") && (
@@ -104,9 +100,9 @@ async function Isi({ searchParams }: { searchParams: SP }) {
           </thead>
           <tbody>
             {rows.length === 0 ? (
-              <tr>
-                <td colSpan={8}>{q || status ? "Tidak ada faktur yang cocok." : "Belum ada faktur penjualan."}</td>
-              </tr>
+              <EmptyRow span={8} filtered={!!(q || status)}>
+                {q || status ? "Tidak ada faktur yang cocok." : "Belum ada faktur penjualan."}
+              </EmptyRow>
             ) : (
               rows.map((d) => {
                 const { balance } = receivableFrom(d);
@@ -122,9 +118,7 @@ async function Isi({ searchParams }: { searchParams: SP }) {
                       <InvoiceBadge status={d.status} balance={balance} />
                     </td>
                     <td>
-                      <Link href={`/penjualan/faktur/${d.id}`} className="ipos-link" aria-label={`Rincian ${d.number}`}>
-                        Rincian
-                      </Link>
+                      <DetailLink href={`/penjualan/faktur/${d.id}`} name={d.number} />
                     </td>
                   </tr>
                 );
@@ -133,23 +127,7 @@ async function Isi({ searchParams }: { searchParams: SP }) {
           </tbody>
         </table>
       </div>
-      {info.pages > 1 && (
-        <div className="flex items-center gap-3">
-          <span>
-            Halaman {info.current} dari {info.pages}
-          </span>
-          {info.current > 1 && (
-            <Link className="ipos-link" href={link(info.current - 1)}>
-              Sebelumnya
-            </Link>
-          )}
-          {info.current < info.pages && (
-            <Link className="ipos-link" href={link(info.current + 1)}>
-              Berikutnya
-            </Link>
-          )}
-        </div>
-      )}
+      <Pager current={info.current} pages={info.pages} total={total} link={link} />
     </section>
   );
 }

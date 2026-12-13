@@ -2,92 +2,21 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import {
-  ArrowDownToLine,
-  ArrowLeftRight,
-  ArrowUpFromLine,
-  BellRing,
-  BookOpen,
-  Building2,
-  ChevronDown,
-  ClipboardCheck,
-  ClipboardList,
-  Clock,
-  CalendarCheck,
-  CreditCard,
-  FileText,
-  Hash,
-  History,
-  ListChecks,
-  Package,
-  PackageMinus,
-  PackagePlus,
-  Percent,
-  LayoutDashboard,
-  MapPin,
-  Ruler,
-  ScanBarcode,
-  Settings,
-  Tag,
-  Tags,
-  Truck,
-  Undo2,
-  UserCog,
-  UserRound,
-  Users,
-  UsersRound,
-  Wallet,
-  Warehouse,
-  type LucideIcon,
-} from "lucide-react";
+import { ChevronDown } from "lucide-react";
+import { NavIcon, type IconName } from "@/components/nav-icon";
 
-export type NavLink = { label: string; href: string; icon: string };
-export type NavGroup = { title: string; flat?: boolean; links: NavLink[] };
-
-const iconMap: Record<string, LucideIcon> = {
-  dashboard: LayoutDashboard,
-  supplier: Truck,
-  customer: Users,
-  sales: UserRound,
-  customerGroup: UsersRound,
-  region: MapPin,
-  warehouse: Warehouse,
-  unit: Ruler,
-  item: Package,
-  promo: Percent,
-  category: Tags,
-  brand: Tag,
-  bank: CreditCard,
-  emoney: Wallet,
-  account: BookOpen,
-  settings: Settings,
-  user: UserCog,
-  role: UsersRound,
-  company: Building2,
-  transactionNumber: Hash,
-  shift: Clock,
-  cashier: ScanBarcode,
-  purchaseOrder: ClipboardList,
-  purchaseInvoice: FileText,
-  purchaseReturn: Undo2,
-  priceHistory: History,
-  closing: CalendarCheck,
-  cashIn: ArrowDownToLine,
-  cashOut: ArrowUpFromLine,
-  stockIn: PackagePlus,
-  stockOut: PackageMinus,
-  opname: ClipboardCheck,
-  transfer: ArrowLeftRight,
-  lowStock: BellRing,
-  stockControl: ListChecks,
-};
+export type NavLink = { label: string; href: string; icon: IconName };
+export type NavGroup = { title: string; icon?: IconName; flat?: boolean; links: NavLink[] };
 
 function NavItem({ link, active }: { link: NavLink; active: string }) {
-  const Icon = iconMap[link.icon] ?? LayoutDashboard;
   return (
-    <Link href={link.href} className={`ipos-nav-link ${active === link.href ? "active" : ""}`}>
+    <Link
+      href={link.href}
+      className={`ipos-nav-link ${active === link.href ? "active" : ""}`}
+      aria-current={active === link.href ? "page" : undefined}
+    >
       <span className="ipos-nav-icon">
-        <Icon size={16} strokeWidth={1.9} />
+        <NavIcon name={link.icon} />
       </span>
       <span>{link.label}</span>
     </Link>
@@ -96,7 +25,8 @@ function NavItem({ link, active }: { link: NavLink; active: string }) {
 
 function Group({ group, active }: { group: NavGroup; active: string }) {
   // grup yang berisi halaman aktif terbuka dari awal; AppShell dirender ulang tiap halaman
-  const [open, setOpen] = useState(group.links.some((l) => l.href === active));
+  const current = group.links.some((l) => l.href === active);
+  const [open, setOpen] = useState(current);
   const panelId = `nav-${group.title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
 
   return (
@@ -104,11 +34,17 @@ function Group({ group, active }: { group: NavGroup; active: string }) {
       <button
         type="button"
         className="ipos-nav-heading"
+        data-current={current || undefined}
         aria-expanded={open}
         aria-controls={panelId}
         onClick={() => setOpen((v) => !v)}
       >
-        <span>{group.title}</span>
+        {group.icon && (
+          <span className="ipos-nav-icon">
+            <NavIcon name={group.icon} />
+          </span>
+        )}
+        <span className="flex-1">{group.title}</span>
         <ChevronDown size={14} className="ipos-nav-chevron" />
       </button>
       <div id={panelId} className="ipos-nav-items" data-open={open}>

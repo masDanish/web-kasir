@@ -1,4 +1,5 @@
-import Link from "next/link";
+import { DetailLink, EmptyRow, Pager } from "@/components/list-parts";
+import { rp, selisihText, waktu } from "@/lib/core/format";
 import { Suspense } from "react";
 import { ActionForm } from "@/components/action-form";
 import { AppShell } from "@/components/app-shell";
@@ -10,7 +11,7 @@ import { pageInfo, readParams, type SP } from "@/lib/core/paging";
 import { prisma } from "@/lib/core/prisma";
 import { findOpenShift, shiftSummary } from "@/lib/pos/shift";
 import { submit } from "./actions";
-import { DrawerTable, rp, selisihText, ShiftTable, waktu } from "./summary";
+import { DrawerTable, ShiftTable } from "./summary";
 
 async function Isi({ searchParams }: { searchParams: SP }) {
   const { user, branch } = await requirePermission("kasir.view");
@@ -143,11 +144,7 @@ async function Isi({ searchParams }: { searchParams: SP }) {
               </thead>
               <tbody>
                 {rows.length === 0 ? (
-                  <tr>
-                    <td colSpan={7} className="p-4 text-center">
-                      Belum ada shift.
-                    </td>
-                  </tr>
+                  <EmptyRow span={7}>Belum ada shift.</EmptyRow>
                 ) : (
                   rows.map((r) => (
                     <tr key={r.id}>
@@ -160,9 +157,7 @@ async function Isi({ searchParams }: { searchParams: SP }) {
                       <td className="text-right">{r.closingCash ? rp(r.closingCash) : "-"}</td>
                       <td>{r.closingCash && r.expectedCash ? selisihText(r.closingCash.sub(r.expectedCash)) : "-"}</td>
                       <td>
-                        <Link href={`/kasir/shift/${r.id}`} className="ipos-link">
-                          Rincian
-                        </Link>
+                        <DetailLink href={`/kasir/shift/${r.id}`} />
                       </td>
                     </tr>
                   ))
@@ -170,21 +165,7 @@ async function Isi({ searchParams }: { searchParams: SP }) {
               </tbody>
             </table>
           </div>
-          <div className="flex items-center gap-3">
-            <span>
-              Halaman {info.current} dari {info.pages} ({total} shift)
-            </span>
-            {info.current > 1 && (
-              <Link className="ipos-link" href={`/kasir/shift?page=${info.current - 1}`}>
-                Sebelumnya
-              </Link>
-            )}
-            {info.current < info.pages && (
-              <Link className="ipos-link" href={`/kasir/shift?page=${info.current + 1}`}>
-                Berikutnya
-              </Link>
-            )}
-          </div>
+          <Pager current={info.current} pages={info.pages} total={total} link={(p) => `/kasir/shift?page=${p}`} />
         </div>
       </section>
     </div>

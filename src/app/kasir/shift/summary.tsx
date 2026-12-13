@@ -1,13 +1,8 @@
 import type { Prisma } from "@/generated/prisma/client";
+import { rp, waktu } from "@/lib/core/format";
 import { METHOD_LABEL, type ShiftSummary } from "@/lib/pos/shift";
 
 type Dec = Prisma.Decimal;
-
-export const rp = (v: Dec) => Number(v).toLocaleString("id-ID", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
-export const waktu = (at: Date, timeZone: string) =>
-  new Intl.DateTimeFormat("id-ID", { timeZone, dateStyle: "medium", timeStyle: "short" }).format(at);
-export const selisihText = (v: Dec) =>
-  v.isZero() ? "Pas" : v.isPositive() ? `Lebih ${rp(v)}` : `Kurang ${rp(v.abs())}`;
 
 export function ShiftTable({ s }: { s: ShiftSummary }) {
   const baris: [string, string][] = [

@@ -79,7 +79,7 @@ export function PriceForm({ item, editing }: { item: PricedItem; editing: { row:
             </div>
           </div>
         </ActionForm>
-        <Link href={back} className="mt-3 inline-block underline">
+        <Link href={back} className="ipos-link mt-3 inline-block">
           Batal, kembali ke daftar harga
         </Link>
       </div>

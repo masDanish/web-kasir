@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { tanggal } from "@/lib/core/format";
 import { Suspense } from "react";
 import { AppShell } from "@/components/app-shell";
 import { Skeleton } from "@/components/skeleton";
@@ -8,7 +9,6 @@ import { localDate } from "@/lib/core/dates";
 import { currentOpening, lockedOpeningAccounts } from "@/lib/accounting/opening-balance";
 import { prisma } from "@/lib/core/prisma";
 import { editable } from "../../pembelian/input";
-import { tanggal } from "../../pembelian/pesanan/parts";
 import { OpeningForm } from "./form";
 
 async function Isi() {

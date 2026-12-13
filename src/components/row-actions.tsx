@@ -24,3 +24,12 @@ export function ChipLink({ href, children }: { href: string; children: ReactNode
     </Link>
   );
 }
+
+/** Tombol ikon bertooltip untuk membuka halaman turunan bila tempatnya sempit. */
+export function IconLink({ href, label, children }: { href: string; label: string; children: ReactNode }) {
+  return (
+    <Link href={href} aria-label={label} title={label} className="ipos-icon-btn ipos-table-action-button">
+      {children}
+    </Link>
+  );
+}

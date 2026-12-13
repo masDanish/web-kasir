@@ -1,4 +1,5 @@
 import { Skeleton } from "@/components/skeleton";
+import { rp } from "@/lib/core/format";
 import Link from "next/link";
 import { Suspense } from "react";
 import { ActionForm } from "@/components/action-form";
@@ -174,7 +175,7 @@ export async function Isi({ searchParams, formOnly = false }: { searchParams: SP
             { header: "Kode", cell: (r) => r.code },
             { header: "Nama", cell: (r) => r.name },
             { header: "Telepon", cell: (r) => r.phone ?? "-" },
-            { header: "Komisi", cell: (r) => `${r.commissionRate.toFixed(2)}% / Rp ${r.commissionAmount.toFixed(2)}` },
+            { header: "Komisi", cell: (r) => `${rp(r.commissionRate)}% / Rp ${rp(r.commissionAmount)}` },
             {
               header: "Status",
               className: "ipos-status-column",

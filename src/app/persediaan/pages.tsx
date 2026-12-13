@@ -1,7 +1,9 @@
 // Isi halaman daftar, rincian, dan formulir yang sama untuk item masuk, item keluar, dan transfer.
 import Link from "next/link";
+import { DetailLink, EmptyRow, Fact, Info, Pager, SearchForm } from "@/components/list-parts";
+import { rp, tanggal, waktu } from "@/lib/core/format";
 import { notFound, redirect } from "next/navigation";
-import { ArrowLeft, Pencil } from "lucide-react";
+import { ArrowLeft, NotebookPen, Pencil } from "lucide-react";
 import { ActionForm } from "@/components/action-form";
 import { Field, inputClass } from "@/components/field";
 import { ItemImage } from "@/components/item-image";
@@ -14,10 +16,8 @@ import { pageInfo, readParams, type SP } from "@/lib/core/paging";
 import { prisma } from "@/lib/core/prisma";
 import { draftStamp, stockItems } from "@/lib/stock/stock-catalog";
 import type { FormType, StockDocType } from "@/lib/stock/stock-doc";
-import { rp, waktu } from "../kasir/shift/summary";
 import { editorWarehouses, pageId } from "../pembelian/editor-data";
 import { editable } from "../pembelian/input";
-import { tanggal } from "../pembelian/pesanan/parts";
 import { batalDokumen, hapusDokumen, postingDokumen } from "./actions";
 import { StockEditor, type Target } from "./editor";
 import { KINDS, OPNAME } from "./kinds";
@@ -133,19 +133,14 @@ export async function DocList({
         </p>
       )}
       <div className="ipos-table-toolbar">
-        <form className="ipos-table-search" role="search">
+        <SearchForm
+          q={q}
+          placeholder="Nomor, gudang, keterangan, atau barang"
+          label={`Cari ${kind.noun}`}
+          resetHref={q ? kind.path : undefined}
+        >
           {onlyWaiting && <input type="hidden" name="menunggu" value="1" />}
-          <input
-            name="q"
-            defaultValue={q}
-            maxLength={100}
-            placeholder="Nomor, gudang, keterangan, atau barang"
-            aria-label={`Cari ${kind.noun}`}
-          />
-          <button type="submit" className="ipos-btn">
-            Cari
-          </button>
-        </form>
+        </SearchForm>
         <div className="ipos-table-toolbar-end">
           <span className="ipos-table-count">{total.toLocaleString("id-ID")} dokumen</span>
           {can(user.role.permissions, `${kind.menu}.create`) && (
@@ -176,11 +171,9 @@ export async function DocList({
           </thead>
           <tbody>
             {rows.length === 0 ? (
-              <tr>
-                <td colSpan={9}>
-                  {q ? "Tidak ada dokumen yang cocok." : onlyWaiting ? "Tidak ada kiriman yang menunggu." : kind.empty}
-                </td>
-              </tr>
+              <EmptyRow span={9} filtered={!!q}>
+                {q ? "Tidak ada dokumen yang cocok." : onlyWaiting ? "Tidak ada kiriman yang menunggu." : kind.empty}
+              </EmptyRow>
             ) : (
               rows.map((d) => {
                 const cross = transfer && d.toWarehouse?.branchId !== d.branchId;
@@ -203,9 +196,7 @@ export async function DocList({
                       <StockBadge doc={d} />
                     </td>
                     <td>
-                      <Link href={`${kind.path}/${d.id}`} className="ipos-link" aria-label={`Rincian ${d.number}`}>
-                        Rincian
-                      </Link>
+                      <DetailLink href={`${kind.path}/${d.id}`} name={d.number} />
                     </td>
                   </tr>
                 );
@@ -214,23 +205,7 @@ export async function DocList({
           </tbody>
         </table>
       </div>
-      {info.pages > 1 && (
-        <div className="flex items-center gap-3">
-          <span>
-            Halaman {info.current} dari {info.pages}
-          </span>
-          {info.current > 1 && (
-            <Link className="ipos-link" href={link(info.current - 1)}>
-              Sebelumnya
-            </Link>
-          )}
-          {info.current < info.pages && (
-            <Link className="ipos-link" href={link(info.current + 1)}>
-              Berikutnya
-            </Link>
-          )}
-        </div>
-      )}
+      <Pager current={info.current} pages={info.pages} total={total} link={link} />
     </section>
   );
 }
@@ -317,41 +292,37 @@ export async function DocDetail({
         </div>
         <div className="ipos-card-body flex flex-col gap-4">
           {d.status === "VOID" && (
-            <p className="ipos-danger-text">
+            <p className="ipos-error">
               Dibatalkan {d.voidedAt && waktu(d.voidedAt, branch.timezone)} oleh {d.voidedBy?.username ?? "-"}. Alasan:{" "}
               {d.voidReason}
             </p>
           )}
-          <p>
+          <Info>
             {type === "TRANSFER" ? (
               <>
-                Dari:{" "}
-                <b>
+                <Fact label="Dari">
                   {d.fromWarehouse?.name}
                   {cross && ` (${d.fromWarehouse?.branch.name})`}
-                </b>{" "}
-                · Ke:{" "}
-                <b>
+                </Fact>
+                <Fact label="Ke">
                   {d.toWarehouse?.name}
                   {cross && ` (${d.toWarehouse?.branch.name})`}
-                </b>
+                </Fact>
               </>
             ) : (
-              <>
-                Gudang: <b>{(d.toWarehouse ?? d.fromWarehouse)?.name}</b>
-              </>
-            )}{" "}
-            · {draft ? "Tanggal" : "Waktu"}:{" "}
-            <b>{draft ? tanggal(d.date, branch.timezone) : waktu(d.date, branch.timezone)}</b> · Dibuat oleh:{" "}
-            <b>{d.user?.username ?? "-"}</b>
-            {cross && d.receivedAt && (
-              <>
-                {" "}
-                · Diterima: <b>{waktu(d.receivedAt, branch.timezone)}</b> oleh <b>{d.receivedBy?.username ?? "-"}</b>
-              </>
+              <Fact label="Gudang">{(d.toWarehouse ?? d.fromWarehouse)?.name}</Fact>
             )}
-          </p>
-          {d.note && <p>Keterangan: {d.note}</p>}
+            <Fact label={draft ? "Tanggal" : "Waktu"}>
+              {draft ? tanggal(d.date, branch.timezone) : waktu(d.date, branch.timezone)}
+            </Fact>
+            <Fact label="Dibuat oleh">{d.user?.username ?? "-"}</Fact>
+            {cross && d.receivedAt && (
+              <Fact label="Diterima">
+                {waktu(d.receivedAt, branch.timezone)} oleh {d.receivedBy?.username ?? "-"}
+              </Fact>
+            )}
+            {d.note && <Fact label="Keterangan">{d.note}</Fact>}
+          </Info>
           <div className="ipos-table-wrap ipos-table-scroll">
             <table className="ipos-table" aria-label="Barang">
               <thead>
@@ -402,35 +373,35 @@ export async function DocDetail({
               )}
             </table>
           </div>
-          {draft && (
-            <div className="ipos-doc-actions">
-              {allow(`${kind.menu}.update`) && (
-                <Link href={`${kind.path}/${d.id}/ubah`} className="ipos-btn">
-                  <Pencil size={14} /> Ubah
-                </Link>
-              )}
-              {allow(`${kind.menu}.delete`) && (
-                <div className="ipos-doc-delete">
-                  <ActionForm
-                    action={hapusDokumen}
-                    label="Hapus"
-                    itemKind={`Draf ${kind.noun}`}
-                    itemName={d.number}
-                    successHref={kind.path}
-                  >
-                    {hidden}
-                  </ActionForm>
-                </div>
-              )}
-            </div>
-          )}
-          {journal && (
-            <p>
-              <Link href={`/jurnal/${journal.id}`} className="ipos-link">
-                Lihat jurnal
+          <div className="ipos-doc-actions">
+            {draft && (
+              <>
+                {allow(`${kind.menu}.update`) && (
+                  <Link href={`${kind.path}/${d.id}/ubah`} className="ipos-btn">
+                    <Pencil size={14} /> Ubah
+                  </Link>
+                )}
+                {allow(`${kind.menu}.delete`) && (
+                  <div className="ipos-doc-delete">
+                    <ActionForm
+                      action={hapusDokumen}
+                      label="Hapus"
+                      itemKind={`Draf ${kind.noun}`}
+                      itemName={d.number}
+                      successHref={kind.path}
+                    >
+                      {hidden}
+                    </ActionForm>
+                  </div>
+                )}
+              </>
+            )}
+            {journal && (
+              <Link href={`/jurnal/${journal.id}`} className="ipos-btn">
+                <NotebookPen size={14} /> Lihat jurnal
               </Link>
-            </p>
-          )}
+            )}
+          </div>
         </div>
       </section>
       {draft && allow(`${kind.menu}.create`) && (

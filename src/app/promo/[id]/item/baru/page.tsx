@@ -39,7 +39,7 @@ async function Isi({ params }: { params: Promise<{ id: string }> }) {
             </div>
           </div>
         </ActionForm>
-        <Link href={back} className="mt-3 inline-block underline">
+        <Link href={back} className="ipos-link mt-3 inline-block">
           Batal, kembali ke daftar item promo
         </Link>
       </div>

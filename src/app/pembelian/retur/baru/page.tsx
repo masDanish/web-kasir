@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { EmptyRow, SearchForm } from "@/components/list-parts";
+import { rp, tanggal } from "@/lib/core/format";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ArrowLeft } from "lucide-react";
@@ -8,9 +10,7 @@ import { requirePermission } from "@/lib/core/auth";
 import { first, readParams } from "@/lib/core/paging";
 import { prisma } from "@/lib/core/prisma";
 import { loadReturnable } from "@/lib/purchase/purchase-return";
-import { rp } from "../../../kasir/shift/summary";
 import { editorWarehouses, pageId } from "../../editor-data";
-import { tanggal } from "../../pesanan/parts";
 import { saveRetur } from "../actions";
 import { ReturnForm } from "../return-form";
 
@@ -44,19 +44,13 @@ async function PilihFaktur({ branch, q }: { branch: Cab; q: string }) {
     <section className="ipos-card">
       <div className="ipos-card-title">Pilih faktur yang diretur</div>
       <div className="ipos-card-body flex flex-col gap-4">
-        <form className="ipos-table-search" role="search">
-          <input
-            name="q"
-            defaultValue={q}
-            maxLength={100}
-            autoFocus
-            placeholder="Nomor faktur, supplier, atau barang"
-            aria-label="Cari faktur"
-          />
-          <button type="submit" className="ipos-btn">
-            Cari
-          </button>
-        </form>
+        <SearchForm
+          q={q}
+          placeholder="Nomor faktur, supplier, atau barang"
+          label="Cari faktur"
+          resetHref={q ? "/pembelian/retur/baru" : undefined}
+          autoFocus
+        />
         <div className="ipos-table-wrap ipos-table-scroll">
           <table className="ipos-table" aria-label="Faktur yang bisa diretur">
             <thead>
@@ -70,9 +64,7 @@ async function PilihFaktur({ branch, q }: { branch: Cab; q: string }) {
             </thead>
             <tbody>
               {rows.length === 0 ? (
-                <tr>
-                  <td colSpan={5}>Tidak ada faktur terposting yang cocok.</td>
-                </tr>
+                <EmptyRow span={5}>Tidak ada faktur terposting yang cocok.</EmptyRow>
               ) : (
                 rows.map((d) => (
                   <tr key={d.id}>

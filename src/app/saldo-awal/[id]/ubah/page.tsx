@@ -1,4 +1,5 @@
 import { notFound, redirect } from "next/navigation";
+import { Skeleton } from "@/components/skeleton";
 import { Suspense } from "react";
 import { AppShell } from "@/components/app-shell";
 import { requirePermission } from "@/lib/core/auth";
@@ -37,7 +38,7 @@ async function Isi({ params }: { params: Promise<{ id: string }> }) {
 export default function Page({ params }: { params: Promise<{ id: string }> }) {
   return (
     <AppShell active="/saldo-awal" title="Ubah Saldo Awal Item">
-      <Suspense fallback={<div className="ipos-card ipos-card-body">Memuat...</div>}>
+      <Suspense fallback={<Skeleton />}>
         <Isi params={params} />
       </Suspense>
     </AppShell>

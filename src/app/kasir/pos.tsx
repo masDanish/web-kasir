@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { EmptyRow } from "@/components/list-parts";
 import Link from "next/link";
 import {
   AlertCircle,
@@ -614,15 +615,13 @@ export function Pos({
               </thead>
               <tbody>
                 {rows.length === 0 && (
-                  <tr>
-                    <td colSpan={7}>
-                      <div className="ipos-empty">
-                        <ScanBarcode size={28} />
-                        <strong>Keranjang kosong</strong>
-                        <span className="ipos-empty-note">Scan atau pilih item untuk mulai.</span>
-                      </div>
-                    </td>
-                  </tr>
+                  <EmptyRow span={7}>
+                    <div className="ipos-empty">
+                      <ScanBarcode size={28} />
+                      <strong>Keranjang kosong</strong>
+                      <span className="ipos-empty-note">Scan atau pilih item untuk mulai.</span>
+                    </div>
+                  </EmptyRow>
                 )}
                 {rows.map((r, i) => {
                   const l = quote?.lines[i];

@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { EmptyRow, SearchForm } from "@/components/list-parts";
+import { rp, tanggal } from "@/lib/core/format";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ArrowLeft } from "lucide-react";
@@ -8,9 +10,7 @@ import { requirePermission } from "@/lib/core/auth";
 import { first, readParams } from "@/lib/core/paging";
 import { prisma } from "@/lib/core/prisma";
 import { loadSold } from "@/lib/sales/sales-return";
-import { rp } from "../../../kasir/shift/summary";
 import { pageId } from "../../../pembelian/editor-data";
-import { tanggal } from "../../../pembelian/pesanan/parts";
 import { ReturnForm } from "../../../pembelian/retur/return-form";
 import { saveRetur } from "../actions";
 
@@ -45,19 +45,13 @@ async function PilihFaktur({ branch, q }: { branch: Cab; q: string }) {
     <section className="ipos-card">
       <div className="ipos-card-title">Pilih penjualan yang diretur</div>
       <div className="ipos-card-body flex flex-col gap-4">
-        <form className="ipos-table-search" role="search">
-          <input
-            name="q"
-            defaultValue={q}
-            maxLength={100}
-            autoFocus
-            placeholder="Nomor faktur atau nota, pelanggan, atau barang"
-            aria-label="Cari penjualan"
-          />
-          <button type="submit" className="ipos-btn">
-            Cari
-          </button>
-        </form>
+        <SearchForm
+          q={q}
+          placeholder="Nomor faktur atau nota, pelanggan, atau barang"
+          label="Cari penjualan"
+          resetHref={q ? "/penjualan/retur/baru" : undefined}
+          autoFocus
+        />
         <div className="ipos-table-wrap ipos-table-scroll">
           <table className="ipos-table" aria-label="Penjualan yang bisa diretur">
             <thead>
@@ -72,9 +66,7 @@ async function PilihFaktur({ branch, q }: { branch: Cab; q: string }) {
             </thead>
             <tbody>
               {rows.length === 0 ? (
-                <tr>
-                  <td colSpan={6}>Tidak ada penjualan terposting yang cocok.</td>
-                </tr>
+                <EmptyRow span={6}>Tidak ada penjualan terposting yang cocok.</EmptyRow>
               ) : (
                 rows.map((d) => (
                   <tr key={d.id}>
