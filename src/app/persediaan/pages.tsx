@@ -38,13 +38,17 @@ export function StockBadge({ doc }: { doc: { type: string; status: string; recei
 export const visibleTo = (branchId: number, type: FormType): Prisma.StockDocumentWhereInput =>
   type === "TRANSFER" ? { type, OR: [{ branchId }, { status: { not: "DRAFT" }, toWarehouse: { branchId } }] } : { type, branchId };
 
-export async function DocList({ type, searchParams }: { type: FormType; searchParams: SP }) {
+export async function DocList({ type, searchParams }: { type: FormType; searchParams: Promise<Awaited<SP> & { menunggu?: string | string[] }> }) {
   const kind = KINDS[type];
   const { user, branch } = await requirePermission(`${kind.menu}.view`);
-  const { q, page } = readParams(await searchParams);
+  const sp = await searchParams;
+  const { q, page } = readParams(sp);
+  const transfer = type === "TRANSFER";
+  const waiting: Prisma.StockDocumentWhereInput = { type, status: "POSTED", receivedAt: null, branchId: { not: branch.id }, toWarehouse: { branchId: branch.id } };
+  const onlyWaiting = transfer && sp.menunggu === "1";
   const like = { contains: q, mode: "insensitive" as const };
   const where: Prisma.StockDocumentWhereInput = {
-    AND: [visibleTo(branch.id, type), q ? { OR: [{ number: like }, { note: like }, { fromWarehouse: { name: like } }, { toWarehouse: { name: like } }, { lines: { some: { item: { OR: [{ code: like }, { name: like }] } } } }] } : {}],
+    AND: [visibleTo(branch.id, type), onlyWaiting ? waiting : {}, q ? { OR: [{ number: like }, { note: like }, { fromWarehouse: { name: like } }, { toWarehouse: { name: like } }, { lines: { some: { item: { OR: [{ code: like }, { name: like }] } } } }] } : {}],
   };
   const total = await prisma.stockDocument.count({ where });
   const info = pageInfo(total, page);
@@ -52,15 +56,16 @@ export async function DocList({ type, searchParams }: { type: FormType; searchPa
     where, orderBy: { id: "desc" }, skip: info.skip, take: info.take,
     include: { fromWarehouse: { select: { name: true, branch: { select: { name: true } } } }, toWarehouse: { select: { name: true, branchId: true, branch: { select: { name: true } } } }, user: { select: { username: true } }, _count: { select: { lines: true } } },
   });
-  const transfer = type === "TRANSFER";
-  const incoming = transfer ? await prisma.stockDocument.count({ where: { type, status: "POSTED", receivedAt: null, branchId: { not: branch.id }, toWarehouse: { branchId: branch.id } } }) : 0;
-  const link = (p: number) => `${kind.path}?${new URLSearchParams({ ...(q && { q }), page: String(p) })}`;
+  const incoming = transfer ? await prisma.stockDocument.count({ where: waiting }) : 0;
+  const link = (p: number) => `${kind.path}?${new URLSearchParams({ ...(q && { q }), ...(onlyWaiting && { menunggu: "1" }), page: String(p) })}`;
   const place = (w: { name: string; branch: { name: string } } | null, show: boolean) => (w ? <>{w.name}{show && <small className="ipos-muted block">{w.branch.name}</small>}</> : "-");
   return (
     <section className="ipos-card ipos-card-body flex flex-col gap-4">
-      {incoming > 0 && <p><b>{incoming} kiriman</b> dari cabang lain menunggu diterima di cabang ini.</p>}
+      {incoming > 0 && <p><b>{incoming} kiriman</b> dari cabang lain menunggu diterima di cabang ini.{!onlyWaiting && <> <Link href={`${kind.path}?menunggu=1`} className="ipos-link">Lihat kiriman</Link></>}</p>}
+      {onlyWaiting && <p>Hanya menampilkan kiriman yang menunggu diterima. <Link href={kind.path} className="ipos-link">Tampilkan semua transfer</Link></p>}
       <div className="ipos-table-toolbar">
         <form className="ipos-table-search" role="search">
+          {onlyWaiting && <input type="hidden" name="menunggu" value="1" />}
           <input name="q" defaultValue={q} maxLength={100} placeholder="Nomor, gudang, keterangan, atau barang" aria-label={`Cari ${kind.noun}`} />
           <button type="submit" className="ipos-btn">Cari</button>
         </form>
@@ -73,7 +78,7 @@ export async function DocList({ type, searchParams }: { type: FormType; searchPa
         <table className="ipos-table" aria-label={kind.title}>
           <thead><tr><th>Nomor</th><th>Tanggal</th>{transfer ? <><th>Dari</th><th>Ke</th></> : <th>Gudang</th>}<th className="text-right">Barang</th><th>Keterangan</th><th>Oleh</th><th>Status</th><th>Aksi</th></tr></thead>
           <tbody>
-            {rows.length === 0 ? <tr><td colSpan={9}>{q ? "Tidak ada dokumen yang cocok." : kind.empty}</td></tr> : rows.map((d) => {
+            {rows.length === 0 ? <tr><td colSpan={9}>{q ? "Tidak ada dokumen yang cocok." : onlyWaiting ? "Tidak ada kiriman yang menunggu." : kind.empty}</td></tr> : rows.map((d) => {
               const cross = transfer && d.toWarehouse?.branchId !== d.branchId;
               return (
                 <tr key={d.id}>
@@ -174,7 +179,7 @@ export async function DocDetail({ type, params, extra }: { type: FormType; param
         <section className="ipos-card max-w-3xl">
           <div className="ipos-card-title">{cross ? "Kirim barang" : `Posting ${kind.noun}`}</div>
           <div className="ipos-card-body flex flex-col gap-4">
-            <p>{cross ? `Barang keluar dari gudang asal dan menunggu diterima cabang ${d.toWarehouse?.branch.name}.` : "Stok berubah saat diposting. Setelah itu isinya tidak bisa diubah, hanya dibatalkan."}</p>
+            <p>{cross ? `Barang keluar dari gudang asal dan menunggu diterima ${d.toWarehouse?.branch.name}.` : "Stok berubah saat diposting. Setelah itu isinya tidak bisa diubah, hanya dibatalkan."}</p>
             <ActionForm action={postingDokumen} label={cross ? "Kirim barang" : `Posting ${kind.noun}`}>{hidden}<input type="hidden" name="seen" value={draftStamp(d)} /></ActionForm>
           </div>
         </section>
@@ -184,7 +189,7 @@ export async function DocDetail({ type, params, extra }: { type: FormType; param
         <section className="ipos-card max-w-3xl">
           <div className="ipos-card-title">Batalkan {kind.noun}</div>
           <div className="ipos-card-body flex flex-col gap-4">
-            <p>{VOID_HINT[type]}</p>
+            <p>{cross ? "Kiriman belum diterima. Barang kembali ke gudang asal dengan biaya semula." : VOID_HINT[type]}</p>
             <ActionForm action={batalDokumen} label={`Batalkan ${kind.noun}`}>
               {hidden}
               <Field label="Alasan pembatalan *"><input name="reason" required minLength={3} maxLength={200} autoComplete="off" className={inputClass} /></Field>

@@ -148,7 +148,7 @@ export function StockEditor({ id, type, initial, warehouses, targets = [], today
             <label className="ipos-field"><span>Tanggal *</span><input type="date" value={doc.date} max={today} required onChange={(e) => patch({ date: e.target.value })} /></label>
             <label className="ipos-field"><span>Keterangan</span><input value={doc.note} maxLength={200} placeholder={type === "ITEM_OUT" ? "Contoh: kemasan rusak" : undefined} onChange={(e) => patch({ note: e.target.value })} /></label>
           </div>
-          {target && !target.own && <p className="ipos-muted mt-3">Tujuannya cabang lain. Setelah diposting, barang berstatus dalam perjalanan sampai cabang {target.branch} menerimanya.</p>}
+          {target && !target.own && <p className="ipos-muted mt-3">Tujuannya cabang lain. Setelah diposting, barang berstatus dalam perjalanan sampai {target.branch} menerimanya.</p>}
         </div>
       </section>
 

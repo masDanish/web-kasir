@@ -6,7 +6,7 @@ import { readKey, readVoidReason } from "@/lib/purchase";
 import { StockError } from "@/lib/stock";
 import { draftStamp } from "@/lib/stock-catalog";
 import { deleteStockDraft, lockStockDraft, parseStockDraft, postItemIn, postItemOut, saveStockDraft, STOCK_DOC, voidStockDoc, type FormType } from "@/lib/stock-doc";
-import { postTransfer, voidTransfer } from "@/lib/stock-send";
+import { postTransfer, receiveTransfer, rejectTransfer, voidTransfer } from "@/lib/stock-send";
 import type { SaveResult } from "../pembelian/editor";
 import { readId, toResult } from "../pembelian/run";
 import { KINDS } from "./kinds";
@@ -64,6 +64,26 @@ export async function batalDokumen(_prev: Result, form: FormData): Promise<Resul
     const [id, reason] = [readId(form.get("id")), readVoidReason(form.get("reason"))];
     await (type === "TRANSFER" ? voidTransfer(tx, ctx, id, reason) : voidStockDoc(tx, ctx, type, id, reason));
     return { message: `${STOCK_DOC[type].label} dibatalkan.` };
+  });
+  if (res.ok) refresh();
+  return toResult(res);
+}
+
+/** Cabang tujuan menerima seluruh kiriman dari cabang lain. */
+export async function terimaKiriman(_prev: Result, form: FormData): Promise<Result> {
+  const res = await runStock("terimatransfer.update", async (tx, ctx) => {
+    const t = await receiveTransfer(tx, ctx, readId(form.get("id")));
+    return { message: `Kiriman ${t.number} diterima.` };
+  });
+  if (res.ok) refresh();
+  return toResult(res);
+}
+
+/** Cabang tujuan menolak seluruh kiriman; barang kembali ke gudang asal. */
+export async function tolakKiriman(_prev: Result, form: FormData): Promise<Result> {
+  const res = await runStock("terimatransfer.update", async (tx, ctx) => {
+    await rejectTransfer(tx, ctx, readId(form.get("id")), readVoidReason(form.get("reason")));
+    return { message: "Kiriman ditolak. Barang kembali ke gudang asal." };
   });
   if (res.ok) refresh();
   return toResult(res);
