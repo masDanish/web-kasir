@@ -1,5 +1,6 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireSession } from "@/lib/core/auth";
 import { prisma } from "@/lib/core/prisma";
@@ -15,5 +16,7 @@ export async function selectBranch(formData: FormData) {
   if (!link) redirect("/ditolak");
 
   await prisma.session.update({ where: { id: session.id }, data: { branchId } });
+  // buang halaman yang tersimpan di browser: isinya milik cabang lama, atau pengalihan ke halaman ini
+  revalidatePath("/", "layout");
   redirect("/");
 }

@@ -15,7 +15,7 @@ Terakhir diperbarui: 2026-12-13. Tanda **[perlu dicek]** berarti belum terverifi
 - Prisma 7.10.1 + `@prisma/adapter-pg` + PostgreSQL lokal. Konfigurasi: `prisma7.config.ts`. Generator `prisma-client`, keluaran `src/generated/prisma` (impor `@/generated/prisma/client`).
 - bcryptjs, pg, dotenv, tsx, eslint ^10. Sesi buatan sendiri di database (tanpa Auth.js dan Zod).
 - `next.config.ts` memakai `cacheComponents: true`: apa pun yang membaca cookie, database, atau `new Date()` harus di dalam `<Suspense>`.
-- Akibat lain `cacheComponents`: halaman yang ditinggalkan disimpan tersembunyi beserta isiannya dan muncul lagi saat alamatnya dibuka. `components/fresh-page.tsx` (dipakai `AppShell` dan `/kasir`) membuangnya; halaman berformulir di luar `AppShell` harus dibungkus `FreshPage` juga. Jangan memakai `id` HTML tetap di komponen formulir, pakai `useId`.
+- Akibat lain `cacheComponents`: halaman yang ditinggalkan disimpan tersembunyi beserta isiannya dan muncul lagi saat alamatnya dibuka. `components/fresh-page.tsx` (dipakai `AppShell` dan `/kasir`) membuangnya; halaman berformulir di luar `AppShell` harus dibungkus `FreshPage` juga. Jangan memakai `id` HTML tetap di komponen formulir, pakai `useId`. Pengalihan (`redirect`) sebuah halaman juga ikut tersimpan di browser: aksi yang mengubah syaratnya, misalnya memilih cabang, harus memanggil `revalidatePath("/", "layout")` dulu.
 
 ## 3. Struktur dan arsitektur
 - `src/app/<modul>/`: halaman. Pola: `page.tsx` (ekspor bawaan = `AppShell` + `<Suspense>` + komponen async `Isi`), `actions.ts` (`"use server"`), `form.tsx`, `baru/`, `[id]/ubah/`. `params` dan `searchParams` adalah Promise.

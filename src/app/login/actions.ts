@@ -49,7 +49,8 @@ export async function login(_prev: { error: string }, formData: FormData) {
     data: { failedLogins: 0, lockedUntil: null },
   });
   await createSession(user.id);
-  redirect("/");
+  // sesi baru belum punya cabang; langsung ke sana agar browser tidak menyimpan pengalihan dari dashboard
+  redirect("/pilih-cabang");
 }
 
 export async function logout() {
