@@ -1,6 +1,7 @@
 // Data uji bersama untuk test-persediaan.ts dan test-persediaan-acak.ts: dua cabang lengkap dengan akun, gudang, dan barang.
 import { Prisma } from "../../src/generated/prisma/client";
 import { prisma } from "../../src/lib/core/prisma";
+import { savePointRule, type PointRule } from "../../src/lib/points/points";
 import type { StockCtx } from "../../src/lib/stock/stock-doc";
 
 type Tx = Prisma.TransactionClient;
@@ -207,3 +208,18 @@ export async function tolak(nama: string, fn: () => Promise<unknown>, potongan: 
     console.log(`${ok ? "OK   " : "GAGAL"} ${nama}: ${pesan}`);
   }
 }
+
+/**
+ * Jalankan satu transaksi dengan aturan poin tertentu. Aturan poin berlaku untuk semua cabang, jadi nilainya
+ * dikembalikan sebelum transaksi selesai: aturan milik pengguna tidak pernah terlihat berubah.
+ */
+export const denganPoin = <T>(rule: PointRule, fn: (t: Tx) => Promise<T>): Promise<T> =>
+  tx(async (t) => {
+    const where = { key: "poin" };
+    const old = await t.setting.findUnique({ where });
+    await savePointRule(t, rule);
+    const hasil = await fn(t);
+    if (old) await t.setting.update({ where, data: { value: old.value as Prisma.InputJsonValue } });
+    else await t.setting.delete({ where });
+    return hasil;
+  });

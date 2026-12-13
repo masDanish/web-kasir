@@ -3,6 +3,7 @@
 import { Prisma } from "../../generated/prisma/client";
 import { assertVoidable, reverseJournal, type BranchRef } from "../accounting/journal";
 import { advisoryLock } from "../core/lock";
+import { voidPoints } from "../points/points";
 import { PosError } from "./pos-pricing";
 import { findOpenShift, lockOpenShift, shiftSummary } from "./shift";
 import { voidStock } from "../stock/stock-return";
@@ -82,6 +83,7 @@ export async function voidSale(
       },
     });
   }
+  await voidPoints(tx, { branch, userId, date, refNo: doc.number }, { documentId: doc.id });
   await tx.document.update({
     where: { id: doc.id },
     data: { status: "VOID", voidedAt: date, voidedById: userId, voidReason: input.reason },

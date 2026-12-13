@@ -15,6 +15,7 @@ import { nextNumber } from "../core/numbering";
 import { allocate, computeTotals, splitTotals, toBaseQty } from "../catalog/pricing";
 import { lockDocument, moneyAccount, readKey, type MoneyInput } from "../purchase/purchase";
 import { parseReturnLines } from "../purchase/purchase-return";
+import { loadSalePoints, postPoints, returnPoints, voidPoints, type SalePoints } from "../points/points";
 import { receivableFrom, receivableSelect } from "./receivable";
 import { goodsAccounts, revenueAccounts, type Leaf } from "./sale-goods";
 import { SalesError, type SalesCtx } from "./sales";
@@ -80,6 +81,7 @@ export type SoldDoc = {
   returnedGoods: Dec;
   sales: { salespersonId: number; position: number; commission: Dec; returned: Dec }[]; // returned = komisi yang sudah dikurangi retur
   lines: SoldLine[];
+  points: SalePoints;
 };
 
 /** Isi faktur atau nota kasir dan sisa yang masih bisa diretur. */
@@ -121,6 +123,7 @@ export async function loadSold(db: Tx, branchId: number, id: number): Promise<So
     customerId: doc.customerId,
     warehouseId: doc.warehouseId!,
     taxRate: doc.taxRate,
+    points: await loadSalePoints(db, id),
     debt,
     returnedTax: sum(prior.map((p) => p.tax)),
     returnedGoods: sum(prior.map((p) => p.subtotal)),
@@ -178,7 +181,10 @@ export type SalesReturnQuote = {
   tax: Dec;
   total: Dec;
   offset: Dec;
-  refund: Dec;
+  refund: Dec; // uang yang dikembalikan
+  pointValue: Dec; // bagian yang dulu dibayar poin, kembali sebagai poin
+  pointsBack: number;
+  pointsRevoked: number; // poin dari penjualan ini yang dicabut
   commissions: Dec[];
 };
 
@@ -232,7 +238,20 @@ export function quoteSalesReturn(sold: SoldDoc, wanted: SalesReturnInput["lines"
   const commissions = sold.sales.map((s) =>
     allGoods.isZero() ? zero : round2(s.commission.mul(sold.returnedGoods.add(subtotal)).div(allGoods)).sub(s.returned),
   );
-  return { lines, subtotal, tax, total, offset, refund: total.sub(offset), commissions };
+  const points = returnPoints(sold.points, total);
+  const pointValue = D.min(points.value, total.sub(offset));
+  return {
+    lines,
+    subtotal,
+    tax,
+    total,
+    offset,
+    refund: total.sub(offset).sub(pointValue),
+    pointValue,
+    pointsBack: points.giveBack,
+    pointsRevoked: points.revoke,
+    commissions,
+  };
 }
 
 /** Kunci penjualan asal dengan kunci yang sama seperti saat dibatalkan, supaya retur dan pembatalan bergantian. */
@@ -261,7 +280,7 @@ export async function postSalesReturn(
   await advisoryLock(tx, `jual:${input.clientKey}`);
   const twin = await tx.document.findUnique({
     where: { clientKey: input.clientKey },
-    include: { offsetsAsReturn: true },
+    include: { offsetsAsReturn: true, allocations: { include: { payment: true } } },
   });
   if (twin) {
     if (twin.type !== REF || twin.branchId !== branch.id || twin.userId !== userId || twin.sourceId !== input.invoiceId)
@@ -269,7 +288,8 @@ export async function postSalesReturn(
     if (twin.status === "VOID")
       throw new SalesError("Retur ini sudah dibatalkan. Muat ulang halaman untuk retur baru.");
     const offset = sum(twin.offsetsAsReturn.map((o) => o.amount));
-    return { id: twin.id, number: twin.number, total: twin.total, offset, refund: twin.total.sub(offset) };
+    const cash = sum(twin.allocations.filter((a) => a.payment.method !== "POINT").map((a) => a.amount));
+    return { id: twin.id, number: twin.number, total: twin.total, offset, refund: cash };
   }
   await lockSource(tx, ctx, input.invoiceId);
   const sold = await loadSold(tx, branch.id, input.invoiceId);
@@ -278,7 +298,7 @@ export async function postSalesReturn(
   if (!given.eq(q.refund)) {
     throw new SalesError(
       q.refund.isZero()
-        ? "Nilai retur seluruhnya memotong piutang, tidak ada uang kembali."
+        ? "Nilai retur seluruhnya memotong piutang atau kembali sebagai poin, tidak ada uang kembali."
         : `Uang yang dikembalikan harus ${q.refund.toFixed(2)}, yaitu kelebihan di atas sisa piutang.`,
     );
   }
@@ -418,6 +438,27 @@ export async function postSalesReturn(
     });
   }
 
+  if (q.pointValue.gt(0)) {
+    await tx.payment.create({
+      data: {
+        number: `${number}-2`,
+        date,
+        direction: "OUT",
+        method: "POINT",
+        amount: q.pointValue,
+        customerId: sold.customerId,
+        branchId: branch.id,
+        userId,
+        allocations: { create: { documentId: doc.id, amount: q.pointValue } },
+      },
+    });
+  }
+  if (sold.customerId !== null)
+    await postPoints(tx, { branch, userId, date, refNo: number }, { documentId: doc.id }, sold.customerId, [
+      { type: "PAY", points: q.pointsBack },
+      { type: "EARN", points: -q.pointsRevoked },
+    ]);
+
   const account = async <K extends string>(key: K) => (await mappedAccounts(tx, branch.id, [key]))[key];
   const journal: JournalLineInput[] = [];
   if (q.offset.gt(0)) {
@@ -439,7 +480,8 @@ export async function postSalesReturn(
   q.lines.forEach((l, i) => {
     if (!l.revenue.isZero()) journal.push({ accountId: revenue[i], debit: l.revenue });
   });
-  const discount = sum(q.lines.map((l) => l.revenue.sub(l.goods))); // bagian diskon nota yang ikut dibalik
+  // bagian diskon nota dan potongan poin yang ikut dibalik
+  const discount = sum(q.lines.map((l) => l.revenue.sub(l.goods))).add(q.pointValue);
   if (!discount.isZero())
     journal.push({
       accountId: await account("RJ_POT"),
@@ -484,10 +526,10 @@ export async function voidSalesReturn(tx: Tx, ctx: Ctx, id: number, reason: stri
     where: { id },
     data: { status: "VOID", voidedAt: date, voidedById: userId, voidReason: reason },
   });
-  for (const { payment: x } of doc.allocations) {
+  for (const [i, { payment: x }] of doc.allocations.entries()) {
     await tx.payment.create({
       data: {
-        number: `${doc.number}-V1`,
+        number: `${doc.number}-V${i + 1}`,
         date,
         direction: "IN",
         method: x.method,
@@ -501,6 +543,7 @@ export async function voidSalesReturn(tx: Tx, ctx: Ctx, id: number, reason: stri
       },
     });
   }
+  await voidPoints(tx, { branch, userId, date, refNo: doc.number }, { documentId: id });
   if (await tx.journal.findUnique({ where: key, select: { id: true } }))
     await reverseJournal(tx, { ...ref, date, note: `Batal ${doc.number}: ${reason}` });
 }

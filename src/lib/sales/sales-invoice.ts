@@ -15,6 +15,7 @@ import { localDate } from "../core/dates";
 import { matchOrder, type FromOrder } from "../purchase/orders";
 import { documentDate, dueDateOf, readMoney, type MoneyInput } from "../purchase/purchase";
 import { livePayments } from "../purchase/purchase-invoice";
+import { earnedPoints, postPoints, readPointRule, voidPoints } from "../points/points";
 import { checkCredit } from "./receivable";
 import { issueGoods, paymentAccounts, saleJournalLines, stockNeeds } from "./sale-goods";
 import {
@@ -141,6 +142,13 @@ export async function postSalesInvoice(
 
   if (order && deposit.gt(0))
     await tx.depositUsage.create({ data: { orderDocumentId: order.id, invoiceDocumentId: doc.id, amount: deposit } });
+  if (doc.customerId !== null)
+    await postPoints(tx, { branch, userId, date, refNo: doc.number }, { documentId: doc.id }, doc.customerId, [
+      {
+        type: "EARN",
+        points: earnedPoints(await readPointRule(tx), { base: commissionBase(priced), total: priced.total }),
+      },
+    ]);
   const journal: JournalLineInput[] = [];
   if (p.payment) {
     const [accountId] = await paymentAccounts(tx, branch.id, "JUAL", [p.payment]);
@@ -224,6 +232,7 @@ export async function voidSalesInvoice(tx: Tx, ctx: SalesCtx, id: number, reason
       },
     });
   }
+  await voidPoints(tx, { branch, userId, date, refNo: doc.number }, { documentId: id });
   // faktur gratis tanpa HPP tidak punya jurnal
   if (
     await tx.journal.findUnique({ where: { refType_refNo: { refType: REF, refNo: doc.number } }, select: { id: true } })

@@ -69,12 +69,14 @@ export async function paymentAccounts(
 ): Promise<number[]> {
   const banks = await tx.bank.findMany({ where: { id: { in: payments.flatMap((p) => p.bankId ?? []) } } });
   const wallets = await tx.eMoneyProduct.findMany({ where: { id: { in: payments.flatMap((p) => p.eMoneyId ?? []) } } });
-  const account = async (name: "TUNAI" | "KK" | "DEBIT") =>
+  const account = async (name: "TUNAI" | "KK" | "DEBIT" | "POT") =>
     (await mappedAccounts(tx, branchId, [`${side}_${name}`]))[`${side}_${name}`];
   const out: number[] = [];
   for (const p of payments) {
     if (p.method === "CASH") {
       out.push(await account("TUNAI"));
+    } else if (p.method === "POINT") {
+      out.push(await account("POT")); // poin adalah potongan, bukan uang
     } else if (p.method === "EMONEY") {
       const w = wallets.find((x) => x.id === p.eMoneyId);
       if (!w || !w.active) throw new PosError("Produk e-money tidak ditemukan atau nonaktif.");

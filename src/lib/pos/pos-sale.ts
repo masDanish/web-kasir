@@ -8,6 +8,7 @@ import { nextNumber } from "../core/numbering";
 import { parseCart, PosError, priceCart, type Cart } from "./pos-pricing";
 import type { TaxMode } from "../catalog/pricing";
 import { issueGoods, paymentAccounts, saleJournalLines, stockNeeds } from "../sales/sale-goods";
+import { earnedPoints, lockPoints, postPoints, PointError, readPointRule, readPoints } from "../points/points";
 import { lockOpenShift, METHOD_LABEL, readMoney } from "./shift";
 import { lockStock } from "../stock/stock";
 
@@ -23,13 +24,15 @@ export const POS_METHODS = [
   "CREDIT_CARD",
   "QRIS",
   "EMONEY",
+  "POINT",
 ] as const satisfies readonly PayMethod[];
 export type PosMethod = (typeof POS_METHODS)[number];
 const BANK_METHODS: readonly PosMethod[] = ["TRANSFER", "DEBIT_CARD", "CREDIT_CARD", "QRIS"];
 
 export type PayInput = {
   method: PosMethod;
-  amount: Dec; // CASH: uang yang diterima (boleh lebih); lainnya: nilai yang dibayarkan
+  amount: Dec; // CASH: uang yang diterima (boleh lebih); POINT: dihitung server dari jumlah poin; lainnya: nilai yang dibayarkan
+  points?: number; // hanya POINT
   bankId: number | null;
   eMoneyId: number | null;
   reference: string | null;
@@ -78,12 +81,14 @@ export function parseSale(raw: unknown): SaleInput {
     const reference = typeof p.reference === "string" ? p.reference.trim().slice(0, 60) || null : null;
     return {
       method,
-      amount: readMoney(p.amount, `Nilai ${label.toLowerCase()}`),
+      amount: method === "POINT" ? new D(0) : readMoney(p.amount, `Nilai ${label.toLowerCase()}`),
+      ...(method === "POINT" && { points: readPoints(p.points) }),
       bankId: needBank ? (p.bankId as number) : null,
       eMoneyId: method === "EMONEY" ? (p.eMoneyId as number) : null,
       reference,
     };
   });
+  if (payments.filter((p) => p.method === "POINT").length > 1) throw new PosError("Tukar poin cukup satu baris.");
   return {
     clientKey: readClientKey(r.clientKey),
     cart,
@@ -124,6 +129,7 @@ export type SaleResult = {
   change: Dec;
   alreadyPosted: boolean; // true = permintaan berulang, tidak ada yang disimpan lagi
   shortages: { code: string; qty: Dec }[]; // bagian yang dijual saat stok kurang
+  earned: number; // poin yang didapat pelanggan
 };
 
 export async function postSale(
@@ -137,7 +143,7 @@ export async function postSale(
   await advisoryLock(tx, `pos:${input.clientKey}`);
   const old = await tx.document.findUnique({
     where: { clientKey: input.clientKey },
-    include: { allocations: { include: { payment: true } } },
+    include: { allocations: { include: { payment: true } }, points: true },
   });
   if (old) {
     if (old.branchId !== branch.id || old.userId !== userId || old.type !== "POS_SALE")
@@ -155,7 +161,15 @@ export async function postSale(
           a.payment.direction === "IN" && a.payment.tendered ? s.add(a.payment.tendered).sub(a.payment.amount) : s,
         new D(0),
       );
-      return { documentId: old.id, number: old.number, total: old.total, change, alreadyPosted: true, shortages: [] };
+      return {
+        documentId: old.id,
+        number: old.number,
+        total: old.total,
+        change,
+        alreadyPosted: true,
+        shortages: [],
+        earned: old.points.filter((p) => p.type === "EARN").reduce((s, p) => s + p.points, 0),
+      };
     }
   }
 
@@ -179,7 +193,17 @@ export async function postSale(
       `Total berubah menjadi ${cart.total.toFixed(2)} karena harga atau promo baru. Periksa lagi sebelum membayar.`,
     );
   }
-  const { settled, change } = settlePayments(cart.total, input.payments);
+  const rule = await readPointRule(tx);
+  const points = input.payments.find((p) => p.method === "POINT")?.points ?? 0;
+  if (points > 0) {
+    if (rule.payValue === "0")
+      throw new PointError("Poin belum bisa dipakai membayar. Isi nilai tukarnya di Aturan Poin.");
+    await lockPoints(tx, cart.customerId, points);
+  }
+  const { settled, change } = settlePayments(
+    cart.total,
+    input.payments.map((p) => (p.points ? { ...p, amount: new D(rule.payValue).mul(p.points) } : p)),
+  );
   const people = await tx.salesperson.findMany({ where: { id: { in: input.sales }, active: true } });
   if (people.length !== input.sales.length) throw new PosError("Sales tidak ditemukan atau nonaktif.");
 
@@ -283,6 +307,21 @@ export async function postSale(
     });
   }
 
+  // poin: yang dipakai membayar keluar, yang didapat masuk
+  const earned =
+    cart.customerId === null
+      ? 0
+      : earnedPoints(rule, {
+          base: commissionBase(cart),
+          total: cart.total,
+          paidByPoint: settled.find((p) => p.method === "POINT")?.amount,
+        });
+  if (cart.customerId !== null)
+    await postPoints(tx, { branch, userId, date, refNo: number }, { documentId }, cart.customerId, [
+      { type: "PAY", points: -points },
+      { type: "EARN", points: earned },
+    ]);
+
   // 9. jurnal
   const journal: JournalLineInput[] = settled.map((p, i) => ({ accountId: payAccounts[i], debit: p.amount }));
   journal.push(...(await saleJournalLines(tx, branch.id, "KSR", cart, goods)));
@@ -295,5 +334,6 @@ export async function postSale(
     change,
     alreadyPosted: false,
     shortages: goods.shortages,
+    earned,
   };
 }

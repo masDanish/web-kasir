@@ -20,6 +20,9 @@ export async function POST(req: Request) {
       total: q.total.toFixed(2),
       offset: q.offset.toFixed(2),
       refund: q.refund.toFixed(2),
+      pointValue: q.pointValue.toFixed(2),
+      pointsBack: q.pointsBack,
+      pointsRevoked: q.pointsRevoked,
     });
   } catch (e) {
     // isian retur dibaca dengan fungsi yang sama dengan pembelian, jadi PurchaseError juga wajar di sini
