@@ -65,19 +65,21 @@ export type Counted = { lineId: number; systemQty: string; diff: string; counted
 /**
  * Simpan jumlah fisik satu barang dan catat stok sistem saat itu juga, di bawah kunci stok yang sama dengan penjualan:
  * penjualan yang sedang disimpan selesai lebih dulu (ikut tercatat) atau menunggu (tidak mengubah selisih).
+ * itemUnitId: satuan yang dipakai menghitung bila berbeda dari satuan baris.
  */
-export async function countOpnameLine(tx: Tx, ctx: StockCtx, id: number, lineId: number, qty: string): Promise<Counted> {
+export async function countOpnameLine(tx: Tx, ctx: StockCtx, id: number, lineId: number, qty: string, itemUnitId: number | null = null): Promise<Counted> {
   const doc = await lockStockDraft(tx, ctx, "OPNAME", id);
   const line = doc.lines.find((l) => l.id === lineId);
   if (!line) throw new StockError("Baris tidak ditemukan, muat ulang halaman.");
-  const unit = await tx.itemUnit.findUniqueOrThrow({ where: { id: line.itemUnitId }, select: { conversion: true, item: { select: { code: true } } } });
+  const unit = await tx.itemUnit.findFirst({ where: { id: itemUnitId ?? line.itemUnitId, itemId: line.itemId }, select: { id: true, conversion: true, item: { select: { code: true } } } });
+  if (!unit) throw new StockError("Satuan item tidak ditemukan.");
   const base = new D(qty).mul(unit.conversion);
   if (!base.eq(base.toDecimalPlaces(4))) throw new StockError(`Item ${unit.item.code}: jumlah dalam satuan dasar maksimal 4 desimal.`);
   const warehouseId = doc.toWarehouseId!;
   await lockStock(tx, [{ itemId: line.itemId, warehouseId }]);
   const countedAt = new Date();
   const systemQty = (await tx.stockBalance.findUnique({ where: { itemId_warehouseId: { itemId: line.itemId, warehouseId } } }))?.qty ?? new D(0);
-  await tx.stockDocumentLine.update({ where: { id: lineId }, data: { qty, conversion: unit.conversion, systemQty, countedAt } });
+  await tx.stockDocumentLine.update({ where: { id: lineId }, data: { qty, itemUnitId: unit.id, conversion: unit.conversion, systemQty, countedAt } });
   return { lineId, systemQty: systemQty.toString(), diff: base.sub(systemQty).toString(), countedAt: countedAt.toISOString() };
 }
 

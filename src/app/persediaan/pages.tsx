@@ -13,14 +13,14 @@ import { localDate } from "@/lib/opening";
 import { pageInfo, readParams, type SP } from "@/lib/paging";
 import { prisma } from "@/lib/prisma";
 import { draftStamp, stockItems } from "@/lib/stock-catalog";
-import type { FormType } from "@/lib/stock-doc";
+import type { FormType, StockDocType } from "@/lib/stock-doc";
 import { rp, waktu } from "../kasir/shift/summary";
 import { editorWarehouses, pageId } from "../pembelian/editor-data";
 import { editable } from "../pembelian/input";
 import { tanggal } from "../pembelian/pesanan/parts";
 import { batalDokumen, hapusDokumen, postingDokumen } from "./actions";
 import { StockEditor, type Target } from "./editor";
-import { KINDS } from "./kinds";
+import { KINDS, OPNAME } from "./kinds";
 
 const D = Prisma.Decimal;
 export type Params = Promise<{ id: string }>;
@@ -35,11 +35,11 @@ export function StockBadge({ doc }: { doc: { type: string; status: string; recei
 }
 
 /** Dokumen yang boleh dilihat cabang ini: miliknya, dan transfer terposting yang menuju gudangnya. */
-export const visibleTo = (branchId: number, type: FormType): Prisma.StockDocumentWhereInput =>
+export const visibleTo = (branchId: number, type: StockDocType): Prisma.StockDocumentWhereInput =>
   type === "TRANSFER" ? { type, OR: [{ branchId }, { status: { not: "DRAFT" }, toWarehouse: { branchId } }] } : { type, branchId };
 
-export async function DocList({ type, searchParams }: { type: FormType; searchParams: Promise<Awaited<SP> & { menunggu?: string | string[] }> }) {
-  const kind = KINDS[type];
+export async function DocList({ type, searchParams }: { type: StockDocType; searchParams: Promise<Awaited<SP> & { menunggu?: string | string[] }> }) {
+  const kind = type === "OPNAME" ? OPNAME : KINDS[type];
   const { user, branch } = await requirePermission(`${kind.menu}.view`);
   const sp = await searchParams;
   const { q, page } = readParams(sp);

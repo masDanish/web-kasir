@@ -51,6 +51,7 @@ const navigation: NavSection[] = [
     { label: "Item Masuk", href: "/persediaan/masuk", icon: "stockIn", permission: "itemmasuk.view" },
     { label: "Item Keluar", href: "/persediaan/keluar", icon: "stockOut", permission: "itemkeluar.view" },
     { label: "Transfer Gudang", href: "/persediaan/transfer", icon: "transfer", permission: "transfer.view" },
+    { label: "Stok Opname", href: "/persediaan/opname", icon: "opname", permission: "opname.view" },
     { label: "Saldo Awal Item", href: "/saldo-awal", icon: "▤", permission: "saldoawal.view" },
   ]},
   { title: "Akuntansi", links: [

@@ -182,6 +182,11 @@ async function ujiOpname(d: Data) {
   cek("muat lagi tidak menggandakan", (await tx((t) => loadOpnameItems(t, ctx, o6.id, null))).added, 0);
   await tolak("cabang lain", () => tx((t) => postOpname(t, B.ctx, o6.id)), "tidak ditemukan");
   await tolak("baris lembar lain", () => tx((t) => countOpnameLine(t, ctx, o6.id, o5.baris.get(a.id)!, "1")), "Baris tidak ditemukan");
+  const barisA = (await prisma.stockDocumentLine.findFirstOrThrow({ where: { stockDocumentId: o6.id, itemId: a.id } })).id;
+  const punya = new Prisma.Decimal(await stok(a.id, g1));
+  const dus = await tx((t) => countOpnameLine(t, ctx, o6.id, barisA, "2", a.dus));
+  cek("dihitung dalam dus", dus.diff, punya.neg().add(24));
+  await tolak("satuan milik item lain", () => tx((t) => countOpnameLine(t, ctx, o6.id, barisA, "1", b.dus)), "Satuan item tidak ditemukan");
 }
 async function ujiTransfer(d: Data) {
   console.log("\n== Transfer ==");

@@ -18,6 +18,7 @@ export const MENUS = [
   // limitkredit: update = izinkan faktur melewati limit kredit pelanggan (aksi lain tidak dipakai)
   "limitkredit",
   // persediaan: view = lihat, create = buat, hitung, dan posting, update = ubah draf, delete = hapus draf dan batalkan
+  // opname: mengisi lembar termasuk create, jadi update tidak dipakai
   "itemmasuk", "itemkeluar", "opname", "transfer",
   // terimatransfer: update = terima atau tolak kiriman dari cabang lain (aksi lain tidak dipakai)
   "terimatransfer",
