@@ -58,6 +58,7 @@ type Barang = {
   stok?: string;
   diskon?: string;
   tanpaGambar?: boolean;
+  serial?: boolean;
 };
 const BARANG: Barang[] = [
   {
@@ -185,6 +186,17 @@ const BARANG: Barang[] = [
     bentuk: "kotak",
     type: "ASSEMBLY",
     harga: [{ price: "8000" }],
+  },
+  {
+    // tanpa stok awal: naskah peragaan membelinya dulu sambil mengisi nomor seri
+    kode: "CTH013",
+    nama: "Kipas Angin Meja",
+    jenis: "Elektronik",
+    warna: "#0f766e",
+    bentuk: "kotak",
+    harga: [{ price: "185000" }],
+    modal: "140000",
+    serial: true,
   },
 ];
 
@@ -339,6 +351,7 @@ async function main() {
         type: b.type ?? "GOODS",
         priceMode: b.mode ?? "SINGLE",
         costPrice: b.modal ?? "0",
+        useSerial: b.serial ?? false,
         discount: b.diskon,
         categoryId: (await jenis(b.jenis)).id,
         units: { create: units },

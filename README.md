@@ -128,6 +128,7 @@ src/
     stock/            mesin stok FIFO dan dokumen persediaan
     accounting/       jurnal, kas, pelunasan, saldo awal, tutup periode
     purchase/ sales/ pos/
+    points/ label/    poin pelanggan dan label barcode
 prisma7.config.ts     konfigurasi Prisma
 ```
 
@@ -135,4 +136,4 @@ prisma7.config.ts     konfigurasi Prisma
 
 ![Peta modul](docs/images/modules.png)
 
-Selesai: master data, pembelian, penjualan, kasir, persediaan, dan keuangan. Belum: fitur khusus (misalnya barang berseri), laporan, dan utilitas.
+Selesai: master data, pembelian, penjualan, kasir, persediaan, keuangan, dan fitur khusus (nomor seri, poin pelanggan, cetak barcode). Belum: laporan dan utilitas.

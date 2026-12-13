@@ -231,7 +231,7 @@ async function main() {
   cek(
     "parseCart kasir membuang harga",
     JSON.stringify(parseCart({ lines: [{ itemUnitId: 1, qty: "1", price: "1" }] }).lines[0]),
-    '{"itemUnitId":1,"qty":"1","discount":null}',
+    '{"itemUnitId":1,"qty":"1","discount":null,"serials":[]}',
   );
 
   console.log("-- harga dari pesanan");

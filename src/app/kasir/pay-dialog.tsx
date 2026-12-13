@@ -220,7 +220,7 @@ export function PayDialog({
               />
               <button
                 type="button"
-                className="ipos-btn"
+                className="ipos-btn whitespace-nowrap"
                 onClick={() => {
                   setLocal(null);
                   setPoints(maxPoints > 0 ? String(maxPoints) : "");
