@@ -927,3 +927,22 @@ button { transition: background .18s ease, border-color .18s ease, box-shadow .1
 .ipos-serial-chips button:hover { color: var(--danger); }
 .ipos-serials { display: block; max-width: 420px; color: var(--text-muted); font-size: 12px; overflow-wrap: anywhere; }
 .ipos-field-wide { grid-column: 1 / -1; }
+
+/* ===== Label barcode (Modul 10) ===== */
+/* kertas selalu putih bertinta hitam, juga di mode gelap */
+.ipos-label { position: relative; overflow: hidden; color: #000; background: #fff; font-family: Arial, Helvetica, sans-serif; }
+.ipos-label > * { position: absolute; overflow: hidden; }
+.ipos-label-page { position: relative; overflow: hidden; background: #fff; }
+.ipos-label-page > div { position: absolute; }
+.ipos-label-stage { display: grid; place-items: center; min-height: 150px; padding: 20px; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-hover); }
+.ipos-label-zoom .ipos-label, .ipos-label-stage .ipos-label-page { box-shadow: 0 0 0 1px rgba(0, 0, 0, .18); }
+.ipos-label-stage .ipos-label-page .ipos-label { outline: 1px dashed rgba(0, 0, 0, .2); outline-offset: -1px; }
+.ipos-label-num { width: 76px; min-width: 0; }
+.ipos-label-print { display: none; }
+@media print {
+  body:has(> .ipos-label-print) { display: block; min-height: 0; background: #fff; }
+  body:has(> .ipos-label-print) > :not(.ipos-label-print) { display: none !important; }
+  .ipos-label-print { display: block; }
+  .ipos-label-print .ipos-label-page { break-after: page; }
+  .ipos-label-print .ipos-label-page:last-child { break-after: auto; }
+}
