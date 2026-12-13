@@ -7,7 +7,7 @@ import { can, requirePermission } from "@/lib/auth";
 import { journalLabel } from "@/lib/journal-view";
 import { localDate } from "@/lib/opening";
 import { prisma } from "@/lib/prisma";
-import { submit } from "../actions";
+import { balikJurnal } from "../actions";
 
 const rp = (n: number) => n.toLocaleString("id-ID", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -19,6 +19,7 @@ async function Isi({ params }: { params: Promise<{ id: string }> }) {
         where: { id: n, branchId: branch.id },
         include: {
           lines: { include: { account: true }, orderBy: { id: "asc" } },
+          user: { select: { username: true } },
           reverses: { select: { id: true, number: true } },
           reversedBy: { select: { id: true, number: true } },
         },
@@ -37,13 +38,13 @@ async function Isi({ params }: { params: Promise<{ id: string }> }) {
         <div className="ipos-card-body flex flex-col gap-2">
           <div>Tanggal: <b>{localDate(j.date, branch.timezone)}</b></div>
           <div>Referensi: <b>{j.refNo ?? "-"}</b></div>
+          {j.user && <div>Dibuat oleh: <b>{j.user.username}</b></div>}
           {j.note && <div>Keterangan: {j.note}</div>}
           {j.reverses && <div>Membalik jurnal: <Link className="underline" href={`/jurnal/${j.reverses.id}`}>{j.reverses.number}</Link></div>}
           {j.reversedBy && <div>Sudah dibalik oleh: <Link className="underline" href={`/jurnal/${j.reversedBy.id}`}>{j.reversedBy.number}</Link></div>}
           <div className="flex flex-wrap items-center gap-3">
             {canReverse && (
-              <ActionForm action={submit} label="Buat jurnal pembalik">
-                <input type="hidden" name="intent" value="reverse" />
+              <ActionForm action={balikJurnal} label="Buat jurnal pembalik">
                 <input type="hidden" name="id" value={j.id} />
               </ActionForm>
             )}

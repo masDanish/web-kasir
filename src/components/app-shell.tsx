@@ -61,6 +61,9 @@ const navigation: NavSection[] = [
   { title: "Akuntansi", links: [
     { label: "Daftar Akun", href: "/daftar-akun", icon: "account", permission: "akun.view" },
     { label: "Setting Perkiraan", href: "/perkiraan", icon: "settings", permission: "perkiraan.view" },
+    { label: "Kas Masuk", href: "/kas/masuk", icon: "cashIn", permission: "kasmasuk.view" },
+    { label: "Kas Keluar", href: "/kas/keluar", icon: "cashOut", permission: "kaskeluar.view" },
+    { label: "Transfer Kas", href: "/kas/transfer", icon: "transfer", permission: "kastransfer.view" },
     { label: "Jurnal", href: "/jurnal", icon: "≣", permission: "jurnal.view" },
   ]},
   { title: "Pengaturan", links: [
