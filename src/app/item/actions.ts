@@ -115,6 +115,16 @@ export async function submit(_prev: Result, form: FormData): Promise<Result> {
         if (c && c.usedIn > 0)
           return fail("Jenis item tidak bisa diubah: item ini dipakai sebagai komponen rakitan lain.");
       }
+      if (existing.useSerial !== data.useSerial) {
+        // jumlah nomor seri harus selalu sama dengan stok, jadi tidak bisa diubah setelah ada transaksi
+        const { _count: c } = await prisma.item.findUniqueOrThrow({
+          where: { id },
+          select: { _count: { select: { docLines: true, stockLines: true, movements: true, usedIn: true } } },
+        });
+        if (c.docLines + c.stockLines + c.movements > 0)
+          return fail("Pengaturan nomor seri tidak bisa diubah karena item sudah dipakai transaksi. Buat item baru.");
+        if (c.usedIn > 0) return fail("Item ini komponen rakitan; komponen yang memakai nomor seri belum didukung.");
+      }
       const update = prisma.item.update({ where: { id }, data: { ...data, active: form.get("active") === "on" } });
       if (image) {
         await prisma.$transaction([

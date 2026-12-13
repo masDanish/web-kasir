@@ -51,6 +51,8 @@ export async function submit(_prev: Result, form: FormData): Promise<Result> {
       if (component.type !== "GOODS" && component.type !== "ASSEMBLY") {
         return fail("Komponen harus berupa Barang atau Rakitan, bukan Jasa atau Non Inventory.");
       }
+      if (component.useSerial)
+        return fail(`Item ${component.code} memakai nomor seri, belum bisa menjadi komponen rakitan.`);
       if (component.id === assemblyId) return fail("Rakitan tidak boleh memakai dirinya sendiri sebagai komponen.");
       if (
         await prisma.assemblyPart.findUnique({

@@ -75,6 +75,7 @@ export async function submit(_prev: Result, form: FormData): Promise<Result> {
       prisma.document.count({ where: { warehouseId: id } }),
       prisma.stockDocument.count({ where: { OR: [{ fromWarehouseId: id }, { toWarehouseId: id }] } }),
       prisma.itemSerial.count({ where: { warehouseId: id } }),
+      prisma.serialHistory.count({ where: { warehouseId: id } }),
       prisma.stockLayer.count({ where: { warehouseId: id } }),
       prisma.itemMonthlyBalance.count({ where: { warehouseId: id } }),
     ]);

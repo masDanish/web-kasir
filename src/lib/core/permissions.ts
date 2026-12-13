@@ -59,6 +59,14 @@ export const MENUS = [
   "saldopiutang",
   // tutupbuku: create = tutup bulan dan tahun, delete = buka lagi periode terakhir; berlaku untuk semua cabang
   "tutupbuku",
+  // serial: view = cari nomor seri dan riwayatnya (aksi lain tidak dipakai)
+  "serial",
+  // poin: view = saldo dan riwayat poin pelanggan, create = koreksi, update = atur perolehan, nilai tukar, dan hadiah
+  "poin",
+  // tukarpoin: create = tukar poin dengan barang, delete = batalkan (update tidak dipakai)
+  "tukarpoin",
+  // label: view = cetak label barcode, create, update, dan delete = kelola ukuran dan isi label
+  "label",
 ];
 export const ACTIONS = ["view", "create", "update", "delete"];
 export const ALL = MENUS.flatMap((m) => ACTIONS.map((a) => `${m}.${a}`));

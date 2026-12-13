@@ -38,7 +38,7 @@ Terakhir diperbarui: 2026-12-13. Tanda **[perlu dicek]** berarti belum terverifi
 - `src/lib/sales/` penjualan (Modul 7): `sales-pricing.ts` (`priceSale`), `sales.ts` (draf), `sales-order.ts`, `sales-invoice.ts` (`postSalesInvoice`, `voidSalesInvoice`), `sales-return.ts` (`postSalesReturn`, `voidSalesReturn`), `receivable.ts` (`receivableOf`, `customerReceivable`, `checkCredit`), `commission.ts`, `sale-goods.ts`, `purchase/orders.ts` (status pesanan dan DP, dipakai keduanya).
 - `src/lib/stock/` persediaan (Modul 8): `stock-doc.ts` (draf, `postItemIn`, `postItemOut`, `voidStockDoc`), `stock-send.ts` (`postTransfer`, `receiveTransfer`, `rejectTransfer`, `voidTransfer`), `stock-opname.ts` (`countOpnameLine`, `postOpname`), `stock-catalog.ts` (pencarian dan pratinjau), `stock-report.ts` (stok minimum dan mutasi, dipakai juga dashboard).
 - `src/lib/accounting/` keuangan (Modul 9): `finance.ts` (`FinanceError`, `controlAccounts`), `settlement.ts` (`postSettlement`, `voidSettlement`, `openBills`), `cash.ts` (`postCash`, `voidCash`, `cashBalances`), `opening-balance.ts`, `closing.ts` (`closeMonth`, `closeYear`, `reopenPeriod`), `manual-journal.ts`.
-- `prisma/schema.prisma` (schema v3 + blok Modul 3 sampai 9), `prisma/uji/` (skrip uji dan pembantunya), `prisma/data-uji/` (skrip pengisi data, tidak ikut `npm run uji`), `prisma/data-contoh.ts`.
+- `prisma/schema.prisma` (schema v3 + blok Modul 3 sampai 10), `prisma/uji/` (skrip uji dan pembantunya), `prisma/data-uji/` (skrip pengisi data, tidak ikut `npm run uji`), `prisma/data-contoh.ts`.
 
 ## 4. Perintah penting
 - Jalankan: `npm run dev`. Build: `npm run build`. Lint: `npm run lint`. Tipe: `npx tsc --noEmit`. Format: `npm run format` (Prettier, lebar 120; `globals.css`, `docs`, dan `*.md` dikecualikan).

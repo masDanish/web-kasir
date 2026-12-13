@@ -48,6 +48,28 @@ enum StockDocType {
   OPNAME
   TRANSFER
   OPENING
+  POINT_REDEEM // Modul 10: tukar poin dengan barang
+}
+
+// --- Modul 10 ---
+enum SerialStatus {
+  IN_STOCK // warehouseId wajib terisi; status lain warehouseId kosong (dijaga CHECK di database)
+  SOLD
+  RETURNED // dikirim balik ke supplier
+  OUT // item keluar, hadiah, atau hilang saat opname
+  CANCELLED // dokumen barang masuknya dibatalkan
+}
+
+enum PointType {
+  EARN // perolehan penjualan; negatif pada retur
+  PAY // dipakai membayar; positif pada retur
+  REWARD // ditukar barang
+  ADJUST // koreksi manual
+}
+
+enum LabelPaper {
+  ROLL // printer label: satu halaman satu baris label
+  SHEET // kertas stiker inkjet atau laser
 }
 
 enum PayMethod {
@@ -123,6 +145,9 @@ model User {
   cashEntries  CashTransaction[] @relation("CashUser")
   cashVoids    CashTransaction[] @relation("CashVoidedBy")
   closedPeriod ClosedPeriod[]
+
+  // --- Modul 10 ---
+  pointMovements PointMovement[]
 }
 
 model Setting {
@@ -185,6 +210,9 @@ model Warehouse {
 
   // --- Modul 8 ---
   isTransit Boolean @default(false) // barang dalam perjalanan antar cabang; dibuat sistem, tidak bisa dipilih
+
+  // --- Modul 10 ---
+  serialHistory SerialHistory[]
 }
 
 model Bank {
@@ -277,6 +305,9 @@ model Customer {
 
   // --- Modul 6 ---
   payments Payment[]
+
+  // --- Modul 10 ---
+  stockDocuments StockDocument[]
 }
 
 model Salesperson {
@@ -384,6 +415,7 @@ model ItemUnit {
   cost            Decimal             @default(0) @db.Decimal(18, 2)
   salesCommission Decimal             @default(0) @db.Decimal(18, 2)
   promos          PromoItem[]
+  reward          PointReward?
 
   @@unique([itemId, unitId])
   @@index([barcode(ops: raw("gin_trgm_ops"))], type: Gin, map: "ItemUnit_barcode_trgm_idx")
@@ -420,7 +452,12 @@ model ItemSerial {
   warehouse   Warehouse?      @relation(fields: [warehouseId], references: [id])
   history     SerialHistory[]
 
+  // --- Modul 10 ---
+  status SerialStatus @default(IN_STOCK)
+
   @@unique([itemId, serialNo])
+  @@index([warehouseId, itemId])
+  @@index([serialNo])
 }
 
 model SerialHistory {
@@ -430,6 +467,15 @@ model SerialHistory {
   note     String
   date     DateTime   @default(now())
   serial   ItemSerial @relation(fields: [serialId], references: [id])
+
+  // --- Modul 10 ---
+  refType     String // sama dengan StockMovement.refType
+  status      SerialStatus // keadaan serial SESUDAH transaksi ini
+  warehouseId Int?
+  warehouse   Warehouse?   @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+
+  @@index([serialId])
+  @@index([refType, refNo])
 }
 
 // ---------- PEMBELIAN & PENJUALAN ----------
@@ -486,6 +532,9 @@ model Document {
   // --- Modul 7 ---
   creditApprovedById Int? // pengguna yang mengizinkan faktur melewati limit kredit pelanggan
   creditApprovedBy   User? @relation("DocCreditApprovedBy", fields: [creditApprovedById], references: [id], onDelete: Restrict)
+
+  // --- Modul 10 ---
+  points PointMovement[]
 
   // --- Modul 9 ---
   externalNo String? // saldo awal hutang dan piutang: nomor faktur lama
@@ -621,6 +670,54 @@ model PointMovement {
   refNo      String?
   date       DateTime @default(now())
   customer   Customer @relation(fields: [customerId], references: [id])
+
+  // --- Modul 10 ---
+  type            PointType
+  branchId        Int
+  branch          Branch         @relation(fields: [branchId], references: [id])
+  userId          Int
+  user            User           @relation(fields: [userId], references: [id])
+  documentId      Int? // nota, faktur, atau retur jual
+  document        Document?      @relation(fields: [documentId], references: [id], onDelete: Restrict)
+  stockDocumentId Int? // tukar barang
+  stockDocument   StockDocument? @relation(fields: [stockDocumentId], references: [id], onDelete: Restrict)
+  note            String?
+  clientKey       String?        @unique // koreksi manual: dibuat browser, mencegah simpan ganda
+  reversesId      Int?           @unique // pembatalan: menunjuk catatan yang dibalik
+  reverses        PointMovement? @relation("PointReversal", fields: [reversesId], references: [id])
+  reversedBy      PointMovement? @relation("PointReversal")
+
+  @@index([customerId, id])
+  @@index([documentId])
+  @@index([stockDocumentId])
+}
+
+// --- Modul 10: barang hadiah yang bisa ditukar poin ---
+model PointReward {
+  id         Int      @id @default(autoincrement())
+  itemUnitId Int      @unique
+  itemUnit   ItemUnit @relation(fields: [itemUnitId], references: [id])
+  points     Int // poin untuk 1 satuan
+  active     Boolean  @default(true)
+}
+
+// --- Modul 10: ukuran dan isi label barcode ---
+model LabelTemplate {
+  id           Int        @id @default(autoincrement())
+  name         String     @unique
+  paper        LabelPaper
+  widthMm      Decimal    @db.Decimal(6, 2) // satu label
+  heightMm     Decimal    @db.Decimal(6, 2)
+  columns      Int        @default(1)
+  rows         Int        @default(1) // ROLL selalu 1
+  pageWidthMm  Decimal    @db.Decimal(6, 2)
+  pageHeightMm Decimal    @db.Decimal(6, 2)
+  marginTopMm  Decimal    @default(0) @db.Decimal(6, 2)
+  marginLeftMm Decimal    @default(0) @db.Decimal(6, 2)
+  gapXMm       Decimal    @default(0) @db.Decimal(6, 2)
+  gapYMm       Decimal    @default(0) @db.Decimal(6, 2)
+  elements     Json // isi label, bentuknya diperiksa lib/catalog/label.ts
+  active       Boolean    @default(true)
 }
 
 // ---------- PERSEDIAAN ----------
@@ -651,6 +748,11 @@ model StockDocument {
   receivedAt   DateTime? // transfer: kosong = masih draf atau dalam perjalanan
   receivedById Int?
   receivedBy   User?     @relation("StockDocReceivedBy", fields: [receivedById], references: [id], onDelete: Restrict)
+
+  // --- Modul 10 ---
+  customerId Int? // tukar poin
+  customer   Customer?       @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  points     PointMovement[]
 
   @@index([branchId, type, date])
   @@index([toWarehouseId])
@@ -1022,6 +1124,9 @@ model Branch {
   sequences        NumberSequence[]
   accountMappings  AccountMapping[]
   formats          NumberFormat[]
+
+  // --- Modul 10 ---
+  pointMovements PointMovement[]
 }
 
 model UserBranch {
