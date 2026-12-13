@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { AppShell } from "@/components/app-shell";
 import { Skeleton } from "@/components/skeleton";
-import type { SP } from "@/lib/paging";
+import type { SP } from "@/lib/core/paging";
 import { KINDS } from "../kinds";
 import { DocList } from "../pages";
 
@@ -9,7 +9,9 @@ const kind = KINDS.TRANSFER;
 export default function Page({ searchParams }: { searchParams: SP }) {
   return (
     <AppShell active={kind.path} title={kind.title} description={kind.description}>
-      <Suspense fallback={<Skeleton />}><DocList type="TRANSFER" searchParams={searchParams} /></Suspense>
+      <Suspense fallback={<Skeleton />}>
+        <DocList type="TRANSFER" searchParams={searchParams} />
+      </Suspense>
     </AppShell>
   );
 }

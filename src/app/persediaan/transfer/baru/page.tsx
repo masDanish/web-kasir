@@ -7,8 +7,14 @@ import { DocNew } from "../../pages";
 const kind = KINDS.TRANSFER;
 export default function Page() {
   return (
-    <AppShell active={kind.path} title={`${kind.title} Baru`} description="Disimpan sebagai draf dulu. Stok berubah saat diposting.">
-      <Suspense fallback={<Skeleton />}><DocNew type="TRANSFER" /></Suspense>
+    <AppShell
+      active={kind.path}
+      title={`${kind.title} Baru`}
+      description="Disimpan sebagai draf dulu. Stok berubah saat diposting."
+    >
+      <Suspense fallback={<Skeleton />}>
+        <DocNew type="TRANSFER" />
+      </Suspense>
     </AppShell>
   );
 }

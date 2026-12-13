@@ -2,10 +2,18 @@
 
 import { revalidatePath } from "next/cache";
 import type { Result } from "@/components/action-form";
-import { readKey, readVoidReason } from "@/lib/purchase";
-import { StockError } from "@/lib/stock";
-import { deleteStockDraft, lockStockDraft, readNote, readStockQty, voidStockDoc } from "@/lib/stock-doc";
-import { addOpnameItem, countOpnameLine, createOpname, loadOpnameItems, postOpname, removeOpnameLine, resetOpnameLine } from "@/lib/stock-opname";
+import { readKey, readVoidReason } from "@/lib/purchase/purchase";
+import { StockError } from "@/lib/stock/stock";
+import { deleteStockDraft, lockStockDraft, readNote, readStockQty, voidStockDoc } from "@/lib/stock/stock-doc";
+import {
+  addOpnameItem,
+  countOpnameLine,
+  createOpname,
+  loadOpnameItems,
+  postOpname,
+  removeOpnameLine,
+  resetOpnameLine,
+} from "@/lib/stock/stock-opname";
 import type { SaveResult } from "../../pembelian/editor";
 import { readId, toResult } from "../../pembelian/run";
 import { runStock } from "../run";
@@ -18,9 +26,18 @@ const loaded = (r: { added: number; left: number }) =>
   `${r.added} barang dimuat.${r.left > 0 ? ` ${r.left} barang tidak muat; buat lembar lain untuk sisanya.` : ""}`;
 
 /** Buka lembar baru. fill: "kosong", "semua", atau id jenis barang yang langsung dimuat. */
-export async function bukaOpname(raw: { clientKey: string; warehouseId: number; fill: string; note: string }): Promise<SaveResult> {
+export async function bukaOpname(raw: {
+  clientKey: string;
+  warehouseId: number;
+  fill: string;
+  note: string;
+}): Promise<SaveResult> {
   const res = await runStock("opname.create", async (tx, ctx) => {
-    const d = await createOpname(tx, ctx, { clientKey: readKey(raw?.clientKey), warehouseId: readId(raw?.warehouseId), note: readNote(raw?.note) });
+    const d = await createOpname(tx, ctx, {
+      clientKey: readKey(raw?.clientKey),
+      warehouseId: readId(raw?.warehouseId),
+      note: readNote(raw?.note),
+    });
     const opened = `Lembar opname ${d.number} dibuka.`;
     if (raw?.fill === "kosong") return { id: d.id, message: opened };
     const r = await loadOpnameItems(tx, ctx, d.id, raw?.fill === "semua" ? null : readId(raw?.fill));
@@ -33,21 +50,32 @@ export async function bukaOpname(raw: { clientKey: string; warehouseId: number; 
 export async function muatBarang(_prev: Result, form: FormData): Promise<Result> {
   const res = await runStock("opname.create", async (tx, ctx) => {
     const fill = form.get("fill");
-    return { message: loaded(await loadOpnameItems(tx, ctx, readId(form.get("id")), fill === "semua" ? null : readId(fill))) };
+    return {
+      message: loaded(await loadOpnameItems(tx, ctx, readId(form.get("id")), fill === "semua" ? null : readId(fill))),
+    };
   });
   if (res.ok) refresh();
   return toResult(res);
 }
 
 export async function tambahBarang(id: number, itemUnitId: number): Promise<Result> {
-  const res = await runStock("opname.create", async (tx, ctx) => ({ message: `Item ${(await addOpnameItem(tx, ctx, readId(id), readId(itemUnitId))).code} ditambahkan.` }));
+  const res = await runStock("opname.create", async (tx, ctx) => ({
+    message: `Item ${(await addOpnameItem(tx, ctx, readId(id), readId(itemUnitId))).code} ditambahkan.`,
+  }));
   if (res.ok) refresh();
   return toResult(res);
 }
 
 export async function hitungBarang(id: number, lineId: number, qty: string, itemUnitId: number): Promise<Result> {
   const res = await runStock("opname.create", async (tx, ctx) => {
-    await countOpnameLine(tx, ctx, readId(id), readId(lineId), readStockQty(qty, "Jumlah fisik", true), readId(itemUnitId));
+    await countOpnameLine(
+      tx,
+      ctx,
+      readId(id),
+      readId(lineId),
+      readStockQty(qty, "Jumlah fisik", true),
+      readId(itemUnitId),
+    );
     return { message: "Tersimpan." };
   });
   if (res.ok) refresh();
@@ -68,7 +96,8 @@ export async function postingOpname(_prev: Result, form: FormData): Promise<Resu
   const res = await runStock("opname.create", async (tx, ctx) => {
     const id = readId(form.get("id"));
     const doc = await lockStockDraft(tx, ctx, "OPNAME", id);
-    if (countStamp(doc.lines) !== form.get("seen")) throw new StockError("Hitungan di lembar ini baru saja berubah. Muat ulang halaman, lalu periksa lagi.");
+    if (countStamp(doc.lines) !== form.get("seen"))
+      throw new StockError("Hitungan di lembar ini baru saja berubah. Muat ulang halaman, lalu periksa lagi.");
     const r = await postOpname(tx, ctx, id);
     return { message: `Opname ${r.number} diposting. ${r.changed} barang dikoreksi.` };
   });
@@ -77,10 +106,12 @@ export async function postingOpname(_prev: Result, form: FormData): Promise<Resu
 }
 
 export async function hapusOpname(_prev: Result, form: FormData): Promise<Result> {
-  return toResult(await runStock("opname.delete", async (tx, ctx) => {
-    await deleteStockDraft(tx, ctx, "OPNAME", readId(form.get("id")));
-    return { message: "Lembar opname dihapus." };
-  }));
+  return toResult(
+    await runStock("opname.delete", async (tx, ctx) => {
+      await deleteStockDraft(tx, ctx, "OPNAME", readId(form.get("id")));
+      return { message: "Lembar opname dihapus." };
+    }),
+  );
 }
 
 export async function batalOpname(_prev: Result, form: FormData): Promise<Result> {

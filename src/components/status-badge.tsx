@@ -1,4 +1,9 @@
-export function StatusBadge({ active, activeLabel = "Aktif", inactiveLabel = "Nonaktif", tone }: {
+export function StatusBadge({
+  active,
+  activeLabel = "Aktif",
+  inactiveLabel = "Nonaktif",
+  tone,
+}: {
   active: boolean;
   activeLabel?: string;
   inactiveLabel?: string;

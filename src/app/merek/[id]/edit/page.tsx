@@ -12,5 +12,9 @@ async function EditContent({ params }: { params: Promise<{ id: string }> }) {
 }
 
 export default function Page({ params }: { params: Promise<{ id: string }> }) {
-  return <Suspense fallback={<Skeleton />}><EditContent params={params} /></Suspense>;
+  return (
+    <Suspense fallback={<Skeleton />}>
+      <EditContent params={params} />
+    </Suspense>
+  );
 }

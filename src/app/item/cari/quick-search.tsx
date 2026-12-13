@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useEffect, useState } from "react";
@@ -38,10 +37,7 @@ export function QuickSearch() {
       setState("loading");
 
       try {
-        const res = await fetch(
-          `/api/item/cari?q=${encodeURIComponent(query)}`,
-          { signal: ctrl.signal }
-        );
+        const res = await fetch(`/api/item/cari?q=${encodeURIComponent(query)}`, { signal: ctrl.signal });
 
         if (!res.ok) {
           throw new Error(String(res.status));
@@ -66,9 +62,7 @@ export function QuickSearch() {
 
   return (
     <section className="ipos-card max-w-3xl">
-      <div className="ipos-card-title">
-        Cari item (kode, nama, atau barcode)
-      </div>
+      <div className="ipos-card-title">Cari item (kode, nama, atau barcode)</div>
 
       <div className="ipos-card-body flex flex-col gap-3">
         <input
@@ -85,39 +79,19 @@ export function QuickSearch() {
           maxLength={100}
         />
 
-        {state === "loading" && (
-          <p className="ipos-muted">Mencari item...</p>
-        )}
+        {state === "loading" && <p className="ipos-muted">Mencari item...</p>}
 
-        {state === "error" && (
-          <p className="ipos-error">
-            Pencarian gagal. Coba lagi.
-          </p>
-        )}
+        {state === "error" && <p className="ipos-error">Pencarian gagal. Coba lagi.</p>}
 
-        {query && state === "idle" && items.length === 0 && (
-          <p className="ipos-muted">
-            Tidak ada item yang cocok.
-          </p>
-        )}
+        {query && state === "idle" && items.length === 0 && <p className="ipos-muted">Tidak ada item yang cocok.</p>}
 
         <ul className="flex flex-col divide-y">
           {items.map((it) => (
-            <li
-              key={it.itemId}
-              className="flex items-center gap-3 py-2"
-            >
-              <ItemImage
-                itemId={it.itemId}
-                version={it.imageVersion}
-                name={it.name}
-                size={40}
-              />
+            <li key={it.itemId} className="flex items-center gap-3 py-2">
+              <ItemImage itemId={it.itemId} version={it.imageVersion} name={it.name} size={40} />
 
               <div className="min-w-0 flex-1">
-                <div className="truncate font-semibold">
-                  {it.name}
-                </div>
+                <div className="truncate font-semibold">{it.name}</div>
 
                 <div className="ipos-muted text-xs">
                   <span className="font-mono">{it.code}</span>

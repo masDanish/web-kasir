@@ -2,8 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import type { Result } from "@/components/action-form";
-import { parseMoneyInput, readVoidReason } from "@/lib/purchase";
-import { parseReturn, postReturn, voidReturn } from "@/lib/purchase-return";
+import { parseMoneyInput, readVoidReason } from "@/lib/purchase/purchase";
+import { parseReturn, postReturn, voidReturn } from "@/lib/purchase/purchase-return";
 import type { SaveResult } from "../editor";
 import { readId, runPurchase, toResult } from "../run";
 

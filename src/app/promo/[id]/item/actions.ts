@@ -3,10 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { Result } from "@/components/action-form";
-import { requirePermission } from "@/lib/auth";
-import { checkDiscount } from "@/lib/discount";
-import { idOrNull } from "@/lib/item";
-import { prisma } from "@/lib/prisma";
+import { requirePermission } from "@/lib/core/auth";
+import { checkDiscount } from "@/lib/catalog/discount";
+import { idOrNull } from "@/lib/catalog/item";
+import { prisma } from "@/lib/core/prisma";
 
 const fail = (message: string): Result => ({ ok: false, message });
 

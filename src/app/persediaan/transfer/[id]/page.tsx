@@ -9,7 +9,13 @@ const kind = KINDS.TRANSFER;
 export default function Page({ params }: { params: Params }) {
   return (
     <AppShell active={kind.path} title={`Rincian ${kind.title}`}>
-      <Suspense fallback={<Skeleton />}><DocDetail type="TRANSFER" params={params} extra={(d) => d.incoming && <Incoming id={d.id} allowed={d.allow("terimatransfer.update")} />} /></Suspense>
+      <Suspense fallback={<Skeleton />}>
+        <DocDetail
+          type="TRANSFER"
+          params={params}
+          extra={(d) => d.incoming && <Incoming id={d.id} allowed={d.allow("terimatransfer.update")} />}
+        />
+      </Suspense>
     </AppShell>
   );
 }

@@ -2,12 +2,34 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { AlertCircle, AlertTriangle, ArrowLeft, Monitor, Pause, ScanBarcode, Trash2, UserRound, Users, X } from "lucide-react";
+import {
+  AlertCircle,
+  AlertTriangle,
+  ArrowLeft,
+  Monitor,
+  Pause,
+  ScanBarcode,
+  Trash2,
+  UserRound,
+  Users,
+  X,
+} from "lucide-react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ItemImage } from "@/components/item-image";
-import type { PosItem, Quote } from "@/lib/pos-catalog";
+import type { PosItem, Quote } from "@/lib/pos/pos-catalog";
 import { hold, pay } from "./actions";
-import { addItem, changeUnit, emptyCart, isDiscount, isQty, loadCart, MAX_SALES, saveCart, type CartRow, type CartState } from "./cart-store";
+import {
+  addItem,
+  changeUnit,
+  emptyCart,
+  isDiscount,
+  isQty,
+  loadCart,
+  MAX_SALES,
+  saveCart,
+  type CartRow,
+  type CartState,
+} from "./cart-store";
 import { HeldDialog, HoldDialog } from "./held";
 import { PaidDialog, PayDialog, type Option, type Paid, type PaymentOut } from "./pay-dialog";
 import { Picker } from "./picker";
@@ -26,8 +48,15 @@ export type PosProps = {
   autoPrint: boolean;
 };
 
-const rp = (v: string | null | undefined) => (v == null ? "-" : Number(v).toLocaleString("id-ID", { maximumFractionDigits: 2 }));
-const SOURCE: Record<string, string> = { MANUAL: "manual", PROMO: "promo", GROUP_ITEM: "grup", GROUP: "grup", ITEM: "item" };
+const rp = (v: string | null | undefined) =>
+  v == null ? "-" : Number(v).toLocaleString("id-ID", { maximumFractionDigits: 2 });
+const SOURCE: Record<string, string> = {
+  MANUAL: "manual",
+  PROMO: "promo",
+  GROUP_ITEM: "grup",
+  GROUP: "grup",
+  ITEM: "item",
+};
 const clean = (v: string) => v.replace(",", ".").replace(/\s+/g, "");
 
 async function fetchItems(q: string, warehouseId: number, signal?: AbortSignal): Promise<PosItem[]> {
@@ -37,14 +66,34 @@ async function fetchItems(q: string, warehouseId: number, signal?: AbortSignal):
   return data.items;
 }
 
-export function Pos({ storageKey, branchName, cashier, shiftSince, warehouses, canDiscount, heldCount, banks, wallets, autoPrint }: PosProps) {
-  const [cart, setCart] = useState<CartState>(() => loadCart(storageKey, warehouses.map((w) => w.id)));
+export function Pos({
+  storageKey,
+  branchName,
+  cashier,
+  shiftSince,
+  warehouses,
+  canDiscount,
+  heldCount,
+  banks,
+  wallets,
+  autoPrint,
+}: PosProps) {
+  const [cart, setCart] = useState<CartState>(() =>
+    loadCart(
+      storageKey,
+      warehouses.map((w) => w.id),
+    ),
+  );
   const [activeId, setActiveId] = useState<number | null>(null); // itemUnitId baris aktif
   const [q, setQ] = useState("");
   const [found, setFound] = useState<{ key: string; items: PosItem[] }>({ key: "", items: [] });
   const [cursor, setCursor] = useState(-1); // -1 = belum memilih dengan panah
   const [message, setMessage] = useState<string | null>(null);
-  const [answer, setAnswer] = useState<{ key: string; quote: Quote | null; error: string | null }>({ key: "", quote: null, error: null });
+  const [answer, setAnswer] = useState<{ key: string; quote: Quote | null; error: string | null }>({
+    key: "",
+    quote: null,
+    error: null,
+  });
   const [dialog, setDialog] = useState<"clear" | "customer" | "sales" | "hold" | "held" | "pay" | "paid" | null>(null);
   const [held, setHeld] = useState(heldCount);
   const [paying, setPaying] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
@@ -64,7 +113,8 @@ export function Pos({ storageKey, branchName, cashier, shiftSince, warehouses, c
   const at = activeRow >= 0 ? activeRow : Math.max(rows.length - 1, 0);
   const setActive = (i: number) => setActiveId(rows[i]?.itemUnitId ?? null);
   const setRows = (next: CartRow[]) => setCart((c) => ({ ...c, rows: next }));
-  const patch = (i: number, p: Partial<CartRow>) => setCart((c) => ({ ...c, rows: c.rows.map((r, x) => (x === i ? { ...r, ...p } : r)) }));
+  const patch = (i: number, p: Partial<CartRow>) =>
+    setCart((c) => ({ ...c, rows: c.rows.map((r, x) => (x === i ? { ...r, ...p } : r)) }));
 
   useEffect(() => saveCart(storageKey, cart), [storageKey, cart]);
 
@@ -73,14 +123,17 @@ export function Pos({ storageKey, branchName, cashier, shiftSince, warehouses, c
   const searchKey = `${warehouseId}|${query}`;
   useEffect(() => {
     const ctrl = new AbortController();
-    const t = setTimeout(async () => {
-      try {
-        const items = await fetchItems(query, warehouseId, ctrl.signal);
-        setFound({ key: `${warehouseId}|${query}`, items });
-      } catch (e) {
-        if ((e as Error).name !== "AbortError") setMessage((e as Error).message);
-      }
-    }, query ? 180 : 0);
+    const t = setTimeout(
+      async () => {
+        try {
+          const items = await fetchItems(query, warehouseId, ctrl.signal);
+          setFound({ key: `${warehouseId}|${query}`, items });
+        } catch (e) {
+          if ((e as Error).name !== "AbortError") setMessage((e as Error).message);
+        }
+      },
+      query ? 180 : 0,
+    );
     return () => {
       clearTimeout(t);
       ctrl.abort();
@@ -148,20 +201,35 @@ export function Pos({ storageKey, branchName, cashier, shiftSince, warehouses, c
   // ---------- hitungan dari server ----------
   const badQty = rows.some((r) => !isQty(r.qty));
   const badDisc = !isDiscount(cart.discount) || rows.some((r) => !isDiscount(r.discount));
-  const request = rows.length === 0 || badQty || badDisc ? "" : JSON.stringify({
-    customerId: cart.customer?.id ?? null, warehouseId, discount: cart.discount || null,
-    lines: rows.map((r) => ({ itemUnitId: r.itemUnitId, qty: r.qty, discount: r.discount || null })),
-  });
+  const request =
+    rows.length === 0 || badQty || badDisc
+      ? ""
+      : JSON.stringify({
+          customerId: cart.customer?.id ?? null,
+          warehouseId,
+          discount: cart.discount || null,
+          lines: rows.map((r) => ({ itemUnitId: r.itemUnitId, qty: r.qty, discount: r.discount || null })),
+        });
   useEffect(() => {
     if (!request) return;
     const ctrl = new AbortController();
     const t = setTimeout(async () => {
       try {
-        const res = await fetch("/api/kasir/hitung", { method: "POST", headers: { "Content-Type": "application/json" }, body: request, signal: ctrl.signal });
+        const res = await fetch("/api/kasir/hitung", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: request,
+          signal: ctrl.signal,
+        });
         const data = (await res.json().catch(() => ({}))) as Quote & { message?: string };
-        setAnswer(res.ok ? { key: request, quote: data, error: null } : { key: request, quote: null, error: data.message ?? "Gagal menghitung keranjang." });
+        setAnswer(
+          res.ok
+            ? { key: request, quote: data, error: null }
+            : { key: request, quote: null, error: data.message ?? "Gagal menghitung keranjang." },
+        );
       } catch (e) {
-        if ((e as Error).name !== "AbortError") setAnswer({ key: request, quote: null, error: "Gagal menghitung keranjang. Periksa koneksi." });
+        if ((e as Error).name !== "AbortError")
+          setAnswer({ key: request, quote: null, error: "Gagal menghitung keranjang. Periksa koneksi." });
       }
     }, 120);
     return () => {
@@ -171,17 +239,38 @@ export function Pos({ storageKey, branchName, cashier, shiftSince, warehouses, c
   }, [request, tick]);
   const fresh = request !== "" && answer.key === request;
   const quote = fresh ? answer.quote : null;
-  const problem = badQty ? "Ada jumlah yang belum benar." : badDisc ? "Format diskon salah. Contoh: 10+5+2" : fresh ? answer.error : null;
+  const problem = badQty
+    ? "Ada jumlah yang belum benar."
+    : badDisc
+      ? "Format diskon salah. Contoh: 10+5+2"
+      : fresh
+        ? answer.error
+        : null;
 
   // ---------- layar pelanggan ----------
-  useCustomerDisplay(storageKey, dialog === "paid" && paid ? { kind: "paid", total: paid.total, change: paid.change }
-    : rows.length === 0 ? { kind: "idle" }
-    : !quote ? null
-    : dialog === "pay" ? { kind: "pay", total: quote.total }
-    : {
-        kind: "cart", active: at, total: quote.total,
-        lines: rows.map((r, i) => ({ name: r.name, qty: r.qty, unit: r.units.find((u) => u.id === r.itemUnitId)?.name ?? "", price: quote.lines[i].price, net: quote.lines[i].net })),
-      });
+  useCustomerDisplay(
+    storageKey,
+    dialog === "paid" && paid
+      ? { kind: "paid", total: paid.total, change: paid.change }
+      : rows.length === 0
+        ? { kind: "idle" }
+        : !quote
+          ? null
+          : dialog === "pay"
+            ? { kind: "pay", total: quote.total }
+            : {
+                kind: "cart",
+                active: at,
+                total: quote.total,
+                lines: rows.map((r, i) => ({
+                  name: r.name,
+                  qty: r.qty,
+                  unit: r.units.find((u) => u.id === r.itemUnitId)?.name ?? "",
+                  price: quote.lines[i].price,
+                  net: quote.lines[i].net,
+                })),
+              },
+  );
 
   // ---------- aksi keranjang ----------
   const remove = (i: number) => {
@@ -207,7 +296,10 @@ export function Pos({ storageKey, branchName, cashier, shiftSince, warehouses, c
 
   // ---------- bayar ----------
   const askPay = () => {
-    if (!quote) return setMessage(problem ?? (rows.length === 0 ? "Keranjang masih kosong." : "Total sedang dihitung, coba lagi."));
+    if (!quote)
+      return setMessage(
+        problem ?? (rows.length === 0 ? "Keranjang masih kosong." : "Total sedang dihitung, coba lagi."),
+      );
     setPaying({ busy: false, error: null });
     setDialog("pay");
   };
@@ -215,7 +307,14 @@ export function Pos({ storageKey, branchName, cashier, shiftSince, warehouses, c
     if (!quote) return;
     setPaying({ busy: true, error: null });
     try {
-      const r = await pay({ ...JSON.parse(request), clientKey: cart.clientKey, sales: cart.sales.map((s) => s.id), note: cart.note, payments, expectedTotal: quote.total });
+      const r = await pay({
+        ...JSON.parse(request),
+        clientKey: cart.clientKey,
+        sales: cart.sales.map((s) => s.id),
+        note: cart.note,
+        payments,
+        expectedTotal: quote.total,
+      });
       setTick((t) => t + 1);
       if (!r.ok) return setPaying({ busy: false, error: r.message });
       setCart(emptyCart(warehouseId));
@@ -227,7 +326,10 @@ export function Pos({ storageKey, branchName, cashier, shiftSince, warehouses, c
       if (res?.ok) setHeld(((await res.json()) as { rows: unknown[] }).rows.length);
     } catch {
       // jawaban bisa hilang walau nota sudah tersimpan; kunci transaksi yang sama membuat ulangannya aman
-      setPaying({ busy: false, error: "Koneksi terputus, hasilnya belum pasti. Tekan Bayar lagi: transaksi tidak akan tercatat dua kali." });
+      setPaying({
+        busy: false,
+        error: "Koneksi terputus, hasilnya belum pasti. Tekan Bayar lagi: transaksi tidak akan tercatat dua kali.",
+      });
     }
   };
 
@@ -240,7 +342,12 @@ export function Pos({ storageKey, branchName, cashier, shiftSince, warehouses, c
   const doHold = async (note: string) => {
     setHolding({ busy: true, error: null });
     try {
-      const r = await hold({ ...JSON.parse(request), clientKey: cart.clientKey, sales: cart.sales.map((s) => s.id), note });
+      const r = await hold({
+        ...JSON.parse(request),
+        clientKey: cart.clientKey,
+        sales: cart.sales.map((s) => s.id),
+        note,
+      });
       if (!r.ok) return setHolding({ busy: false, error: r.message });
       clear();
       window.dispatchEvent(new CustomEvent("ipos:success", { detail: "Transaksi ditahan." }));
@@ -279,7 +386,8 @@ export function Pos({ storageKey, branchName, cashier, shiftSince, warehouses, c
     } else if (ctrl && e.key.toLowerCase() === "s") askHold();
     else if (ctrl && e.key.toLowerCase() === "o") setDialog("held");
     else if (e.key === "F4" && row) focus(qtyRef.current);
-    else if (e.key === "F6" && row && row.units.length > 1) unit(at, row.units[(row.units.findIndex((u) => u.id === row.itemUnitId) + 1) % row.units.length].id);
+    else if (e.key === "F6" && row && row.units.length > 1)
+      unit(at, row.units[(row.units.findIndex((u) => u.id === row.itemUnitId) + 1) % row.units.length].id);
     else if (e.key === "F8" && row && canDiscount) focus(rowDiscRef.current);
     else if (e.key === "F9" && row && canDiscount) focus(noteDiscRef.current);
     else if (e.key === "PageDown" && rows.length) setActive((at + 1) % rows.length);
@@ -316,20 +424,46 @@ export function Pos({ storageKey, branchName, cashier, shiftSince, warehouses, c
   return (
     <div className="ipos-pos">
       <header className="ipos-pos-top">
-        <Link href="/" className="ipos-btn"><ArrowLeft size={15} /> Keluar kasir</Link>
+        <Link href="/" className="ipos-btn">
+          <ArrowLeft size={15} /> Keluar kasir
+        </Link>
         <strong>Kasir</strong>
-        <span className="ipos-muted">{branchName} · {cashier} · shift sejak {shiftSince}</span>
+        <span className="ipos-muted">
+          {branchName} · {cashier} · shift sejak {shiftSince}
+        </span>
         <span className="ipos-pos-spacer" />
         {warehouses.length > 1 && (
-          <label className="ipos-pos-gudang">Gudang
-            <select className="ipos-input" value={warehouseId} onChange={(e) => setCart((c) => ({ ...c, warehouseId: Number(e.target.value) }))}>
-              {warehouses.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+          <label className="ipos-pos-gudang">
+            Gudang
+            <select
+              className="ipos-input"
+              value={warehouseId}
+              onChange={(e) => setCart((c) => ({ ...c, warehouseId: Number(e.target.value) }))}
+            >
+              {warehouses.map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.name}
+                </option>
+              ))}
             </select>
           </label>
         )}
-        <button type="button" className="ipos-btn" onClick={() => { if (!openCustomerDisplay()) setMessage("Jendela layar pelanggan diblokir browser. Izinkan pop-up untuk situs ini."); }}><Monitor size={15} /> Layar pelanggan</button>
-        <button type="button" className="ipos-btn" onClick={() => setDialog("held")}><Pause size={15} /> Ditahan ({held})</button>
-        <Link href="/kasir/shift" className="ipos-btn">Shift dan kas laci</Link>
+        <button
+          type="button"
+          className="ipos-btn"
+          onClick={() => {
+            if (!openCustomerDisplay())
+              setMessage("Jendela layar pelanggan diblokir browser. Izinkan pop-up untuk situs ini.");
+          }}
+        >
+          <Monitor size={15} /> Layar pelanggan
+        </button>
+        <button type="button" className="ipos-btn" onClick={() => setDialog("held")}>
+          <Pause size={15} /> Ditahan ({held})
+        </button>
+        <Link href="/kasir/shift" className="ipos-btn">
+          Shift dan kas laci
+        </Link>
       </header>
 
       <main className="ipos-pos-body">
@@ -356,8 +490,18 @@ export function Pos({ storageKey, branchName, cashier, shiftSince, warehouses, c
           </div>
           {message && (
             <div className="ipos-banner" role="alert">
-              <AlertCircle size={17} /><span>{message}</span>
-              <button type="button" aria-label="Tutup pesan" onClick={() => { setMessage(null); toSearch(); }}><X size={16} /></button>
+              <AlertCircle size={17} />
+              <span>{message}</span>
+              <button
+                type="button"
+                aria-label="Tutup pesan"
+                onClick={() => {
+                  setMessage(null);
+                  toSearch();
+                }}
+              >
+                <X size={16} />
+              </button>
             </div>
           )}
           <div className="ipos-pos-grid" id="pos-hasil">
@@ -365,32 +509,80 @@ export function Pos({ storageKey, branchName, cashier, shiftSince, warehouses, c
               const u = it.units.find((x) => x.id === it.unitId);
               return (
                 <button
-                  type="button" key={it.itemId} id={`pos-item-${i}`} className="ipos-pos-item" data-active={i === cursor} tabIndex={-1}
-                  onClick={() => { add(it, "1"); toSearch(); }}
+                  type="button"
+                  key={it.itemId}
+                  id={`pos-item-${i}`}
+                  className="ipos-pos-item"
+                  data-active={i === cursor}
+                  tabIndex={-1}
+                  onClick={() => {
+                    add(it, "1");
+                    toSearch();
+                  }}
                 >
                   <ItemImage itemId={it.itemId} version={it.imageVersion} name={it.name} size={84} />
                   <strong>{it.name}</strong>
-                  <small>{it.code}{it.stock !== null && <> · stok <span className={Number(it.stock) <= 0 ? "ipos-danger-text" : ""}>{Number(it.stock).toLocaleString("id-ID", { maximumFractionDigits: 4 })}</span></>}</small>
+                  <small>
+                    {it.code}
+                    {it.stock !== null && (
+                      <>
+                        {" "}
+                        · stok{" "}
+                        <span className={Number(it.stock) <= 0 ? "ipos-danger-text" : ""}>
+                          {Number(it.stock).toLocaleString("id-ID", { maximumFractionDigits: 4 })}
+                        </span>
+                      </>
+                    )}
+                  </small>
                   <b>{u?.price ? `${rp(u.price)} / ${u.name}` : "Harga belum diatur"}</b>
                 </button>
               );
             })}
-            {found.key === searchKey && found.items.length === 0 && <p className="ipos-muted">{query ? "Tidak ada item yang cocok." : "Belum ada item yang bisa dijual."}</p>}
+            {found.key === searchKey && found.items.length === 0 && (
+              <p className="ipos-muted">{query ? "Tidak ada item yang cocok." : "Belum ada item yang bisa dijual."}</p>
+            )}
           </div>
         </section>
 
         <section className="ipos-pos-right" aria-label="Keranjang">
           <div className="ipos-pos-people">
             <button type="button" className="ipos-btn" onClick={() => setDialog("customer")}>
-              <UserRound size={15} /> {cart.customer ? cart.customer.name : "Pelanggan umum"} <kbd className="ipos-kbd">F3</kbd>
+              <UserRound size={15} /> {cart.customer ? cart.customer.name : "Pelanggan umum"}{" "}
+              <kbd className="ipos-kbd">F3</kbd>
             </button>
-            {cart.customer && <button type="button" className="ipos-icon-btn" aria-label="Hapus pelanggan" onClick={() => { setCart((c) => ({ ...c, customer: null })); toSearch(); }}><X size={15} /></button>}
+            {cart.customer && (
+              <button
+                type="button"
+                className="ipos-icon-btn"
+                aria-label="Hapus pelanggan"
+                onClick={() => {
+                  setCart((c) => ({ ...c, customer: null }));
+                  toSearch();
+                }}
+              >
+                <X size={15} />
+              </button>
+            )}
             {cart.sales.map((s, i) => (
-              <span key={s.id} className="ipos-pos-chip">{i + 1}. {s.name}
-                <button type="button" aria-label={`Hapus sales ${s.name}`} onClick={() => { setCart((c) => ({ ...c, sales: c.sales.filter((x) => x.id !== s.id) })); toSearch(); }}><X size={13} /></button>
+              <span key={s.id} className="ipos-pos-chip">
+                {i + 1}. {s.name}
+                <button
+                  type="button"
+                  aria-label={`Hapus sales ${s.name}`}
+                  onClick={() => {
+                    setCart((c) => ({ ...c, sales: c.sales.filter((x) => x.id !== s.id) }));
+                    toSearch();
+                  }}
+                >
+                  <X size={13} />
+                </button>
               </span>
             ))}
-            {cart.sales.length < MAX_SALES && <button type="button" className="ipos-btn" onClick={() => setDialog("sales")}><Users size={15} /> Tambah sales <kbd className="ipos-kbd">F7</kbd></button>}
+            {cart.sales.length < MAX_SALES && (
+              <button type="button" className="ipos-btn" onClick={() => setDialog("sales")}>
+                <Users size={15} /> Tambah sales <kbd className="ipos-kbd">F7</kbd>
+              </button>
+            )}
             {cart.note && <span className="ipos-pos-chip">{cart.note}</span>}
           </div>
           {shown && (
@@ -398,47 +590,122 @@ export function Pos({ storageKey, branchName, cashier, shiftSince, warehouses, c
               <ItemImage itemId={shown.itemId} version={shown.imageVersion} name={shown.name} size={72} />
               <div>
                 <strong>{shown.name}</strong>
-                <span>{shown.qty} {shown.units.find((u) => u.id === shown.itemUnitId)?.name} × {rp(quote?.lines[at]?.price)} = <b>{rp(quote?.lines[at]?.net)}</b></span>
+                <span>
+                  {shown.qty} {shown.units.find((u) => u.id === shown.itemUnitId)?.name} × {rp(quote?.lines[at]?.price)}{" "}
+                  = <b>{rp(quote?.lines[at]?.net)}</b>
+                </span>
               </div>
             </div>
           )}
           <div className="ipos-pos-cart">
             <table className="ipos-table" aria-label="Isi keranjang">
-              <thead><tr><th>Item</th><th>Jumlah</th><th>Satuan</th><th className="text-right">Harga</th><th>Diskon</th><th className="text-right">Jumlah Rp</th><th><span className="sr-only">Hapus</span></th></tr></thead>
+              <thead>
+                <tr>
+                  <th>Item</th>
+                  <th>Jumlah</th>
+                  <th>Satuan</th>
+                  <th className="text-right">Harga</th>
+                  <th>Diskon</th>
+                  <th className="text-right">Jumlah Rp</th>
+                  <th>
+                    <span className="sr-only">Hapus</span>
+                  </th>
+                </tr>
+              </thead>
               <tbody>
-                {rows.length === 0 && <tr><td colSpan={7}><div className="ipos-empty"><ScanBarcode size={28} /><strong>Keranjang kosong</strong><span className="ipos-empty-note">Scan atau pilih item untuk mulai.</span></div></td></tr>}
+                {rows.length === 0 && (
+                  <tr>
+                    <td colSpan={7}>
+                      <div className="ipos-empty">
+                        <ScanBarcode size={28} />
+                        <strong>Keranjang kosong</strong>
+                        <span className="ipos-empty-note">Scan atau pilih item untuk mulai.</span>
+                      </div>
+                    </td>
+                  </tr>
+                )}
                 {rows.map((r, i) => {
                   const l = quote?.lines[i];
                   return (
-                    <tr key={r.itemUnitId} id={`pos-baris-${i}`} data-active={i === at} onMouseDown={() => setActive(i)}>
-                      <td><strong>{r.name}</strong><small>{r.code}{l?.short && <span className="ipos-pos-short"> · stok kurang</span>}</small></td>
+                    <tr
+                      key={r.itemUnitId}
+                      id={`pos-baris-${i}`}
+                      data-active={i === at}
+                      onMouseDown={() => setActive(i)}
+                    >
+                      <td>
+                        <strong>{r.name}</strong>
+                        <small>
+                          {r.code}
+                          {l?.short && <span className="ipos-pos-short"> · stok kurang</span>}
+                        </small>
+                      </td>
                       <td>
                         <input
-                          ref={i === at ? qtyRef : undefined} className="ipos-input ipos-pos-qty" inputMode="decimal" value={r.qty} maxLength={14}
-                          aria-label={`Jumlah ${r.name}`} aria-invalid={!isQty(r.qty)}
-                          onFocus={() => setActive(i)} onChange={(e) => patch(i, { qty: clean(e.target.value) })} onKeyDown={enterBack}
+                          ref={i === at ? qtyRef : undefined}
+                          className="ipos-input ipos-pos-qty"
+                          inputMode="decimal"
+                          value={r.qty}
+                          maxLength={14}
+                          aria-label={`Jumlah ${r.name}`}
+                          aria-invalid={!isQty(r.qty)}
+                          onFocus={() => setActive(i)}
+                          onChange={(e) => patch(i, { qty: clean(e.target.value) })}
+                          onKeyDown={enterBack}
                         />
                       </td>
                       <td>
                         {r.units.length > 1 ? (
-                          <select className="ipos-input ipos-pos-unit" aria-label={`Satuan ${r.name}`} value={r.itemUnitId} onChange={(e) => unit(i, Number(e.target.value))}>
-                            {r.units.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+                          <select
+                            className="ipos-input ipos-pos-unit"
+                            aria-label={`Satuan ${r.name}`}
+                            value={r.itemUnitId}
+                            onChange={(e) => unit(i, Number(e.target.value))}
+                          >
+                            {r.units.map((u) => (
+                              <option key={u.id} value={u.id}>
+                                {u.name}
+                              </option>
+                            ))}
                           </select>
-                        ) : r.units[0]?.name}
+                        ) : (
+                          r.units[0]?.name
+                        )}
                       </td>
                       <td className="text-right">{rp(l?.price)}</td>
                       <td>
                         {canDiscount ? (
                           <input
-                            ref={i === at ? rowDiscRef : undefined} className="ipos-input ipos-pos-disc" value={r.discount} maxLength={40}
-                            placeholder={l?.discount || "0"} aria-label={`Diskon ${r.name}, contoh 10+5`} aria-invalid={!isDiscount(r.discount)}
-                            onFocus={() => setActive(i)} onChange={(e) => patch(i, { discount: clean(e.target.value) })} onKeyDown={enterBack}
+                            ref={i === at ? rowDiscRef : undefined}
+                            className="ipos-input ipos-pos-disc"
+                            value={r.discount}
+                            maxLength={40}
+                            placeholder={l?.discount || "0"}
+                            aria-label={`Diskon ${r.name}, contoh 10+5`}
+                            aria-invalid={!isDiscount(r.discount)}
+                            onFocus={() => setActive(i)}
+                            onChange={(e) => patch(i, { discount: clean(e.target.value) })}
+                            onKeyDown={enterBack}
                           />
-                        ) : (l?.discount || "-")}
+                        ) : (
+                          l?.discount || "-"
+                        )}
                         {l?.source && <small>% {SOURCE[l.source]}</small>}
                       </td>
-                      <td className="text-right"><b>{rp(l?.net)}</b></td>
-                      <td><button type="button" className="ipos-icon-btn ipos-icon-danger" aria-label={`Hapus ${r.name}`} tabIndex={-1} onClick={() => remove(i)}><Trash2 size={15} /></button></td>
+                      <td className="text-right">
+                        <b>{rp(l?.net)}</b>
+                      </td>
+                      <td>
+                        <button
+                          type="button"
+                          className="ipos-icon-btn ipos-icon-danger"
+                          aria-label={`Hapus ${r.name}`}
+                          tabIndex={-1}
+                          onClick={() => remove(i)}
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      </td>
                     </tr>
                   );
                 })}
@@ -447,56 +714,172 @@ export function Pos({ storageKey, branchName, cashier, shiftSince, warehouses, c
           </div>
 
           <div className="ipos-pos-foot">
-            {problem && <p className="ipos-danger-text" role="alert">{problem}</p>}
+            {problem && (
+              <p className="ipos-danger-text" role="alert">
+                {problem}
+              </p>
+            )}
             {quote && quote.warnings.length > 0 && (
-              <div className="ipos-pos-warn" role="status"><AlertTriangle size={16} /><div>{quote.warnings.map((w) => <p key={w}>{w}</p>)}</div></div>
+              <div className="ipos-pos-warn" role="status">
+                <AlertTriangle size={16} />
+                <div>
+                  {quote.warnings.map((w) => (
+                    <p key={w}>{w}</p>
+                  ))}
+                </div>
+              </div>
             )}
             <dl>
-              <dt>Subtotal ({rows.length} baris)</dt><dd>{rp(quote?.subtotal ?? (rows.length ? null : "0"))}</dd>
-              {canDiscount && <>
-                <dt><label htmlFor="pos-diskon-nota">Diskon nota (%)</label></dt>
-                <dd><input id="pos-diskon-nota" ref={noteDiscRef} className="ipos-input ipos-pos-disc" value={cart.discount} maxLength={40} placeholder="10+5" aria-invalid={!isDiscount(cart.discount)}
-                  onChange={(e) => setCart((c) => ({ ...c, discount: clean(e.target.value) }))} onKeyDown={enterBack} />
-                  {quote && Number(quote.discount) > 0 && <span> -{rp(quote.discount)}</span>}</dd>
-              </>}
-              {quote && Number(quote.tax) > 0 && <><dt>{quote.taxMode === "INCLUDE" ? "Termasuk pajak" : "Pajak"} {rp(quote.taxRate)}%</dt><dd>{rp(quote.tax)}</dd></>}
+              <dt>Subtotal ({rows.length} baris)</dt>
+              <dd>{rp(quote?.subtotal ?? (rows.length ? null : "0"))}</dd>
+              {canDiscount && (
+                <>
+                  <dt>
+                    <label htmlFor="pos-diskon-nota">Diskon nota (%)</label>
+                  </dt>
+                  <dd>
+                    <input
+                      id="pos-diskon-nota"
+                      ref={noteDiscRef}
+                      className="ipos-input ipos-pos-disc"
+                      value={cart.discount}
+                      maxLength={40}
+                      placeholder="10+5"
+                      aria-invalid={!isDiscount(cart.discount)}
+                      onChange={(e) => setCart((c) => ({ ...c, discount: clean(e.target.value) }))}
+                      onKeyDown={enterBack}
+                    />
+                    {quote && Number(quote.discount) > 0 && <span> -{rp(quote.discount)}</span>}
+                  </dd>
+                </>
+              )}
+              {quote && Number(quote.tax) > 0 && (
+                <>
+                  <dt>
+                    {quote.taxMode === "INCLUDE" ? "Termasuk pajak" : "Pajak"} {rp(quote.taxRate)}%
+                  </dt>
+                  <dd>{rp(quote.tax)}</dd>
+                </>
+              )}
             </dl>
-            <div className="ipos-pos-total" aria-live="polite"><span>Total</span><strong>{rows.length === 0 ? "0" : quote ? rp(quote.total) : "..."}</strong></div>
+            <div className="ipos-pos-total" aria-live="polite">
+              <span>Total</span>
+              <strong>{rows.length === 0 ? "0" : quote ? rp(quote.total) : "..."}</strong>
+            </div>
             <div className="flex flex-wrap gap-3">
-              <button type="button" className="ipos-btn" disabled={rows.length === 0} onClick={() => setDialog("clear")}><Trash2 size={15} /> Kosongkan</button>
-              <button type="button" className="ipos-btn" disabled={!request} onClick={askHold}><Pause size={15} /> Tahan</button>
-              <button type="button" className="ipos-btn ipos-btn-primary ipos-pos-paybtn" disabled={!quote} onClick={askPay}>Bayar (F10)</button>
+              <button
+                type="button"
+                className="ipos-btn"
+                disabled={rows.length === 0}
+                onClick={() => setDialog("clear")}
+              >
+                <Trash2 size={15} /> Kosongkan
+              </button>
+              <button type="button" className="ipos-btn" disabled={!request} onClick={askHold}>
+                <Pause size={15} /> Tahan
+              </button>
+              <button
+                type="button"
+                className="ipos-btn ipos-btn-primary ipos-pos-paybtn"
+                disabled={!quote}
+                onClick={askPay}
+              >
+                Bayar (F10)
+              </button>
             </div>
           </div>
         </section>
       </main>
 
       <footer className="ipos-pos-keys">
-        <span><kbd className="ipos-kbd">↑↓</kbd> pilih hasil</span>
-        <span><kbd className="ipos-kbd">PgUp/PgDn</kbd> pindah baris</span>
-        <span><kbd className="ipos-kbd">F4</kbd> jumlah</span>
-        <span><kbd className="ipos-kbd">F6</kbd> satuan</span>
-        {canDiscount && <><span><kbd className="ipos-kbd">F8</kbd> diskon baris</span><span><kbd className="ipos-kbd">F9</kbd> diskon nota</span></>}
-        <span><kbd className="ipos-kbd">F10</kbd> bayar</span>
-        <span><kbd className="ipos-kbd">Ctrl+S</kbd> tahan</span>
-        <span><kbd className="ipos-kbd">Ctrl+O</kbd> daftar ditahan</span>
-        <span><kbd className="ipos-kbd">Ctrl+Del</kbd> hapus baris</span>
-        <span><kbd className="ipos-kbd">Ctrl+Shift+Del</kbd> kosongkan</span>
+        <span>
+          <kbd className="ipos-kbd">↑↓</kbd> pilih hasil
+        </span>
+        <span>
+          <kbd className="ipos-kbd">PgUp/PgDn</kbd> pindah baris
+        </span>
+        <span>
+          <kbd className="ipos-kbd">F4</kbd> jumlah
+        </span>
+        <span>
+          <kbd className="ipos-kbd">F6</kbd> satuan
+        </span>
+        {canDiscount && (
+          <>
+            <span>
+              <kbd className="ipos-kbd">F8</kbd> diskon baris
+            </span>
+            <span>
+              <kbd className="ipos-kbd">F9</kbd> diskon nota
+            </span>
+          </>
+        )}
+        <span>
+          <kbd className="ipos-kbd">F10</kbd> bayar
+        </span>
+        <span>
+          <kbd className="ipos-kbd">Ctrl+S</kbd> tahan
+        </span>
+        <span>
+          <kbd className="ipos-kbd">Ctrl+O</kbd> daftar ditahan
+        </span>
+        <span>
+          <kbd className="ipos-kbd">Ctrl+Del</kbd> hapus baris
+        </span>
+        <span>
+          <kbd className="ipos-kbd">Ctrl+Shift+Del</kbd> kosongkan
+        </span>
       </footer>
 
       {dialog === "clear" && (
-        <ConfirmDialog title="Kosongkan keranjang?" message="Semua baris di keranjang ini akan dihapus. Transaksi yang sudah ditahan tidak ikut terhapus." confirmLabel="Kosongkan" onConfirm={clear} onCancel={close} />
+        <ConfirmDialog
+          title="Kosongkan keranjang?"
+          message="Semua baris di keranjang ini akan dihapus. Transaksi yang sudah ditahan tidak ikut terhapus."
+          confirmLabel="Kosongkan"
+          onConfirm={clear}
+          onCancel={close}
+        />
       )}
       {dialog === "customer" && (
-        <Picker label="Pilih pelanggan" kind="pelanggan" onClose={close} onPick={(c) => { setCart((x) => ({ ...x, customer: { id: c.id, name: c.name, info: c.info } })); close(); }} />
+        <Picker
+          label="Pilih pelanggan"
+          kind="pelanggan"
+          onClose={close}
+          onPick={(c) => {
+            setCart((x) => ({ ...x, customer: { id: c.id, name: c.name, info: c.info } }));
+            close();
+          }}
+        />
       )}
       {dialog === "sales" && (
-        <Picker label={`Pilih sales ke-${cart.sales.length + 1}`} kind="sales" exclude={cart.sales.map((s) => s.id)} onClose={close}
-          onPick={(p) => { setCart((x) => (x.sales.length >= MAX_SALES ? x : { ...x, sales: [...x.sales, { id: p.id, name: p.name }] })); close(); }} />
+        <Picker
+          label={`Pilih sales ke-${cart.sales.length + 1}`}
+          kind="sales"
+          exclude={cart.sales.map((s) => s.id)}
+          onClose={close}
+          onPick={(p) => {
+            setCart((x) =>
+              x.sales.length >= MAX_SALES ? x : { ...x, sales: [...x.sales, { id: p.id, name: p.name }] },
+            );
+            close();
+          }}
+        />
       )}
-      {dialog === "pay" && quote && <PayDialog total={quote.total} banks={banks} wallets={wallets} busy={paying.busy} error={paying.error} onPay={doPay} onClose={close} />}
+      {dialog === "pay" && quote && (
+        <PayDialog
+          total={quote.total}
+          banks={banks}
+          wallets={wallets}
+          busy={paying.busy}
+          error={paying.error}
+          onPay={doPay}
+          onClose={close}
+        />
+      )}
       {dialog === "paid" && paid && <PaidDialog paid={paid} autoPrint={autoPrint} onClose={close} />}
-      {dialog === "hold" && <HoldDialog note={cart.note} busy={holding.busy} error={holding.error} onHold={doHold} onClose={close} />}
+      {dialog === "hold" && (
+        <HoldDialog note={cart.note} busy={holding.busy} error={holding.error} onHold={doHold} onClose={close} />
+      )}
       {dialog === "held" && <HeldDialog onResume={resume} onChanged={setHeld} onClose={close} />}
     </div>
   );

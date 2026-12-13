@@ -8,7 +8,9 @@ import { OpnameDetail } from "../detail";
 export default function Page({ params }: { params: Params }) {
   return (
     <AppShell active={OPNAME.path} title="Rincian Stok Opname">
-      <Suspense fallback={<Skeleton />}><OpnameDetail params={params} /></Suspense>
+      <Suspense fallback={<Skeleton />}>
+        <OpnameDetail params={params} />
+      </Suspense>
     </AppShell>
   );
 }

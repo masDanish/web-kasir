@@ -3,11 +3,11 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { Result } from "@/components/action-form";
-import { checkPostableAccount } from "@/lib/account-check";
-import { requirePermission } from "@/lib/auth";
-import { ACCOUNT_FIELDS, checkItemCode, idOrNull, ITEM_TYPES, type BasicType } from "@/lib/item";
-import { detectImage, MAX_IMAGE_BYTES } from "@/lib/item-image";
-import { prisma } from "@/lib/prisma";
+import { checkPostableAccount } from "@/lib/accounting/account-check";
+import { requirePermission } from "@/lib/core/auth";
+import { ACCOUNT_FIELDS, checkItemCode, idOrNull, ITEM_TYPES, type BasicType } from "@/lib/catalog/item";
+import { detectImage, MAX_IMAGE_BYTES } from "@/lib/catalog/item-image";
+import { prisma } from "@/lib/core/prisma";
 
 const fail = (message: string): Result => ({ ok: false, message });
 const errCode = (e: unknown) => (e as { code?: string }).code;
@@ -31,8 +31,10 @@ export async function submit(_prev: Result, form: FormData): Promise<Result> {
     if (!ITEM_TYPES.includes(type)) return fail("Jenis item tidak valid.");
     if (rack.length > 30) return fail("Rak maksimal 30 karakter.");
     if (description.length > 500) return fail("Keterangan maksimal 500 karakter.");
-    if (!/^\d{1,14}(\.\d{1,4})?$/.test(minStockText)) return fail("Stok minimum harus angka 0 atau lebih (maks. 4 desimal).");
-    if (!/^\d{1,16}(\.\d{1,2})?$/.test(costText)) return fail("Harga pokok harus angka 0 atau lebih (maks. 2 desimal).");
+    if (!/^\d{1,14}(\.\d{1,4})?$/.test(minStockText))
+      return fail("Stok minimum harus angka 0 atau lebih (maks. 4 desimal).");
+    if (!/^\d{1,16}(\.\d{1,2})?$/.test(costText))
+      return fail("Harga pokok harus angka 0 atau lebih (maks. 2 desimal).");
 
     // gambar (opsional): dicek sebelum ada yang disimpan
     const imageFile = form.get("image");
@@ -51,9 +53,11 @@ export async function submit(_prev: Result, form: FormData): Promise<Result> {
     const categoryId = idOrNull(form.get("categoryId"));
     const brandId = idOrNull(form.get("brandId"));
     const supplierId = idOrNull(form.get("supplierId"));
-    if (categoryId && !(await prisma.category.findUnique({ where: { id: categoryId } }))) return fail("Jenis tidak ditemukan.");
+    if (categoryId && !(await prisma.category.findUnique({ where: { id: categoryId } })))
+      return fail("Jenis tidak ditemukan.");
     if (brandId && !(await prisma.brand.findUnique({ where: { id: brandId } }))) return fail("Merek tidak ditemukan.");
-    if (supplierId && !(await prisma.supplier.findUnique({ where: { id: supplierId } }))) return fail("Supplier tidak ditemukan.");
+    if (supplierId && !(await prisma.supplier.findUnique({ where: { id: supplierId } })))
+      return fail("Supplier tidak ditemukan.");
 
     const existing = id ? await prisma.item.findUnique({ where: { id } }) : null;
     if (id && !existing) return fail("Data tidak ditemukan.");
@@ -90,15 +94,26 @@ export async function submit(_prev: Result, form: FormData): Promise<Result> {
         const used = await prisma.item.findUnique({
           where: { id },
           select: {
-            _count: { select: { docLines: true, stockLines: true, movements: true, balances: true, components: true, usedIn: true } },
+            _count: {
+              select: {
+                docLines: true,
+                stockLines: true,
+                movements: true,
+                balances: true,
+                components: true,
+                usedIn: true,
+              },
+            },
           },
         });
         const c = used?._count;
         if (c && c.docLines + c.stockLines + c.movements + c.balances > 0) {
           return fail("Jenis item tidak bisa diubah karena sudah dipakai transaksi atau punya stok.");
         }
-        if (c && c.components > 0) return fail("Jenis item tidak bisa diubah: item ini punya komponen rakitan. Hapus komponennya dulu.");
-        if (c && c.usedIn > 0) return fail("Jenis item tidak bisa diubah: item ini dipakai sebagai komponen rakitan lain.");
+        if (c && c.components > 0)
+          return fail("Jenis item tidak bisa diubah: item ini punya komponen rakitan. Hapus komponennya dulu.");
+        if (c && c.usedIn > 0)
+          return fail("Jenis item tidak bisa diubah: item ini dipakai sebagai komponen rakitan lain.");
       }
       const update = prisma.item.update({ where: { id }, data: { ...data, active: form.get("active") === "on" } });
       if (image) {
@@ -155,15 +170,23 @@ export async function submit(_prev: Result, form: FormData): Promise<Result> {
         id: true,
         _count: {
           select: {
-            balances: true, movements: true, serials: true, docLines: true, stockLines: true,
-            monthlyBalances: true, usedAsComponent: true, layers: true, usedIn: true,
+            balances: true,
+            movements: true,
+            serials: true,
+            docLines: true,
+            stockLines: true,
+            monthlyBalances: true,
+            usedAsComponent: true,
+            layers: true,
+            usedIn: true,
           },
         },
       },
     });
     if (!row) return fail("Data tidak ditemukan.");
     const used = Object.values(row._count).reduce((a, b) => a + b, 0);
-    if (used > 0) return fail("Tidak bisa dihapus: item sudah dipakai transaksi, stok, atau rakitan. Nonaktifkan saja.");
+    if (used > 0)
+      return fail("Tidak bisa dihapus: item sudah dipakai transaksi, stok, atau rakitan. Nonaktifkan saja.");
     try {
       await prisma.$transaction([
         prisma.groupDiscount.deleteMany({ where: { itemId: id } }),

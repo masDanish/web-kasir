@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { requirePermission } from "@/lib/auth";
-import { findDisplayType } from "@/lib/display-types";
-import { readPosSettings } from "@/lib/pos-settings";
-import { prisma } from "@/lib/prisma";
+import { requirePermission } from "@/lib/core/auth";
+import { findDisplayType } from "@/lib/pos/display-types";
+import { readPosSettings } from "@/lib/pos/pos-settings";
+import { prisma } from "@/lib/core/prisma";
 import { LiveDisplay } from "./live";
 
 export const metadata: Metadata = { title: "Layar pelanggan" };
@@ -16,5 +16,9 @@ async function Isi() {
 }
 
 export default function Page() {
-  return <Suspense fallback={null}><Isi /></Suspense>;
+  return (
+    <Suspense fallback={null}>
+      <Isi />
+    </Suspense>
+  );
 }

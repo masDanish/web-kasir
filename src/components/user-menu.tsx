@@ -35,20 +35,36 @@ export function UserMenu({ username, role, children }: { username: string; role:
   const toggleTheme = () => {
     const next = dark ? "light" : "dark";
     document.documentElement.dataset.theme = next;
-    try { localStorage.setItem(THEME_KEY, next); } catch { /* penyimpanan diblokir: tema tetap berlaku untuk sesi ini */ }
+    try {
+      localStorage.setItem(THEME_KEY, next);
+    } catch {
+      /* penyimpanan diblokir: tema tetap berlaku untuk sesi ini */
+    }
     setDark(!dark);
   };
 
   return (
     <div className="ipos-user-menu" ref={ref}>
-      <button type="button" className="ipos-user-trigger" aria-haspopup="menu" aria-expanded={open} onClick={toggleMenu}>
+      <button
+        type="button"
+        className="ipos-user-trigger"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={toggleMenu}
+      >
         <span className="ipos-avatar">{username.slice(0, 1).toUpperCase()}</span>
-        <span className="ipos-user-trigger-meta"><strong>{username}</strong><span>{role}</span></span>
+        <span className="ipos-user-trigger-meta">
+          <strong>{username}</strong>
+          <span>{role}</span>
+        </span>
         <ChevronDown size={14} />
       </button>
       {open && (
         <div className="ipos-menu-panel" role="menu">
-          <div className="ipos-menu-head"><strong>{username}</strong><span>{role}</span></div>
+          <div className="ipos-menu-head">
+            <strong>{username}</strong>
+            <span>{role}</span>
+          </div>
           <Link href="/akun" className="ipos-menu-item" role="menuitem" onClick={() => setOpen(false)}>
             <UserRound size={16} /> Akun Saya
           </Link>

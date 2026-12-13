@@ -8,9 +8,9 @@ import { AddLink } from "@/components/page-intro";
 import { EditLink, RowActions } from "@/components/row-actions";
 import { StatusBadge } from "@/components/status-badge";
 import { Field, inputClass } from "@/components/field";
-import { can, requirePermission } from "@/lib/auth";
-import { pageInfo, readParams, type SP } from "@/lib/paging";
-import { prisma } from "@/lib/prisma";
+import { can, requirePermission } from "@/lib/core/auth";
+import { pageInfo, readParams, type SP } from "@/lib/core/paging";
+import { prisma } from "@/lib/core/prisma";
 import { submit } from "./actions";
 
 export async function Isi({ searchParams, formOnly = false }: { searchParams: SP; formOnly?: boolean }) {
@@ -33,7 +33,15 @@ export async function Isi({ searchParams, formOnly = false }: { searchParams: SP
     take: info.take,
   });
   const editing = edit && canUpdate ? await prisma.customerGroup.findUnique({ where: { id: edit } }) : null;
-  if (formOnly && edit && !editing) return <div className="ipos-card ipos-card-body">Data tidak ditemukan atau tidak dapat diubah. <Link href="/grup" className="ipos-link">Kembali ke daftar</Link></div>;
+  if (formOnly && edit && !editing)
+    return (
+      <div className="ipos-card ipos-card-body">
+        Data tidak ditemukan atau tidak dapat diubah.{" "}
+        <Link href="/grup" className="ipos-link">
+          Kembali ke daftar
+        </Link>
+      </div>
+    );
 
   return (
     <div className="flex flex-col gap-4">
@@ -48,8 +56,14 @@ export async function Isi({ searchParams, formOnly = false }: { searchParams: SP
                 <input name="name" defaultValue={editing?.name ?? ""} maxLength={60} className={inputClass} />
               </Field>
               <Field label="Level harga">
-                <input name="priceLevel" type="number" min={1} max={10}
-                  defaultValue={editing?.priceLevel ?? 1} className={`${inputClass} w-28`} />
+                <input
+                  name="priceLevel"
+                  type="number"
+                  min={1}
+                  max={10}
+                  defaultValue={editing?.priceLevel ?? 1}
+                  className={`${inputClass} w-28`}
+                />
               </Field>
               <Field label="Diskon (contoh 10+5+2)">
                 <input name="discount" defaultValue={editing?.discount ?? ""} maxLength={40} className={inputClass} />
@@ -60,51 +74,56 @@ export async function Isi({ searchParams, formOnly = false }: { searchParams: SP
       )}
 
       {!formOnly && (
-      <DataTable
-        basePath="/grup"
-        q={q}
-        total={total}
-        current={info.current}
-        pages={info.pages}
-        rows={rows}
-        action={canCreate ? <AddLink href="/grup/tambah" label="Tambah Grup Pelanggan" /> : null}
-        columns={[
-          { header: "Nama", cell: (r) => r.name },
-          { header: "Level harga", cell: (r) => r.priceLevel },
-          { header: "Diskon", cell: (r) => r.discount ?? "-" },
-          { header: "Pelanggan", cell: (r) => r._count.customers },
-          {
-            header: "Status",
-            className: "ipos-status-column",
-            cell: (r) => (
-              <div className="ipos-status-cell">
-                <StatusBadge active={r.active} />
-                {canUpdate && (
-                  <ActionForm action={submit} label={r.active ? "Nonaktifkan" : "Aktifkan"} switchToggle active={r.active}>
-                    <input type="hidden" name="intent" value="toggle" />
-                    <input type="hidden" name="id" value={r.id} />
-                  </ActionForm>
-                )}
-              </div>
-            ),
-          },
-          {
-            header: "Aksi",
-            className: "text-right",
-            cell: (r) => (
-              <RowActions>
-                {canUpdate && <EditLink href={`/grup/${r.id}/edit`} />}
-                {canDelete && (
-                  <ActionForm action={submit} label="Hapus" iconOnly itemKind="Grup pelanggan" itemName={r.name}>
-                    <input type="hidden" name="intent" value="delete" />
-                    <input type="hidden" name="id" value={r.id} />
-                  </ActionForm>
-                )}
-              </RowActions>
-            ),
-          },
-        ]}
-      />
+        <DataTable
+          basePath="/grup"
+          q={q}
+          total={total}
+          current={info.current}
+          pages={info.pages}
+          rows={rows}
+          action={canCreate ? <AddLink href="/grup/tambah" label="Tambah Grup Pelanggan" /> : null}
+          columns={[
+            { header: "Nama", cell: (r) => r.name },
+            { header: "Level harga", cell: (r) => r.priceLevel },
+            { header: "Diskon", cell: (r) => r.discount ?? "-" },
+            { header: "Pelanggan", cell: (r) => r._count.customers },
+            {
+              header: "Status",
+              className: "ipos-status-column",
+              cell: (r) => (
+                <div className="ipos-status-cell">
+                  <StatusBadge active={r.active} />
+                  {canUpdate && (
+                    <ActionForm
+                      action={submit}
+                      label={r.active ? "Nonaktifkan" : "Aktifkan"}
+                      switchToggle
+                      active={r.active}
+                    >
+                      <input type="hidden" name="intent" value="toggle" />
+                      <input type="hidden" name="id" value={r.id} />
+                    </ActionForm>
+                  )}
+                </div>
+              ),
+            },
+            {
+              header: "Aksi",
+              className: "text-right",
+              cell: (r) => (
+                <RowActions>
+                  {canUpdate && <EditLink href={`/grup/${r.id}/edit`} />}
+                  {canDelete && (
+                    <ActionForm action={submit} label="Hapus" iconOnly itemKind="Grup pelanggan" itemName={r.name}>
+                      <input type="hidden" name="intent" value="delete" />
+                      <input type="hidden" name="id" value={r.id} />
+                    </ActionForm>
+                  )}
+                </RowActions>
+              ),
+            },
+          ]}
+        />
       )}
     </div>
   );
@@ -112,7 +131,11 @@ export async function Isi({ searchParams, formOnly = false }: { searchParams: SP
 
 export default function Page({ searchParams }: { searchParams: SP }) {
   return (
-    <AppShell active="/grup" title="Grup Pelanggan" description="Pengelompokan pelanggan dengan level harga dan diskon.">
+    <AppShell
+      active="/grup"
+      title="Grup Pelanggan"
+      description="Pengelompokan pelanggan dengan level harga dan diskon."
+    >
       <Suspense fallback={<Skeleton />}>
         <Isi searchParams={searchParams} />
       </Suspense>

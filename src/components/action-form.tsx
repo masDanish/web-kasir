@@ -73,7 +73,7 @@ export function ActionForm({
     window.dispatchEvent(
       new CustomEvent("ipos:success", {
         detail: state.message,
-      })
+      }),
     );
 
     if (successHref) {
@@ -102,7 +102,9 @@ export function ActionForm({
       ref={formRef}
       action={formAction}
       // React mengosongkan form setelah aksi selesai; bila ditolak, ketikan pengguna harus tetap ada
-      onReset={(e) => { if (!state.ok) e.preventDefault(); }}
+      onReset={(e) => {
+        if (!state.ok) e.preventDefault();
+      }}
       className="ipos-form w-full"
     >
       {inlineError && showError && (
@@ -127,7 +129,9 @@ export function ActionForm({
         }
       >
         {cancelHref && !iconOnly && !switchToggle && (
-          <Link href={cancelHref} className="ipos-btn ipos-form-cancel">{cancelLabel}</Link>
+          <Link href={cancelHref} className="ipos-btn ipos-form-cancel">
+            {cancelLabel}
+          </Link>
         )}
         <button
           type={danger ? "button" : "submit"}
@@ -154,11 +158,7 @@ export function ActionForm({
         >
           {switchToggle ? (
             <>
-              <span className="ipos-toggle-thumb">
-                {pending && (
-                  <LoaderCircle size={11} className="ipos-spin" />
-                )}
-              </span>
+              <span className="ipos-toggle-thumb">{pending && <LoaderCircle size={11} className="ipos-spin" />}</span>
               <span className="sr-only">{label}</span>
             </>
           ) : pending ? (
@@ -171,9 +171,7 @@ export function ActionForm({
             <Check size={16} />
           ) : null}
 
-          {!iconOnly &&
-            !switchToggle &&
-            (pending ? "Menyimpan..." : label)}
+          {!iconOnly && !switchToggle && (pending ? "Menyimpan..." : label)}
         </button>
       </div>
 
@@ -190,9 +188,7 @@ export function ActionForm({
         />
       )}
 
-      {!inlineError && showError && (
-        <ErrorOverlay message={state.message} onClose={() => setDismissed(state)} />
-      )}
+      {!inlineError && showError && <ErrorOverlay message={state.message} onClose={() => setDismissed(state)} />}
     </form>
   );
 }

@@ -4,10 +4,10 @@ import { Suspense } from "react";
 import { ArrowLeft } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { Skeleton } from "@/components/skeleton";
-import { can, requirePermission } from "@/lib/auth";
-import { pageInfo, readParams, type SP } from "@/lib/paging";
-import { prisma } from "@/lib/prisma";
-import { shiftSummary } from "@/lib/shift";
+import { can, requirePermission } from "@/lib/core/auth";
+import { pageInfo, readParams, type SP } from "@/lib/core/paging";
+import { prisma } from "@/lib/core/prisma";
+import { shiftSummary } from "@/lib/pos/shift";
 import { noteInclude, NoteTable } from "../../nota/note-table";
 import { DrawerTable, rp, selisihText, ShiftTable, waktu } from "../summary";
 
@@ -27,18 +27,32 @@ async function Isi({ params, searchParams }: { params: Params; searchParams: SP 
   const where = { shiftId: shift.id, type: "POS_SALE" as const, status: { not: "DRAFT" as const } };
   const count = await prisma.document.count({ where });
   const info = pageInfo(count, readParams(await searchParams).page);
-  const notes = await prisma.document.findMany({ where, include: noteInclude, orderBy: { id: "desc" }, skip: info.skip, take: info.take });
+  const notes = await prisma.document.findMany({
+    where,
+    include: noteInclude,
+    orderBy: { id: "desc" },
+    skip: info.skip,
+    take: info.take,
+  });
 
   return (
     <div className="flex flex-col gap-5">
-      <Link href="/kasir/shift" className="ipos-back-link"><ArrowLeft size={15} /> Kembali ke shift</Link>
+      <Link href="/kasir/shift" className="ipos-back-link">
+        <ArrowLeft size={15} /> Kembali ke shift
+      </Link>
       <section className="ipos-card">
         <div className="ipos-card-title">Shift {shift.user.username}</div>
         <div className="ipos-card-body flex flex-col gap-4">
-          <p>Buka: <b>{waktu(shift.openedAt, branch.timezone)}</b> · Tutup: <b>{shift.closedAt ? waktu(shift.closedAt, branch.timezone) : "masih terbuka"}</b></p>
+          <p>
+            Buka: <b>{waktu(shift.openedAt, branch.timezone)}</b> · Tutup:{" "}
+            <b>{shift.closedAt ? waktu(shift.closedAt, branch.timezone) : "masih terbuka"}</b>
+          </p>
           <ShiftTable s={s} />
           {shift.closingCash && shift.expectedCash && (
-            <p>Uang fisik: <b>{rp(shift.closingCash)}</b> · Selisih: <b>{selisihText(shift.closingCash.sub(shift.expectedCash))}</b></p>
+            <p>
+              Uang fisik: <b>{rp(shift.closingCash)}</b> · Selisih:{" "}
+              <b>{selisihText(shift.closingCash.sub(shift.expectedCash))}</b>
+            </p>
           )}
           {shift.closingNote && <p>Catatan: {shift.closingNote}</p>}
         </div>
@@ -48,15 +62,27 @@ async function Isi({ params, searchParams }: { params: Params; searchParams: SP 
         <div className="ipos-card-body flex flex-col gap-3">
           <NoteTable rows={notes} timezone={branch.timezone} />
           <div className="flex items-center gap-3">
-            <span>Halaman {info.current} dari {info.pages} ({count} nota)</span>
-            {info.current > 1 && <Link className="ipos-link" href={`/kasir/shift/${id}?page=${info.current - 1}`}>Sebelumnya</Link>}
-            {info.current < info.pages && <Link className="ipos-link" href={`/kasir/shift/${id}?page=${info.current + 1}`}>Berikutnya</Link>}
+            <span>
+              Halaman {info.current} dari {info.pages} ({count} nota)
+            </span>
+            {info.current > 1 && (
+              <Link className="ipos-link" href={`/kasir/shift/${id}?page=${info.current - 1}`}>
+                Sebelumnya
+              </Link>
+            )}
+            {info.current < info.pages && (
+              <Link className="ipos-link" href={`/kasir/shift/${id}?page=${info.current + 1}`}>
+                Berikutnya
+              </Link>
+            )}
           </div>
         </div>
       </section>
       <section className="ipos-card">
         <div className="ipos-card-title">Kas masuk dan keluar laci</div>
-        <div className="ipos-card-body"><DrawerTable rows={shift.entries} timezone={branch.timezone} /></div>
+        <div className="ipos-card-body">
+          <DrawerTable rows={shift.entries} timezone={branch.timezone} />
+        </div>
       </section>
     </div>
   );
@@ -65,7 +91,9 @@ async function Isi({ params, searchParams }: { params: Params; searchParams: SP 
 export default function Page({ params, searchParams }: { params: Params; searchParams: SP }) {
   return (
     <AppShell active="/kasir/shift" title="Rincian Shift">
-      <Suspense fallback={<Skeleton />}><Isi params={params} searchParams={searchParams} /></Suspense>
+      <Suspense fallback={<Skeleton />}>
+        <Isi params={params} searchParams={searchParams} />
+      </Suspense>
     </AppShell>
   );
 }

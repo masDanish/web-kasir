@@ -8,9 +8,9 @@ import { AddLink } from "@/components/page-intro";
 import { EditLink, RowActions } from "@/components/row-actions";
 import { StatusBadge } from "@/components/status-badge";
 import { Field, inputClass } from "@/components/field";
-import { can, requirePermission } from "@/lib/auth";
-import { pageInfo, readParams, type SP } from "@/lib/paging";
-import { prisma } from "@/lib/prisma";
+import { can, requirePermission } from "@/lib/core/auth";
+import { pageInfo, readParams, type SP } from "@/lib/core/paging";
+import { prisma } from "@/lib/core/prisma";
 import { submit } from "./actions";
 
 export async function Isi({ searchParams, formOnly = false }: { searchParams: SP; formOnly?: boolean }) {
@@ -38,8 +38,18 @@ export async function Isi({ searchParams, formOnly = false }: { searchParams: SP
     take: info.take,
   });
   const editing =
-    edit && canUpdate ? await prisma.warehouse.findFirst({ where: { id: edit, branchId: branch.id, isTransit: false } }) : null;
-  if (formOnly && edit && !editing) return <div className="ipos-card ipos-card-body">Data tidak ditemukan atau tidak dapat diubah. <Link href="/gudang" className="ipos-link">Kembali ke daftar</Link></div>;
+    edit && canUpdate
+      ? await prisma.warehouse.findFirst({ where: { id: edit, branchId: branch.id, isTransit: false } })
+      : null;
+  if (formOnly && edit && !editing)
+    return (
+      <div className="ipos-card ipos-card-body">
+        Data tidak ditemukan atau tidak dapat diubah.{" "}
+        <Link href="/gudang" className="ipos-link">
+          Kembali ke daftar
+        </Link>
+      </div>
+    );
 
   return (
     <div className="flex flex-col gap-4">
@@ -52,8 +62,13 @@ export async function Isi({ searchParams, formOnly = false }: { searchParams: SP
               <input type="hidden" name="intent" value="save" />
               <input type="hidden" name="id" value={editing?.id ?? ""} />
               <Field label="Kode *">
-                <input name="code" defaultValue={editing?.code ?? ""} readOnly={!!editing}
-                  maxLength={20} className={inputClass} />
+                <input
+                  name="code"
+                  defaultValue={editing?.code ?? ""}
+                  readOnly={!!editing}
+                  maxLength={20}
+                  className={inputClass}
+                />
               </Field>
               <Field label="Nama *">
                 <input name="name" defaultValue={editing?.name ?? ""} maxLength={100} className={inputClass} />
@@ -62,7 +77,13 @@ export async function Isi({ searchParams, formOnly = false }: { searchParams: SP
                 <input name="phone" defaultValue={editing?.phone ?? ""} maxLength={30} className={inputClass} />
               </Field>
               <Field label="Alamat">
-                <textarea name="address" defaultValue={editing?.address ?? ""} maxLength={300} rows={2} className={inputClass} />
+                <textarea
+                  name="address"
+                  defaultValue={editing?.address ?? ""}
+                  maxLength={300}
+                  rows={2}
+                  className={inputClass}
+                />
               </Field>
             </div>
           </ActionForm>
@@ -70,51 +91,56 @@ export async function Isi({ searchParams, formOnly = false }: { searchParams: SP
       )}
 
       {!formOnly && (
-      <DataTable
-        basePath="/gudang"
-        q={q}
-        total={total}
-        current={info.current}
-        pages={info.pages}
-        rows={rows}
-        action={canCreate ? <AddLink href="/gudang/tambah" label="Tambah Gudang" /> : null}
-        columns={[
-          { header: "Kode", cell: (r) => r.code },
-          { header: "Nama", cell: (r) => r.name },
-          { header: "Alamat", cell: (r) => r.address ?? "-" },
-          { header: "Telepon", cell: (r) => r.phone ?? "-" },
-          {
-            header: "Status",
-            className: "ipos-status-column",
-            cell: (r) => (
-              <div className="ipos-status-cell">
-                <StatusBadge active={r.active} />
-                {canUpdate && (
-                  <ActionForm action={submit} label={r.active ? "Nonaktifkan" : "Aktifkan"} switchToggle active={r.active}>
-                    <input type="hidden" name="intent" value="toggle" />
-                    <input type="hidden" name="id" value={r.id} />
-                  </ActionForm>
-                )}
-              </div>
-            ),
-          },
-          {
-            header: "Aksi",
-            className: "text-right",
-            cell: (r) => (
-              <RowActions>
-                {canUpdate && <EditLink href={`/gudang/${r.id}/edit`} />}
-                {canDelete && (
-                  <ActionForm action={submit} label="Hapus" iconOnly itemKind="Gudang" itemName={r.name}>
-                    <input type="hidden" name="intent" value="delete" />
-                    <input type="hidden" name="id" value={r.id} />
-                  </ActionForm>
-                )}
-              </RowActions>
-            ),
-          },
-        ]}
-      />
+        <DataTable
+          basePath="/gudang"
+          q={q}
+          total={total}
+          current={info.current}
+          pages={info.pages}
+          rows={rows}
+          action={canCreate ? <AddLink href="/gudang/tambah" label="Tambah Gudang" /> : null}
+          columns={[
+            { header: "Kode", cell: (r) => r.code },
+            { header: "Nama", cell: (r) => r.name },
+            { header: "Alamat", cell: (r) => r.address ?? "-" },
+            { header: "Telepon", cell: (r) => r.phone ?? "-" },
+            {
+              header: "Status",
+              className: "ipos-status-column",
+              cell: (r) => (
+                <div className="ipos-status-cell">
+                  <StatusBadge active={r.active} />
+                  {canUpdate && (
+                    <ActionForm
+                      action={submit}
+                      label={r.active ? "Nonaktifkan" : "Aktifkan"}
+                      switchToggle
+                      active={r.active}
+                    >
+                      <input type="hidden" name="intent" value="toggle" />
+                      <input type="hidden" name="id" value={r.id} />
+                    </ActionForm>
+                  )}
+                </div>
+              ),
+            },
+            {
+              header: "Aksi",
+              className: "text-right",
+              cell: (r) => (
+                <RowActions>
+                  {canUpdate && <EditLink href={`/gudang/${r.id}/edit`} />}
+                  {canDelete && (
+                    <ActionForm action={submit} label="Hapus" iconOnly itemKind="Gudang" itemName={r.name}>
+                      <input type="hidden" name="intent" value="delete" />
+                      <input type="hidden" name="id" value={r.id} />
+                    </ActionForm>
+                  )}
+                </RowActions>
+              ),
+            },
+          ]}
+        />
       )}
     </div>
   );

@@ -9,7 +9,9 @@ const k = CASH_PAGE.OUT;
 export default function Page({ searchParams }: { searchParams: ListSP }) {
   return (
     <AppShell active={k.path} title={k.title} description={k.description}>
-      <Suspense fallback={<Skeleton />}><CashList type="OUT" searchParams={searchParams} /></Suspense>
+      <Suspense fallback={<Skeleton />}>
+        <CashList type="OUT" searchParams={searchParams} />
+      </Suspense>
     </AppShell>
   );
 }

@@ -2,8 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import type { Result } from "@/components/action-form";
-import { readVoidReason } from "@/lib/purchase";
-import { parseSettlement, postSettlement, voidSettlement, type Side } from "@/lib/settlement";
+import { readVoidReason } from "@/lib/purchase/purchase";
+import { parseSettlement, postSettlement, voidSettlement, type Side } from "@/lib/accounting/settlement";
 import type { SaveResult } from "../pembelian/editor";
 import { readId, toResult } from "../pembelian/run";
 import { runFinance } from "./run";
@@ -13,7 +13,8 @@ import { SETTLE } from "./sides";
 const refresh = () => revalidatePath("/", "layout");
 /** Jenis dari browser menentukan hak yang diperiksa, jadi hanya nilai yang dikenal yang diterima. */
 const readSide = (v: unknown): Side | null => (v === "hutang" || v === "piutang" ? v : null);
-const sideOf = (raw: unknown) => readSide(typeof raw === "object" && raw !== null ? (raw as Record<string, unknown>).side : null);
+const sideOf = (raw: unknown) =>
+  readSide(typeof raw === "object" && raw !== null ? (raw as Record<string, unknown>).side : null);
 const UNKNOWN = { ok: false as const, message: "Jenis transaksi tidak dikenal." };
 
 export async function simpanPelunasan(raw: unknown): Promise<SaveResult> {

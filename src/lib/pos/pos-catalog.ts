@@ -1,0 +1,179 @@
+// Data yang dibaca layar kasir: pencarian item bergambar dan hitungan keranjang beserta peringatan stok.
+import { Prisma } from "../../generated/prisma/client";
+import { searchItems } from "../catalog/item-search";
+import { pricesOfUnit, priceCart, type Cart, type PricedCart } from "./pos-pricing";
+import { stockNeeds } from "../sales/sale-goods";
+import { pickUnitPrice, type TaxMode } from "../catalog/pricing";
+import { prisma } from "../core/prisma";
+
+const D = Prisma.Decimal;
+
+export type PosUnit = { id: number; name: string; conversion: string; price: string | null }; // price: harga umum untuk 1 satuan
+export type PosItem = {
+  itemId: number;
+  code: string;
+  name: string;
+  imageVersion: number | null;
+  units: PosUnit[];
+  unitId: number; // satuan yang dipindai, atau satuan dasar
+  stock: string | null; // satuan dasar; null = bukan barang berstok
+  exact: boolean; // barcode atau kode persis: langsung masuk keranjang
+  blocked: string | null; // alasan item tidak bisa dijual
+};
+
+const CATALOG = 24;
+
+/** Cari item yang boleh dijual. Kata kosong = daftar awal urut nama. */
+export async function posSearch(q: string, warehouseId: number): Promise<PosItem[]> {
+  const hits = q.trim()
+    ? (await searchItems(q, { limit: CATALOG, sellableOnly: true })).map((h) => ({
+        id: h.itemId,
+        scanned: h.scannedUnitRowId,
+        exact: h.rank === "barcode" || h.rank === "code",
+      }))
+    : (
+        await prisma.item.findMany({
+          where: { active: true, forSale: true },
+          select: { id: true },
+          orderBy: [{ name: "asc" }, { id: "asc" }],
+          take: CATALOG,
+        })
+      ).map((i) => ({ id: i.id, scanned: null, exact: false }));
+  return posItems(hits, warehouseId);
+}
+
+/** Data item untuk layar jual, urut sesuai hits. Item nonaktif tetap dikembalikan, dengan alasannya di `blocked`. */
+export async function posItems(
+  hits: { id: number; scanned: number | null; exact: boolean }[],
+  warehouseId: number,
+): Promise<PosItem[]> {
+  const items = await prisma.item.findMany({
+    where: { id: { in: hits.map((h) => h.id) } },
+    include: {
+      units: { include: { unit: true, prices: true }, orderBy: { conversion: "asc" } },
+      image: { select: { updatedAt: true } },
+      balances: { where: { warehouseId } },
+    },
+  });
+  const byId = new Map(items.map((i) => [i.id, i]));
+  return hits.flatMap((h): PosItem[] => {
+    const item = byId.get(h.id);
+    if (!item || item.units.length === 0) return [];
+    const units = item.units.map((u): PosUnit => {
+      let price: string | null = null;
+      try {
+        price = pickUnitPrice(pricesOfUnit(item, u.id), item.priceMode, 1, "1").toFixed(2);
+      } catch {
+        // harga belum diatur: ditampilkan sebagai "-" dan ditolak saat dihitung
+      }
+      return { id: u.id, name: u.unit.name, conversion: u.conversion.toString(), price };
+    });
+    return [
+      {
+        itemId: item.id,
+        code: item.code,
+        name: item.name,
+        imageVersion: item.image?.updatedAt.getTime() ?? null,
+        units,
+        unitId: h.scanned ?? (item.units.find((u) => u.conversion.eq(1)) ?? item.units[0]).id,
+        stock: item.type === "GOODS" ? (item.balances[0]?.qty ?? new D(0)).toString() : null,
+        exact: h.exact,
+        blocked: !item.active
+          ? "nonaktif"
+          : !item.forSale
+            ? "tidak untuk dijual"
+            : item.useSerial
+              ? "bernomor seri, belum bisa dijual"
+              : null,
+      },
+    ];
+  });
+}
+
+/** Pilihan pelanggan atau sales (20 teratas, hanya yang aktif). */
+export async function partyOptions(
+  kind: "pelanggan" | "sales",
+  text: string,
+): Promise<{ id: number; name: string; info: string }[]> {
+  const q = text.trim().slice(0, 100);
+  const like = { contains: q, mode: "insensitive" as const };
+  const query = {
+    where: { active: true, ...(q ? { OR: [{ code: like }, { name: like }, { phone: like }] } : {}) },
+    orderBy: [{ name: "asc" as const }, { id: "asc" as const }],
+    take: 20,
+  };
+  return kind === "sales"
+    ? (await prisma.salesperson.findMany(query)).map((s) => ({ id: s.id, name: s.name, info: s.code }))
+    : (await prisma.customer.findMany({ ...query, include: { group: true } })).map((c) => ({
+        id: c.id,
+        name: c.name,
+        info: [c.code, c.phone, c.group?.name].filter(Boolean).join(" · "),
+      }));
+}
+
+export type QuoteLine = { price: string; discount: string; source: string | null; net: string; short: boolean };
+export type Quote = {
+  lines: QuoteLine[];
+  subtotal: string;
+  discount: string;
+  tax: string;
+  taxMode: TaxMode;
+  taxRate: string;
+  total: string;
+  warnings: string[];
+};
+
+/** Hitung keranjang untuk ditampilkan. Angka yang disimpan tetap dihitung ulang saat bayar. */
+export async function quoteCart(
+  cart: Cart,
+  ctx: { timezone: string; canDiscount: boolean; warehouseId: number; taxMode: TaxMode; taxRate: string },
+): Promise<Quote> {
+  const priced = await priceCart(prisma, cart, {
+    timezone: ctx.timezone,
+    at: new Date(),
+    canDiscount: ctx.canDiscount,
+    taxMode: ctx.taxMode,
+    taxRate: ctx.taxRate,
+  });
+  const { warnings, shortLines } = await stockWarnings(priced, ctx.warehouseId);
+  return {
+    lines: priced.lines.map((l, i) => ({
+      price: l.unitPrice.toFixed(2),
+      discount: l.discountTiers.join("+"),
+      source: l.discountSource,
+      net: l.net.toFixed(2),
+      short: shortLines.has(i),
+    })),
+    subtotal: priced.subtotal.toFixed(2),
+    discount: priced.discountAmount.toFixed(2),
+    tax: priced.tax.toFixed(2),
+    taxMode: priced.taxMode,
+    taxRate: priced.taxRate.toString(),
+    total: priced.total.toFixed(2),
+    warnings,
+  };
+}
+
+/** Barang yang stoknya kurang di satu gudang, dengan isi rakitan diurai. Hanya peringatan; penjualan tetap boleh. */
+export async function stockWarnings(
+  priced: Pick<PricedCart, "lines">,
+  warehouseId: number,
+): Promise<{ warnings: string[]; shortLines: Set<number> }> {
+  const needs = (await stockNeeds(prisma, priced)).filter((n) => n.stocked);
+  const need = new Map<number, Prisma.Decimal>();
+  for (const n of needs) need.set(n.itemId, (need.get(n.itemId) ?? new D(0)).add(n.qty));
+  const items = await prisma.item.findMany({
+    where: { id: { in: [...need.keys()] } },
+    select: { id: true, code: true, name: true, balances: { where: { warehouseId } } },
+  });
+  const short = items.filter((i) => need.get(i.id)!.gt(i.balances[0]?.qty ?? 0));
+  const shortIds = new Set(short.map((i) => i.id));
+  const shortLines = new Set(needs.filter((n) => shortIds.has(n.itemId)).map((n) => n.line));
+  return {
+    shortLines,
+    warnings: short.map(
+      (i) =>
+        `Stok ${i.name} (${i.code}) tersisa ${(i.balances[0]?.qty ?? new D(0)).toString()}, dibutuhkan ${need.get(i.id)!.toString()}.`,
+    ),
+  };
+}

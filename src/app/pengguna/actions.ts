@@ -3,9 +3,9 @@
 import bcrypt from "bcryptjs";
 import { revalidatePath } from "next/cache";
 import type { Result } from "@/components/action-form";
-import { requirePermission } from "@/lib/auth";
-import { within } from "@/lib/permissions";
-import { prisma } from "@/lib/prisma";
+import { requirePermission } from "@/lib/core/auth";
+import { within } from "@/lib/core/permissions";
+import { prisma } from "@/lib/core/prisma";
 
 const fail = (message: string): Result => ({ ok: false, message });
 const badPassword = (p: string) => p.length < 8 || Buffer.byteLength(p) > 72;
@@ -16,8 +16,18 @@ export async function saveUser(_prev: Result, form: FormData): Promise<Result> {
     const { user: actor } = await requirePermission("user.update");
     if (!id || id === actor.id) return fail("Akun sendiri tidak bisa dinonaktifkan dari sini.");
     const target = await prisma.user.findUnique({ where: { id }, include: { role: true, branches: true } });
-    const allowed = (await prisma.branch.findMany({ where: actor.role.permissions.includes("*") ? {} : { users: { some: { userId: actor.id } } }, select: { id: true } })).map((b) => b.id);
-    if (!target || !within(actor.role.permissions, target.role.permissions) || !target.branches.every((b) => allowed.includes(b.branchId))) return fail("Anda tidak boleh mengubah user ini.");
+    const allowed = (
+      await prisma.branch.findMany({
+        where: actor.role.permissions.includes("*") ? {} : { users: { some: { userId: actor.id } } },
+        select: { id: true },
+      })
+    ).map((b) => b.id);
+    if (
+      !target ||
+      !within(actor.role.permissions, target.role.permissions) ||
+      !target.branches.every((b) => allowed.includes(b.branchId))
+    )
+      return fail("Anda tidak boleh mengubah user ini.");
     const active = !target.active;
     await prisma.$transaction([
       prisma.user.update({ where: { id }, data: { active } }),

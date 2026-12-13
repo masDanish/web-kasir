@@ -2,12 +2,12 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { AppShell } from "@/components/app-shell";
 import { PrintButton } from "@/components/print-button";
-import { requirePermission } from "@/lib/auth";
-import { baseUnitOf } from "@/lib/item";
-import { localDate, startOfLocalDay } from "@/lib/opening";
-import { prisma } from "@/lib/prisma";
-import { searchItems } from "@/lib/item-search";
-import { addDays, loadStockCard, refLabel } from "@/lib/stock-card";
+import { requirePermission } from "@/lib/core/auth";
+import { baseUnitOf } from "@/lib/catalog/item";
+import { localDate, startOfLocalDay } from "@/lib/core/dates";
+import { prisma } from "@/lib/core/prisma";
+import { searchItems } from "@/lib/catalog/item-search";
+import { addDays, loadStockCard, refLabel } from "@/lib/stock/stock-card";
 
 type Raw = string | string[] | undefined;
 type SP = Promise<{ item?: Raw; wh?: Raw; from?: Raw; to?: Raw; unit?: Raw }>;
@@ -50,7 +50,9 @@ async function Isi({ searchParams }: { searchParams: SP }) {
   const unitRowId = Number(one(sp.unit)) || 0;
 
   const warehouses = await prisma.warehouse.findMany({
-    where: { branchId: branch.id }, select: { id: true, code: true, name: true }, orderBy: { code: "asc" },
+    where: { branchId: branch.id },
+    select: { id: true, code: true, name: true },
+    orderBy: { code: "asc" },
   });
   const fromDate = startOfLocalDay(from, branch.timezone);
   const nextDay = addDays(to, 1);
@@ -59,12 +61,16 @@ async function Isi({ searchParams }: { searchParams: SP }) {
   const found = q ? await resolveItem(q) : null;
   const item = found?.item ?? null;
   const goods = item?.type === "GOODS";
-  const card = item && goods && fromDate && toDate
-    ? await loadStockCard({
-        itemId: item.id, branchId: branch.id, warehouseId: warehouses.some((w) => w.id === whId) ? whId : null,
-        from: fromDate, toExclusive: toDate,
-      })
-    : null;
+  const card =
+    item && goods && fromDate && toDate
+      ? await loadStockCard({
+          itemId: item.id,
+          branchId: branch.id,
+          warehouseId: warehouses.some((w) => w.id === whId) ? whId : null,
+          from: fromDate,
+          toExclusive: toDate,
+        })
+      : null;
 
   const units = item?.units ?? [];
   const base = item ? baseUnitOf(units) : null;
@@ -78,25 +84,38 @@ async function Isi({ searchParams }: { searchParams: SP }) {
       <section className="ipos-card no-print">
         <div className="ipos-card-body">
           <form method="get" action="/kartu-stok" className="ipos-form-grid">
-            <label className="ipos-field">Kode atau barcode item *
+            <label className="ipos-field">
+              Kode atau barcode item *
               <input name="item" defaultValue={q} autoComplete="off" />
             </label>
-            <label className="ipos-field">Gudang
+            <label className="ipos-field">
+              Gudang
               <select name="wh" defaultValue={whId || ""}>
                 <option value="">(Semua gudang)</option>
-                {warehouses.map((w) => <option key={w.id} value={w.id}>{w.code} - {w.name}</option>)}
+                {warehouses.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.code} - {w.name}
+                  </option>
+                ))}
               </select>
             </label>
-            <label className="ipos-field">Dari tanggal
+            <label className="ipos-field">
+              Dari tanggal
               <input name="from" type="date" defaultValue={from} />
             </label>
-            <label className="ipos-field">Sampai tanggal
+            <label className="ipos-field">
+              Sampai tanggal
               <input name="to" type="date" defaultValue={to} />
             </label>
             {units.length > 1 && (
-              <label className="ipos-field">Tampilkan dalam satuan
+              <label className="ipos-field">
+                Tampilkan dalam satuan
                 <select name="unit" defaultValue={shownUnit?.id ?? ""}>
-                  {units.map((u) => <option key={u.id} value={u.id}>{u.unit.name}</option>)}
+                  {units.map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {u.unit.name}
+                    </option>
+                  ))}
                 </select>
               </label>
             )}
@@ -111,69 +130,126 @@ async function Isi({ searchParams }: { searchParams: SP }) {
       {!q && <p className="ipos-card ipos-card-body">Isi kode atau barcode item, lalu tekan Tampilkan.</p>}
       {q && !item && (
         <div className="ipos-card ipos-card-body flex flex-col gap-2">
-          <p role="alert" className="ipos-error">Item &quot;{q}&quot; tidak ditemukan.</p>
+          <p role="alert" className="ipos-error">
+            Item &quot;{q}&quot; tidak ditemukan.
+          </p>
           {found && found.candidates.length > 0 && (
-            <div>Mungkin maksud Anda: {found.candidates.map((c) => (
-              <Link key={c.code} className="mr-3 underline" href={`/kartu-stok?${new URLSearchParams({ item: c.code, from, to })}`}>{c.code} - {c.name}</Link>
-            ))}</div>
+            <div>
+              Mungkin maksud Anda:{" "}
+              {found.candidates.map((c) => (
+                <Link
+                  key={c.code}
+                  className="mr-3 underline"
+                  href={`/kartu-stok?${new URLSearchParams({ item: c.code, from, to })}`}
+                >
+                  {c.code} - {c.name}
+                </Link>
+              ))}
+            </div>
           )}
         </div>
       )}
-      {item && !goods && <p role="alert" className="ipos-error ipos-card ipos-card-body">Item {item.code} bukan barang, tidak punya kartu stok.</p>}
-      {(!fromDate || !toDate) && q && <p role="alert" className="ipos-error">Tanggal tidak valid.</p>}
+      {item && !goods && (
+        <p role="alert" className="ipos-error ipos-card ipos-card-body">
+          Item {item.code} bukan barang, tidak punya kartu stok.
+        </p>
+      )}
+      {(!fromDate || !toDate) && q && (
+        <p role="alert" className="ipos-error">
+          Tanggal tidak valid.
+        </p>
+      )}
 
       {item && card && (
         <section className="ipos-card">
-          <div className="ipos-card-title">Kartu Stok · {item.code} {item.name}</div>
+          <div className="ipos-card-title">
+            Kartu Stok · {item.code} {item.name}
+          </div>
           <div className="ipos-card-body flex flex-col gap-3">
             <div>
-              Cabang {branch.name} · Gudang {warehouses.find((w) => w.id === whId)?.code ?? "semua"} · {from} s/d {to} · Satuan {unitName}
+              Cabang {branch.name} · Gudang {warehouses.find((w) => w.id === whId)?.code ?? "semua"} · {from} s/d {to} ·
+              Satuan {unitName}
               <span className="hidden print:inline"> · Dicetak oleh {user.username}</span>
             </div>
             <table className="ipos-table">
               <thead>
                 <tr>
-                  <th>Tanggal</th><th>Transaksi</th><th>Nomor</th><th>Gudang</th>
-                  <th>Masuk</th><th>Keluar</th><th>Saldo</th><th>Biaya / {unitName}</th><th>Nilai</th><th>Saldo nilai</th>
+                  <th>Tanggal</th>
+                  <th>Transaksi</th>
+                  <th>Nomor</th>
+                  <th>Gudang</th>
+                  <th>Masuk</th>
+                  <th>Keluar</th>
+                  <th>Saldo</th>
+                  <th>Biaya / {unitName}</th>
+                  <th>Nilai</th>
+                  <th>Saldo nilai</th>
                 </tr>
               </thead>
               <tbody>
                 <tr>
-                  <td colSpan={6}><b>Saldo awal periode</b></td>
-                  <td><b>{qtyText(num(card.opening.qty) / conv)}</b></td><td />
+                  <td colSpan={6}>
+                    <b>Saldo awal periode</b>
+                  </td>
+                  <td>
+                    <b>{qtyText(num(card.opening.qty) / conv)}</b>
+                  </td>
                   <td />
-                  <td><b>{rp(num(card.opening.value))}</b></td>
+                  <td />
+                  <td>
+                    <b>{rp(num(card.opening.value))}</b>
+                  </td>
                 </tr>
                 {card.rows.length === 0 ? (
-                  <tr><td colSpan={10} className="p-4 text-center">Tidak ada pergerakan pada periode ini.</td></tr>
-                ) : card.rows.map((r) => (
-                  <tr key={r.id}>
-                    <td>{localDate(r.date, branch.timezone)}</td>
-                    <td>{refLabel(r.refType)}</td>
-                    <td>{r.refNo}</td>
-                    <td>{r.warehouseCode}</td>
-                    <td>{num(r.qtyIn) ? qtyText(num(r.qtyIn) / conv) : ""}</td>
-                    <td>{num(r.qtyOut) ? qtyText(num(r.qtyOut) / conv) : ""}</td>
-                    <td>{qtyText(num(r.balanceQty) / conv)}</td>
-                    <td>{rp(num(r.cost) * conv)}</td>
-                    <td>{rp(num(r.value))}</td>
-                    <td>{rp(num(r.balanceValue))}</td>
+                  <tr>
+                    <td colSpan={10} className="p-4 text-center">
+                      Tidak ada pergerakan pada periode ini.
+                    </td>
                   </tr>
-                ))}
+                ) : (
+                  card.rows.map((r) => (
+                    <tr key={r.id}>
+                      <td>{localDate(r.date, branch.timezone)}</td>
+                      <td>{refLabel(r.refType)}</td>
+                      <td>{r.refNo}</td>
+                      <td>{r.warehouseCode}</td>
+                      <td>{num(r.qtyIn) ? qtyText(num(r.qtyIn) / conv) : ""}</td>
+                      <td>{num(r.qtyOut) ? qtyText(num(r.qtyOut) / conv) : ""}</td>
+                      <td>{qtyText(num(r.balanceQty) / conv)}</td>
+                      <td>{rp(num(r.cost) * conv)}</td>
+                      <td>{rp(num(r.value))}</td>
+                      <td>{rp(num(r.balanceValue))}</td>
+                    </tr>
+                  ))
+                )}
               </tbody>
               <tfoot>
                 <tr>
-                  <td colSpan={4}><b>Total periode</b></td>
-                  <td><b>{qtyText(card.rows.reduce((s, r) => s + num(r.qtyIn), 0) / conv)}</b></td>
-                  <td><b>{qtyText(card.rows.reduce((s, r) => s + num(r.qtyOut), 0) / conv)}</b></td>
-                  <td><b>{qtyText(num(card.closing.qty) / conv)}</b></td>
+                  <td colSpan={4}>
+                    <b>Total periode</b>
+                  </td>
+                  <td>
+                    <b>{qtyText(card.rows.reduce((s, r) => s + num(r.qtyIn), 0) / conv)}</b>
+                  </td>
+                  <td>
+                    <b>{qtyText(card.rows.reduce((s, r) => s + num(r.qtyOut), 0) / conv)}</b>
+                  </td>
+                  <td>
+                    <b>{qtyText(num(card.closing.qty) / conv)}</b>
+                  </td>
                   <td />
                   <td />
-                  <td><b>{rp(num(card.closing.value))}</b></td>
+                  <td>
+                    <b>{rp(num(card.closing.value))}</b>
+                  </td>
                 </tr>
               </tfoot>
             </table>
-            {card.truncated && <p role="alert" className="ipos-error">Hasil dibatasi 1.000 baris pertama; persempit periode.</p>}
+            {card.truncated && (
+              <p role="alert" className="ipos-error">
+                Hasil dibatasi 1.000 baris pertama; persempit periode.
+              </p>
+            )}
             <p className={card.consistent ? "ipos-success" : "ipos-error"}>
               {card.consistent
                 ? `Saldo tersimpan sama dengan jumlah pergerakan (${qtyText(num(card.stored) / conv)} ${unitName}, seluruh waktu).`
@@ -188,7 +264,11 @@ async function Isi({ searchParams }: { searchParams: SP }) {
 
 export default function Page({ searchParams }: { searchParams: SP }) {
   return (
-    <AppShell active="/kartu-stok" title="Kartu Stok Barang" description="Riwayat masuk, keluar, dan saldo satu barang per gudang dan periode.">
+    <AppShell
+      active="/kartu-stok"
+      title="Kartu Stok Barang"
+      description="Riwayat masuk, keluar, dan saldo satu barang per gudang dan periode."
+    >
       <Suspense fallback={<div className="ipos-card ipos-card-body">Memuat...</div>}>
         <Isi searchParams={searchParams} />
       </Suspense>

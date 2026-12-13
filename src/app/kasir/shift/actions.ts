@@ -3,12 +3,15 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { Result } from "@/components/action-form";
-import { requirePermission } from "@/lib/auth";
-import { PosError } from "@/lib/pos-pricing";
-import { prisma } from "@/lib/prisma";
-import { addDrawerEntry, closeShift, openShift, readMoney } from "@/lib/shift";
+import { requirePermission } from "@/lib/core/auth";
+import { PosError } from "@/lib/pos/pos-pricing";
+import { prisma } from "@/lib/core/prisma";
+import { addDrawerEntry, closeShift, openShift, readMoney } from "@/lib/pos/shift";
 
-const text = (form: FormData, name: string, max: number) => String(form.get(name) ?? "").trim().slice(0, max) || null;
+const text = (form: FormData, name: string, max: number) =>
+  String(form.get(name) ?? "")
+    .trim()
+    .slice(0, max) || null;
 
 export async function submit(_prev: Result, form: FormData): Promise<Result> {
   const { user, branch } = await requirePermission("kasir.create");
@@ -28,11 +31,15 @@ export async function submit(_prev: Result, form: FormData): Promise<Result> {
       const amount = readMoney(form.get("amount"), "Jumlah kas");
       const note = text(form, "note", 200);
       if (!note) throw new PosError("Keterangan wajib diisi.");
-      await prisma.$transaction((tx) => addDrawerEntry(tx, { ...who, kind, amount, takenBy: text(form, "takenBy", 60), note }));
+      await prisma.$transaction((tx) =>
+        addDrawerEntry(tx, { ...who, kind, amount, takenBy: text(form, "takenBy", 60), note }),
+      );
       message = kind === "IN" ? "Kas masuk dicatat." : "Kas keluar dicatat.";
     } else if (intent === "close") {
       const closingCash = readMoney(form.get("closingCash"), "Uang fisik", { allowZero: true });
-      const r = await prisma.$transaction((tx) => closeShift(tx, { ...who, closingCash, note: text(form, "note", 200) }));
+      const r = await prisma.$transaction((tx) =>
+        closeShift(tx, { ...who, closingCash, note: text(form, "note", 200) }),
+      );
       closedId = r.shift.id;
       message = "Shift ditutup.";
     } else {

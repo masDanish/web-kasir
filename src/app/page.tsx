@@ -3,11 +3,11 @@ import { AlertTriangle, ArrowDownRight, ArrowUpRight, Calculator, Minus, Receipt
 import { AppShell } from "@/components/app-shell";
 import { TableCard } from "@/components/data-table";
 import { Skeleton } from "@/components/skeleton";
-import { requireBranch } from "@/lib/auth";
-import { localDate, startOfLocalDay } from "@/lib/opening";
-import { prisma } from "@/lib/prisma";
-import { openBills } from "@/lib/settlement";
-import { countLowStock, listLowStock } from "@/lib/stock-report";
+import { requireBranch } from "@/lib/core/auth";
+import { localDate, startOfLocalDay } from "@/lib/core/dates";
+import { prisma } from "@/lib/core/prisma";
+import { openBills } from "@/lib/accounting/settlement";
+import { countLowStock, listLowStock } from "@/lib/stock/stock-report";
 
 async function DashboardData() {
   const { branch } = await requireBranch();
@@ -22,12 +22,24 @@ async function DashboardData() {
 
   const [sales, yesterdaySales, itemCount, lowRows, lowCount, overdue] = await Promise.all([
     prisma.document.aggregate({
-      where: { branchId: branch.id, type: { in: ["SALE", "POS_SALE"] }, status: "POSTED", date: { gte: start, lt: end } },
-      _sum: { total: true }, _count: { _all: true },
+      where: {
+        branchId: branch.id,
+        type: { in: ["SALE", "POS_SALE"] },
+        status: "POSTED",
+        date: { gte: start, lt: end },
+      },
+      _sum: { total: true },
+      _count: { _all: true },
     }),
     prisma.document.aggregate({
-      where: { branchId: branch.id, type: { in: ["SALE", "POS_SALE"] }, status: "POSTED", date: { gte: yesterdayStart, lt: yesterdayEnd } },
-      _sum: { total: true }, _count: { _all: true },
+      where: {
+        branchId: branch.id,
+        type: { in: ["SALE", "POS_SALE"] },
+        status: "POSTED",
+        date: { gte: yesterdayStart, lt: yesterdayEnd },
+      },
+      _sum: { total: true },
+      _count: { _all: true },
     }),
     prisma.item.count({ where: { active: true } }),
     listLowStock(prisma, everywhere, { skip: 0, take: 5 }),
@@ -45,12 +57,14 @@ async function DashboardData() {
   const lowStock = lowRows.map((r) => ({ id: r.id, name: r.name, stock: Number(r.stock), minimum: Number(r.minimum) }));
 
   const overdueRows = overdue.map((doc) => ({
-    number: doc.externalNo ?? doc.number, customer: doc.party,
+    number: doc.externalNo ?? doc.number,
+    customer: doc.party,
     days: Math.round((start.getTime() - (doc.dueDate?.getTime() ?? start.getTime())) / DAY),
     remaining: Number(doc.balance),
   }));
 
-  const rupiah = (value: number) => new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(value);
+  const rupiah = (value: number) =>
+    new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(value);
   const average = transactionCount > 0 ? rupiah(todayTotal / transactionCount) : "—";
 
   return (
@@ -60,7 +74,9 @@ async function DashboardData() {
         <div className="ipos-stat ipos-stat-featured">
           <div className="ipos-stat-top">
             <div className="ipos-stat-label">Penjualan hari ini</div>
-            <span className="ipos-stat-chip ipos-stat-chip-primary"><TrendingUp size={17} /></span>
+            <span className="ipos-stat-chip ipos-stat-chip-primary">
+              <TrendingUp size={17} />
+            </span>
           </div>
           <div className="ipos-stat-value">{rupiah(todayTotal)}</div>
           <div className="ipos-stat-note flex flex-wrap items-center gap-2">
@@ -68,9 +84,18 @@ async function DashboardData() {
               <span>Belum ada penjualan kemarin sebagai pembanding</span>
             ) : (
               <>
-                <span className={`ipos-stat-delta ${delta > 0 ? "ipos-stat-delta-up" : delta < 0 ? "ipos-stat-delta-down" : "ipos-stat-delta-flat"}`}>
-                  {delta > 0 ? <ArrowUpRight size={13} /> : delta < 0 ? <ArrowDownRight size={13} /> : <Minus size={13} />}
-                  {delta > 0 ? "+" : ""}{delta.toFixed(1).replace(".", ",")}%
+                <span
+                  className={`ipos-stat-delta ${delta > 0 ? "ipos-stat-delta-up" : delta < 0 ? "ipos-stat-delta-down" : "ipos-stat-delta-flat"}`}
+                >
+                  {delta > 0 ? (
+                    <ArrowUpRight size={13} />
+                  ) : delta < 0 ? (
+                    <ArrowDownRight size={13} />
+                  ) : (
+                    <Minus size={13} />
+                  )}
+                  {delta > 0 ? "+" : ""}
+                  {delta.toFixed(1).replace(".", ",")}%
                 </span>
                 <span>dibanding kemarin</span>
               </>
@@ -80,7 +105,9 @@ async function DashboardData() {
         <div className="ipos-stat">
           <div className="ipos-stat-top">
             <div className="ipos-stat-label">Transaksi hari ini</div>
-            <span className="ipos-stat-chip ipos-stat-chip-success"><Receipt size={16} /></span>
+            <span className="ipos-stat-chip ipos-stat-chip-success">
+              <Receipt size={16} />
+            </span>
           </div>
           <div className="ipos-stat-value ipos-stat-value-calm">{transactionCount.toLocaleString("id-ID")}</div>
           <div className="ipos-stat-note">Transaksi berhasil tercatat</div>
@@ -88,7 +115,9 @@ async function DashboardData() {
         <div className="ipos-stat">
           <div className="ipos-stat-top">
             <div className="ipos-stat-label">Rata-rata per transaksi</div>
-            <span className="ipos-stat-chip"><Calculator size={16} /></span>
+            <span className="ipos-stat-chip">
+              <Calculator size={16} />
+            </span>
           </div>
           <div className="ipos-stat-value ipos-stat-value-calm">{average}</div>
           <div className="ipos-stat-note">Berdasarkan transaksi hari ini</div>
@@ -96,9 +125,13 @@ async function DashboardData() {
         <div className="ipos-stat">
           <div className="ipos-stat-top">
             <div className="ipos-stat-label">Di bawah stok minimum</div>
-            <span className={`ipos-stat-chip ${lowCount ? "ipos-stat-chip-danger" : "ipos-stat-chip-success"}`}><AlertTriangle size={16} /></span>
+            <span className={`ipos-stat-chip ${lowCount ? "ipos-stat-chip-danger" : "ipos-stat-chip-success"}`}>
+              <AlertTriangle size={16} />
+            </span>
           </div>
-          <div className={`ipos-stat-value ipos-stat-value-calm ${lowCount ? "ipos-danger-text" : ""}`}>{lowCount.toLocaleString("id-ID")}</div>
+          <div className={`ipos-stat-value ipos-stat-value-calm ${lowCount ? "ipos-danger-text" : ""}`}>
+            {lowCount.toLocaleString("id-ID")}
+          </div>
           <div className="ipos-stat-note">Dari {itemCount.toLocaleString("id-ID")} item aktif</div>
         </div>
       </div>
@@ -109,7 +142,11 @@ async function DashboardData() {
           empty="Tidak ada item di bawah stok minimum."
           columns={[
             { header: "Item", cell: (item) => item.name },
-            { header: "Stok", className: "num", cell: (item) => <span className="ipos-danger-text">{item.stock}</span> },
+            {
+              header: "Stok",
+              className: "num",
+              cell: (item) => <span className="ipos-danger-text">{item.stock}</span>,
+            },
             { header: "Minimum", className: "num", cell: (item) => item.minimum },
           ]}
         />
@@ -130,7 +167,11 @@ async function DashboardData() {
 }
 
 export default function Home() {
-  return <AppShell active="/" title="Dashboard" description="Ringkasan aktivitas bisnis hari ini.">
-    <Suspense fallback={<Skeleton />}><DashboardData /></Suspense>
-  </AppShell>;
+  return (
+    <AppShell active="/" title="Dashboard" description="Ringkasan aktivitas bisnis hari ini.">
+      <Suspense fallback={<Skeleton />}>
+        <DashboardData />
+      </Suspense>
+    </AppShell>
+  );
 }

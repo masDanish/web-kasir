@@ -1,0 +1,11 @@
+.next
+src/generated
+prisma/migrations
+.agents
+.claude
+.windsurf
+docs
+*.md
+*.css
+package-lock.json
+skills-lock.json

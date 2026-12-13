@@ -2,9 +2,9 @@
 
 import { revalidatePath } from "next/cache";
 import type { Result } from "@/components/action-form";
-import { requirePermission } from "@/lib/auth";
-import { checkDiscount } from "@/lib/discount";
-import { prisma } from "@/lib/prisma";
+import { requirePermission } from "@/lib/core/auth";
+import { checkDiscount } from "@/lib/catalog/discount";
+import { prisma } from "@/lib/core/prisma";
 
 const MAX_LEVEL = 10; // sementara, cek batas level harga di iPOS
 const fail = (message: string): Result => ({ ok: false, message });

@@ -8,7 +8,9 @@ const t = SETTLE.piutang;
 export default function Page({ searchParams }: { searchParams: NewSP }) {
   return (
     <AppShell active={t.path} title={`${t.title} Baru`}>
-      <Suspense fallback={<Skeleton />}><SettlementNew side="piutang" searchParams={searchParams} /></Suspense>
+      <Suspense fallback={<Skeleton />}>
+        <SettlementNew side="piutang" searchParams={searchParams} />
+      </Suspense>
     </AppShell>
   );
 }

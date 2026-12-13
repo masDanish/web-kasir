@@ -1,4 +1,4 @@
-import { supplierOptions } from "@/lib/purchase-catalog";
+import { supplierOptions } from "@/lib/purchase/purchase-catalog";
 import { denied, purchaseContext, reply } from "../context";
 
 export async function GET(req: Request) {

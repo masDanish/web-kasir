@@ -6,13 +6,19 @@ import { AppShell } from "@/components/app-shell";
 import { TableCard } from "@/components/data-table";
 import { EditLink, RowActions } from "@/components/row-actions";
 import { Skeleton } from "@/components/skeleton";
-import { can, requirePermission } from "@/lib/auth";
-import { baseUnitOf, loadItem } from "@/lib/item";
+import { can, requirePermission } from "@/lib/core/auth";
+import { baseUnitOf, loadItem } from "@/lib/catalog/item";
 import { submit } from "./actions";
 
 type Raw = string | string[] | undefined;
 
-async function Isi({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ saved?: Raw }> }) {
+async function Isi({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ saved?: Raw }>;
+}) {
   const { user } = await requirePermission("item.view");
   const canUpdate = can(user.role.permissions, "item.update");
   const n = Number((await params).id);
@@ -25,14 +31,29 @@ async function Isi({ params, searchParams }: { params: Promise<{ id: string }>; 
 
   return (
     <div className="flex flex-col gap-4">
-      {saved && <p role="status" className="ipos-success">Satuan tersimpan.</p>}
+      {saved && (
+        <p role="status" className="ipos-success">
+          Satuan tersimpan.
+        </p>
+      )}
       <TableCard
         title={`Satuan dan barcode · ${item.code} ${item.name}`}
         rows={rows}
         empty="Belum ada satuan."
         columns={[
-          { header: "Satuan", cell: (u) => <>{u.unit.name}{base?.id === u.id && <span className="ipos-muted"> (dasar)</span>}</> },
-          { header: "Konversi", cell: (u) => (base?.id === u.id ? "1" : `1 ${u.unit.name} = ${num(u.conversion)} ${base?.unit.name ?? ""}`) },
+          {
+            header: "Satuan",
+            cell: (u) => (
+              <>
+                {u.unit.name}
+                {base?.id === u.id && <span className="ipos-muted"> (dasar)</span>}
+              </>
+            ),
+          },
+          {
+            header: "Konversi",
+            cell: (u) => (base?.id === u.id ? "1" : `1 ${u.unit.name} = ${num(u.conversion)} ${base?.unit.name ?? ""}`),
+          },
           { header: "Barcode", cell: (u) => <span className="font-mono">{u.barcode ?? "—"}</span> },
           { header: "Harga pokok", className: "num", cell: (u) => u.cost.toFixed(2) },
           { header: "Komisi", className: "num", cell: (u) => u.salesCommission.toFixed(2) },
@@ -55,7 +76,9 @@ async function Isi({ params, searchParams }: { params: Promise<{ id: string }>; 
         ]}
       />
       <p className="ipos-muted text-xs">
-        Satuan dasar selalu berkonversi 1 dan tidak bisa dihapus. Menjual 2 {rows.find((r) => base?.id !== r.id)?.unit.name ?? "satuan besar"} mengurangi stok sebanyak 2 × konversi dalam satuan dasar.
+        Satuan dasar selalu berkonversi 1 dan tidak bisa dihapus. Menjual 2{" "}
+        {rows.find((r) => base?.id !== r.id)?.unit.name ?? "satuan besar"} mengurangi stok sebanyak 2 × konversi dalam
+        satuan dasar.
       </p>
     </div>
   );
@@ -66,20 +89,36 @@ async function Heading({ params }: { params: Promise<{ id: string }> }) {
   const id = (await params).id;
   const links = (
     <div className="flex gap-2">
-      <Link href="/item" className="ipos-btn">Kembali ke daftar</Link>
-      {can(user.role.permissions, "item.update") && <Link href={`/item/${id}/satuan/baru`} className="ipos-btn ipos-btn-primary">Tambah satuan</Link>}
+      <Link href="/item" className="ipos-btn">
+        Kembali ke daftar
+      </Link>
+      {can(user.role.permissions, "item.update") && (
+        <Link href={`/item/${id}/satuan/baru`} className="ipos-btn ipos-btn-primary">
+          Tambah satuan
+        </Link>
+      )}
     </div>
   );
   return links;
 }
 
-export default function Page({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ saved?: Raw }> }) {
+export default function Page({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ saved?: Raw }>;
+}) {
   return (
     <AppShell
       active="/item"
       title="Satuan dan Barcode Item"
       description="Satuan konversi (pak, dus, pcs) dengan barcode tiap satuan."
-      actions={<Suspense fallback={null}><Heading params={params} /></Suspense>}
+      actions={
+        <Suspense fallback={null}>
+          <Heading params={params} />
+        </Suspense>
+      }
     >
       <Suspense fallback={<Skeleton />}>
         <Isi params={params} searchParams={searchParams} />

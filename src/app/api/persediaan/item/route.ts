@@ -1,4 +1,4 @@
-import { stockSearch } from "@/lib/stock-catalog";
+import { stockSearch } from "@/lib/stock/stock-catalog";
 import { denied, reply } from "../../pembelian/context";
 import { readWarehouse, stockContext } from "../context";
 

@@ -2,9 +2,9 @@ import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { AppShell } from "@/components/app-shell";
 import { Skeleton } from "@/components/skeleton";
-import { can, requirePermission } from "@/lib/auth";
-import { localDate } from "@/lib/opening";
-import { prisma } from "@/lib/prisma";
+import { can, requirePermission } from "@/lib/core/auth";
+import { localDate } from "@/lib/core/dates";
+import { prisma } from "@/lib/core/prisma";
 import { PurchaseEditor } from "../../../editor";
 import { editorLines, editorTerms, editorWarehouses, pageId, receiveLines } from "../../../editor-data";
 import { saveFaktur } from "../../actions";
@@ -24,18 +24,35 @@ async function Isi({ params }: { params: Params }) {
   if (d.status !== "DRAFT") redirect(`/pembelian/faktur/${id}`);
   const warehouses = await editorWarehouses(branch.id, d.warehouseId);
   return (
-    <PurchaseEditor id={d.id} order={d.source && { id: d.source.id, number: d.source.number }} basePath="/pembelian/faktur" warehouses={warehouses} today={localDate(new Date(), branch.timezone)} save={saveFaktur} history={can(user.role.permissions, "pembelian.view")}
+    <PurchaseEditor
+      id={d.id}
+      order={d.source && { id: d.source.id, number: d.source.number }}
+      basePath="/pembelian/faktur"
+      warehouses={warehouses}
+      today={localDate(new Date(), branch.timezone)}
+      save={saveFaktur}
+      history={can(user.role.permissions, "pembelian.view")}
       initial={{
-        supplier: d.supplier, warehouseId: d.warehouseId ?? warehouses[0]?.id ?? 0, date: localDate(d.date, branch.timezone), dueDate: d.dueDate ? localDate(d.dueDate, branch.timezone) : "", note: d.note ?? "",
-        ...editorTerms(d), lines: d.source ? await receiveLines(branch.id, d.source.lines, d.lines) : await editorLines(branch.id, d.lines),
-      }} />
+        supplier: d.supplier,
+        warehouseId: d.warehouseId ?? warehouses[0]?.id ?? 0,
+        date: localDate(d.date, branch.timezone),
+        dueDate: d.dueDate ? localDate(d.dueDate, branch.timezone) : "",
+        note: d.note ?? "",
+        ...editorTerms(d),
+        lines: d.source
+          ? await receiveLines(branch.id, d.source.lines, d.lines)
+          : await editorLines(branch.id, d.lines),
+      }}
+    />
   );
 }
 
 export default function Page({ params }: { params: Params }) {
   return (
     <AppShell active="/pembelian/faktur" title="Ubah Draf Faktur">
-      <Suspense fallback={<Skeleton />}><Isi params={params} /></Suspense>
+      <Suspense fallback={<Skeleton />}>
+        <Isi params={params} />
+      </Suspense>
     </AppShell>
   );
 }

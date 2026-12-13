@@ -2,8 +2,8 @@ import { notFound } from "next/navigation";
 import { Skeleton } from "@/components/skeleton";
 import { Suspense } from "react";
 import { AppShell } from "@/components/app-shell";
-import { requirePermission } from "@/lib/auth";
-import { loadAssembly } from "@/lib/item-assembly";
+import { requirePermission } from "@/lib/core/auth";
+import { loadAssembly } from "@/lib/catalog/item-assembly";
 import { ComponentForm } from "../../form";
 
 type P = Promise<{ id: string; componentId: string }>;

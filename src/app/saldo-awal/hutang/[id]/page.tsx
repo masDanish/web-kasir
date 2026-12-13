@@ -7,7 +7,9 @@ import { DebtDetail } from "../../debts";
 export default function Page({ params }: { params: Params }) {
   return (
     <AppShell active="/saldo-awal/hutang" title="Rincian Saldo Awal Hutang">
-      <Suspense fallback={<Skeleton />}><DebtDetail side="hutang" params={params} /></Suspense>
+      <Suspense fallback={<Skeleton />}>
+        <DebtDetail side="hutang" params={params} />
+      </Suspense>
     </AppShell>
   );
 }

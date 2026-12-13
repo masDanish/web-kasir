@@ -19,9 +19,7 @@ export const metadata: Metadata = {
   description: "Sistem informasi penjualan, persediaan, dan akuntansi.",
 };
 
-export default function RootLayout({
-  children,
-}: LayoutProps<"/">) {
+export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="id"

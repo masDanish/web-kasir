@@ -5,9 +5,9 @@ import { PageIntro } from "@/components/page-intro";
 import { Skeleton } from "@/components/skeleton";
 import Link from "next/link";
 import { Pencil } from "lucide-react";
-import { requirePermission } from "@/lib/auth";
-import { defaultFormat, TYPES } from "@/lib/numbering";
-import { prisma } from "@/lib/prisma";
+import { requirePermission } from "@/lib/core/auth";
+import { defaultFormat, TYPES } from "@/lib/core/numbering";
+import { prisma } from "@/lib/core/prisma";
 
 const RESET_LABEL: Record<string, string> = { MONTHLY: "Bulanan", YEARLY: "Tahunan" };
 
@@ -15,14 +15,28 @@ async function Isi() {
   const { branch, user } = await requirePermission("nomor.view");
   const saved = await prisma.numberFormat.findMany({ where: { branchId: branch.id } });
   const canUpdate = user.role.permissions.includes("*") || user.role.permissions.includes("nomor.update");
-  const rows = TYPES.map(([code, label], i) => ({ id: i + 1, label, f: saved.find((s) => s.code === code) ?? defaultFormat(code) }));
+  const rows = TYPES.map(([code, label], i) => ({
+    id: i + 1,
+    label,
+    f: saved.find((s) => s.code === code) ?? defaultFormat(code),
+  }));
 
   return (
     <div className="flex flex-col gap-5">
       <PageIntro
         title="Format nomor transaksi"
-        note={<>Berlaku untuk cabang <strong>{branch.name}</strong>.</>}
-        action={canUpdate ? <Link href="/nomor/edit" className="ipos-btn ipos-btn-primary"><Pencil size={15} /> Ubah format</Link> : null}
+        note={
+          <>
+            Berlaku untuk cabang <strong>{branch.name}</strong>.
+          </>
+        }
+        action={
+          canUpdate ? (
+            <Link href="/nomor/edit" className="ipos-btn ipos-btn-primary">
+              <Pencil size={15} /> Ubah format
+            </Link>
+          ) : null
+        }
       />
       <TableCard
         rows={rows}
@@ -40,7 +54,9 @@ async function Isi() {
 export default function Page() {
   return (
     <AppShell active="/nomor" title="Nomor Transaksi" description="Atur format penomoran dokumen untuk cabang aktif.">
-      <Suspense fallback={<Skeleton />}><Isi /></Suspense>
+      <Suspense fallback={<Skeleton />}>
+        <Isi />
+      </Suspense>
     </AppShell>
   );
 }

@@ -2,10 +2,10 @@
 
 import { revalidatePath } from "next/cache";
 import type { Result } from "@/components/action-form";
-import { requirePermission } from "@/lib/auth";
-import { deleteDisplayType, parseDisplayType, saveDisplayType } from "@/lib/display-types";
-import { PosError } from "@/lib/pos-pricing";
-import { prisma } from "@/lib/prisma";
+import { requirePermission } from "@/lib/core/auth";
+import { deleteDisplayType, parseDisplayType, saveDisplayType } from "@/lib/pos/display-types";
+import { PosError } from "@/lib/pos/pos-pricing";
+import { prisma } from "@/lib/core/prisma";
 
 export async function submitDisplay(_prev: Result, form: FormData): Promise<Result> {
   const id = String(form.get("id") ?? "");

@@ -1,6 +1,6 @@
 import "dotenv/config";
 import bcrypt from "bcryptjs";
-import { prisma } from "../src/lib/prisma";
+import { prisma } from "../src/lib/core/prisma";
 
 async function main() {
   const password = process.env.SEED_ADMIN_PASSWORD;
@@ -12,7 +12,7 @@ async function main() {
     create: { code: "UTM", name: "Cabang Utama" },
   });
 
-    await prisma.warehouse.upsert({
+  await prisma.warehouse.upsert({
     where: { code: "GD" },
     update: {},
     create: { code: "GD", name: "Gudang Utama", branchId: branch.id },

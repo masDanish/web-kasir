@@ -8,7 +8,9 @@ const t = SETTLE.piutang;
 export default function Page({ params }: { params: Params }) {
   return (
     <AppShell active={t.path} title={`Rincian ${t.title}`}>
-      <Suspense fallback={<Skeleton />}><SettlementDetail side="piutang" params={params} /></Suspense>
+      <Suspense fallback={<Skeleton />}>
+        <SettlementDetail side="piutang" params={params} />
+      </Suspense>
     </AppShell>
   );
 }

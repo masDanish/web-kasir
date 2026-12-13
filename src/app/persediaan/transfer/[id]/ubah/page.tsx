@@ -8,7 +8,9 @@ const kind = KINDS.TRANSFER;
 export default function Page({ params }: { params: Params }) {
   return (
     <AppShell active={kind.path} title={`Ubah Draf ${kind.title}`}>
-      <Suspense fallback={<Skeleton />}><DocEdit type="TRANSFER" params={params} /></Suspense>
+      <Suspense fallback={<Skeleton />}>
+        <DocEdit type="TRANSFER" params={params} />
+      </Suspense>
     </AppShell>
   );
 }

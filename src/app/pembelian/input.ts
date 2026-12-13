@@ -18,5 +18,10 @@ export function readPrice(text: string): string | null {
 }
 
 /** "12500.00" menjadi "12500", "12500.50" menjadi "12500,5", supaya enak diubah. */
-export const editable = (v: string) => v.replace(/\.?0+$/, (m) => (m.startsWith(".") ? "" : m)).replace(/(\.\d)0$/, "$1").replace(".", ",");
-export const rupiah = (v: string | undefined) => (v === undefined ? "…" : Number(v).toLocaleString("id-ID", { maximumFractionDigits: 2 }));
+export const editable = (v: string) =>
+  v
+    .replace(/\.?0+$/, (m) => (m.startsWith(".") ? "" : m))
+    .replace(/(\.\d)0$/, "$1")
+    .replace(".", ",");
+export const rupiah = (v: string | undefined) =>
+  v === undefined ? "…" : Number(v).toLocaleString("id-ID", { maximumFractionDigits: 2 });

@@ -8,7 +8,9 @@ const k = CASH_PAGE.TRANSFER;
 export default function Page() {
   return (
     <AppShell active={k.path} title={k.add}>
-      <Suspense fallback={<Skeleton />}><CashNew type="TRANSFER" /></Suspense>
+      <Suspense fallback={<Skeleton />}>
+        <CashNew type="TRANSFER" />
+      </Suspense>
     </AppShell>
   );
 }

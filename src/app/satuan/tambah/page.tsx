@@ -4,5 +4,9 @@ import { SimpleMasterEditor } from "@/components/simple-master-editor";
 import { submit } from "../actions";
 
 export default function Page() {
-  return <Suspense fallback={<Skeleton />}><SimpleMasterEditor model="unit" action={submit} /></Suspense>;
+  return (
+    <Suspense fallback={<Skeleton />}>
+      <SimpleMasterEditor model="unit" action={submit} />
+    </Suspense>
+  );
 }

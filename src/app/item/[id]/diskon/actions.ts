@@ -4,10 +4,10 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { Result } from "@/components/action-form";
 import { Prisma } from "@/generated/prisma/client";
-import { requirePermission } from "@/lib/auth";
-import { checkDiscount } from "@/lib/discount";
-import { idOrNull } from "@/lib/item";
-import { prisma } from "@/lib/prisma";
+import { requirePermission } from "@/lib/core/auth";
+import { checkDiscount } from "@/lib/catalog/discount";
+import { idOrNull } from "@/lib/catalog/item";
+import { prisma } from "@/lib/core/prisma";
 
 const fail = (message: string): Result => ({ ok: false, message });
 const errCode = (e: unknown) => (e as { code?: string }).code;
@@ -44,7 +44,8 @@ export async function submit(_prev: Result, form: FormData): Promise<Result> {
     if (bad) return fail(bad);
 
     const minQty = String(form.get("minQty") || "1").trim();
-    if (!/^\d{1,10}(\.\d{1,4})?$/.test(minQty) || new D(minQty).lte(0)) return fail("Mulai jumlah harus angka lebih dari 0.");
+    if (!/^\d{1,10}(\.\d{1,4})?$/.test(minQty) || new D(minQty).lte(0))
+      return fail("Mulai jumlah harus angka lebih dari 0.");
 
     const groupId = existing ? existing.groupId : idOrNull(form.get("groupId"));
     if (!groupId) return fail("Grup pelanggan wajib dipilih.");

@@ -2,8 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import type { Result } from "@/components/action-form";
-import { parseMoneyInput, readVoidReason } from "@/lib/purchase";
-import { parseSalesReturn, postSalesReturn, voidSalesReturn } from "@/lib/sales-return";
+import { parseMoneyInput, readVoidReason } from "@/lib/purchase/purchase";
+import { parseSalesReturn, postSalesReturn, voidSalesReturn } from "@/lib/sales/sales-return";
 import type { SaveResult } from "../../pembelian/editor";
 import { readId, toResult } from "../../pembelian/run";
 import { runSales } from "../run";

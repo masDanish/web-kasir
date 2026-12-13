@@ -8,9 +8,9 @@ import { AddLink } from "@/components/page-intro";
 import { EditLink, RowActions } from "@/components/row-actions";
 import { StatusBadge } from "@/components/status-badge";
 import { Field, inputClass } from "@/components/field";
-import { can, requirePermission } from "@/lib/auth";
-import { pageInfo, readParams, type SP } from "@/lib/paging";
-import { prisma } from "@/lib/prisma";
+import { can, requirePermission } from "@/lib/core/auth";
+import { pageInfo, readParams, type SP } from "@/lib/core/paging";
+import { prisma } from "@/lib/core/prisma";
 import { submit } from "./actions";
 
 export async function Isi({ searchParams, formOnly = false }: { searchParams: SP; formOnly?: boolean }) {
@@ -34,7 +34,15 @@ export async function Isi({ searchParams, formOnly = false }: { searchParams: SP
     take: info.take,
   });
   const editing = edit && canUpdate ? await prisma.region.findUnique({ where: { id: edit } }) : null;
-  if (formOnly && edit && !editing) return <div className="ipos-card ipos-card-body">Data tidak ditemukan atau tidak dapat diubah. <Link href="/wilayah" className="ipos-link">Kembali ke daftar</Link></div>;
+  if (formOnly && edit && !editing)
+    return (
+      <div className="ipos-card ipos-card-body">
+        Data tidak ditemukan atau tidak dapat diubah.{" "}
+        <Link href="/wilayah" className="ipos-link">
+          Kembali ke daftar
+        </Link>
+      </div>
+    );
   const parents = await prisma.region.findMany({
     where: { parentId: null, active: true, id: { not: editing?.id ?? 0 } },
     orderBy: { name: "asc" },
@@ -56,7 +64,9 @@ export async function Isi({ searchParams, formOnly = false }: { searchParams: SP
                 <select name="parentId" defaultValue={editing?.parentId ?? ""} className={inputClass}>
                   <option value="">(Wilayah utama)</option>
                   {parents.map((p) => (
-                    <option key={p.id} value={p.id}>{p.name}</option>
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
                   ))}
                 </select>
               </Field>
@@ -66,49 +76,54 @@ export async function Isi({ searchParams, formOnly = false }: { searchParams: SP
       )}
 
       {!formOnly && (
-      <DataTable
-        basePath="/wilayah"
-        q={q}
-        total={total}
-        current={info.current}
-        pages={info.pages}
-        rows={rows}
-        action={canCreate ? <AddLink href="/wilayah/tambah" label="Tambah Wilayah" /> : null}
-        columns={[
-          { header: "Nama", cell: (r) => r.name },
-          { header: "Induk", cell: (r) => r.parent?.name ?? "-" },
-          {
-            header: "Status",
-            className: "ipos-status-column",
-            cell: (r) => (
-              <div className="ipos-status-cell">
-                <StatusBadge active={r.active} />
-                {canUpdate && (
-                  <ActionForm action={submit} label={r.active ? "Nonaktifkan" : "Aktifkan"} switchToggle active={r.active}>
-                    <input type="hidden" name="intent" value="toggle" />
-                    <input type="hidden" name="id" value={r.id} />
-                  </ActionForm>
-                )}
-              </div>
-            ),
-          },
-          {
-            header: "Aksi",
-            className: "text-right",
-            cell: (r) => (
-              <RowActions>
-                {canUpdate && <EditLink href={`/wilayah/${r.id}/edit`} />}
-                {canDelete && (
-                  <ActionForm action={submit} label="Hapus" iconOnly itemKind="Wilayah" itemName={r.name}>
-                    <input type="hidden" name="intent" value="delete" />
-                    <input type="hidden" name="id" value={r.id} />
-                  </ActionForm>
-                )}
-              </RowActions>
-            ),
-          },
-        ]}
-      />
+        <DataTable
+          basePath="/wilayah"
+          q={q}
+          total={total}
+          current={info.current}
+          pages={info.pages}
+          rows={rows}
+          action={canCreate ? <AddLink href="/wilayah/tambah" label="Tambah Wilayah" /> : null}
+          columns={[
+            { header: "Nama", cell: (r) => r.name },
+            { header: "Induk", cell: (r) => r.parent?.name ?? "-" },
+            {
+              header: "Status",
+              className: "ipos-status-column",
+              cell: (r) => (
+                <div className="ipos-status-cell">
+                  <StatusBadge active={r.active} />
+                  {canUpdate && (
+                    <ActionForm
+                      action={submit}
+                      label={r.active ? "Nonaktifkan" : "Aktifkan"}
+                      switchToggle
+                      active={r.active}
+                    >
+                      <input type="hidden" name="intent" value="toggle" />
+                      <input type="hidden" name="id" value={r.id} />
+                    </ActionForm>
+                  )}
+                </div>
+              ),
+            },
+            {
+              header: "Aksi",
+              className: "text-right",
+              cell: (r) => (
+                <RowActions>
+                  {canUpdate && <EditLink href={`/wilayah/${r.id}/edit`} />}
+                  {canDelete && (
+                    <ActionForm action={submit} label="Hapus" iconOnly itemKind="Wilayah" itemName={r.name}>
+                      <input type="hidden" name="intent" value="delete" />
+                      <input type="hidden" name="id" value={r.id} />
+                    </ActionForm>
+                  )}
+                </RowActions>
+              ),
+            },
+          ]}
+        />
       )}
     </div>
   );

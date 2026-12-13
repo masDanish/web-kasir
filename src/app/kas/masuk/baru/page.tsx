@@ -8,7 +8,9 @@ const k = CASH_PAGE.IN;
 export default function Page() {
   return (
     <AppShell active={k.path} title={k.add}>
-      <Suspense fallback={<Skeleton />}><CashNew type="IN" /></Suspense>
+      <Suspense fallback={<Skeleton />}>
+        <CashNew type="IN" />
+      </Suspense>
     </AppShell>
   );
 }

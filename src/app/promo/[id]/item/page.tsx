@@ -6,9 +6,9 @@ import { AppShell } from "@/components/app-shell";
 import { TableCard } from "@/components/data-table";
 import { RowActions } from "@/components/row-actions";
 import { Skeleton } from "@/components/skeleton";
-import { can, requirePermission } from "@/lib/auth";
-import { applyDiscount, parseDiscount, roundMoney } from "@/lib/pricing";
-import { prisma } from "@/lib/prisma";
+import { can, requirePermission } from "@/lib/core/auth";
+import { applyDiscount, parseDiscount, roundMoney } from "@/lib/catalog/pricing";
+import { prisma } from "@/lib/core/prisma";
 import { submit } from "./actions";
 
 type Raw = string | string[] | undefined;
@@ -26,18 +26,25 @@ async function Isi({ params, searchParams }: { params: P; searchParams: Promise<
   const { user } = await requirePermission("promo.view");
   const canUpdate = can(user.role.permissions, "promo.update");
   const n = Number((await params).id);
-  const promo = Number.isInteger(n) && n > 0
-    ? await prisma.promo.findUnique({
-        where: { id: n },
-        include: { items: { include: { item: true, itemUnit: { include: { unit: true } } }, orderBy: { id: "asc" } } },
-      })
-    : null;
+  const promo =
+    Number.isInteger(n) && n > 0
+      ? await prisma.promo.findUnique({
+          where: { id: n },
+          include: {
+            items: { include: { item: true, itemUnit: { include: { unit: true } } }, orderBy: { id: "asc" } },
+          },
+        })
+      : null;
   if (!promo) notFound();
   const saved = (await searchParams).saved === "1";
 
   return (
     <div className="flex flex-col gap-4">
-      {saved && <p role="status" className="ipos-success">Item ditambahkan ke promo.</p>}
+      {saved && (
+        <p role="status" className="ipos-success">
+          Item ditambahkan ke promo.
+        </p>
+      )}
       <TableCard
         title={`Item pada promo ${promo.name}`}
         rows={promo.items}
@@ -51,19 +58,28 @@ async function Isi({ params, searchParams }: { params: P; searchParams: Promise<
           {
             header: "Aksi",
             className: "text-right",
-            cell: (r) => canUpdate && (
-              <RowActions>
-                <ActionForm action={submit} label="Keluarkan" iconOnly itemKind="item dari promo" confirmMessage="Item ini tidak lagi mendapat diskon dari promo ini.">
-                  <input type="hidden" name="intent" value="delete" />
-                  <input type="hidden" name="id" value={r.id} />
-                  <input type="hidden" name="promoId" value={promo.id} />
-                </ActionForm>
-              </RowActions>
-            ),
+            cell: (r) =>
+              canUpdate && (
+                <RowActions>
+                  <ActionForm
+                    action={submit}
+                    label="Keluarkan"
+                    iconOnly
+                    itemKind="item dari promo"
+                    confirmMessage="Item ini tidak lagi mendapat diskon dari promo ini."
+                  >
+                    <input type="hidden" name="intent" value="delete" />
+                    <input type="hidden" name="id" value={r.id} />
+                    <input type="hidden" name="promoId" value={promo.id} />
+                  </ActionForm>
+                </RowActions>
+              ),
           },
         ]}
       />
-      <p className="ipos-muted text-xs">Promo yang aktif mengalahkan diskon grup dan diskon item. Bila beberapa promo cocok, prioritas terbesar dipakai.</p>
+      <p className="ipos-muted text-xs">
+        Promo yang aktif mengalahkan diskon grup dan diskon item. Bila beberapa promo cocok, prioritas terbesar dipakai.
+      </p>
     </div>
   );
 }
@@ -73,8 +89,14 @@ async function Heading({ params }: { params: P }) {
   const id = (await params).id;
   return (
     <div className="flex gap-2">
-      <Link href="/promo" className="ipos-btn">Kembali ke daftar promo</Link>
-      {can(user.role.permissions, "promo.update") && <Link href={`/promo/${id}/item/baru`} className="ipos-btn ipos-btn-primary">Tambah item</Link>}
+      <Link href="/promo" className="ipos-btn">
+        Kembali ke daftar promo
+      </Link>
+      {can(user.role.permissions, "promo.update") && (
+        <Link href={`/promo/${id}/item/baru`} className="ipos-btn ipos-btn-primary">
+          Tambah item
+        </Link>
+      )}
     </div>
   );
 }
@@ -85,7 +107,11 @@ export default function Page({ params, searchParams }: { params: P; searchParams
       active="/promo"
       title="Item Promo"
       description="Item yang ikut promo beserta diskonnya."
-      actions={<Suspense fallback={null}><Heading params={params} /></Suspense>}
+      actions={
+        <Suspense fallback={null}>
+          <Heading params={params} />
+        </Suspense>
+      }
     >
       <Suspense fallback={<Skeleton />}>
         <Isi params={params} searchParams={searchParams} />

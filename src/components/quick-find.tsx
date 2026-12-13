@@ -107,73 +107,93 @@ export function QuickFind() {
 
   return (
     <>
-      <button type="button" className="ipos-search-trigger" onClick={() => setOpen(true)} aria-label="Cari item (Ctrl+K)">
+      <button
+        type="button"
+        className="ipos-search-trigger"
+        onClick={() => setOpen(true)}
+        aria-label="Cari item (Ctrl+K)"
+      >
         <Search size={15} />
         <span>Cari item...</span>
         <kbd className="ipos-kbd">Ctrl K</kbd>
       </button>
 
-      {open && createPortal(
-        <div className="ipos-palette-overlay" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) close(); }}>
-          <div className="ipos-palette" role="dialog" aria-modal="true" aria-label="Cari item">
-            <div className="ipos-palette-input">
-              <Search size={18} />
-              <input
-                ref={inputRef}
-                value={q}
-                onChange={(e) => {
-                  setQ(e.target.value);
-                  setItems([]);
-                  setState("idle");
-                }}
-                onKeyDown={onInputKey}
-                placeholder="Kode, nama, atau barcode item"
-                maxLength={100}
-                role="combobox"
-                aria-expanded={items.length > 0}
-                aria-controls={listId}
-                aria-activedescendant={items[cursor] ? `${listId}-${cursor}` : undefined}
-                aria-label="Cari item"
-              />
-              <kbd className="ipos-kbd">Esc</kbd>
+      {open &&
+        createPortal(
+          <div
+            className="ipos-palette-overlay"
+            role="presentation"
+            onMouseDown={(e) => {
+              if (e.target === e.currentTarget) close();
+            }}
+          >
+            <div className="ipos-palette" role="dialog" aria-modal="true" aria-label="Cari item">
+              <div className="ipos-palette-input">
+                <Search size={18} />
+                <input
+                  ref={inputRef}
+                  value={q}
+                  onChange={(e) => {
+                    setQ(e.target.value);
+                    setItems([]);
+                    setState("idle");
+                  }}
+                  onKeyDown={onInputKey}
+                  placeholder="Kode, nama, atau barcode item"
+                  maxLength={100}
+                  role="combobox"
+                  aria-expanded={items.length > 0}
+                  aria-controls={listId}
+                  aria-activedescendant={items[cursor] ? `${listId}-${cursor}` : undefined}
+                  aria-label="Cari item"
+                />
+                <kbd className="ipos-kbd">Esc</kbd>
+              </div>
+
+              {!query && <p className="ipos-palette-hint">Ketik kode, nama, atau barcode untuk mencari item.</p>}
+              {query && state === "loading" && items.length === 0 && (
+                <p className="ipos-palette-hint">Mencari item...</p>
+              )}
+              {state === "error" && <p className="ipos-palette-hint">Pencarian gagal. Coba lagi.</p>}
+              {query && state === "idle" && items.length === 0 && (
+                <p className="ipos-palette-hint">Tidak ada item yang cocok.</p>
+              )}
+
+              {items.length > 0 && (
+                <ul className="ipos-palette-list" id={listId} role="listbox">
+                  {items.map((it, i) => (
+                    <li key={it.itemId} id={`${listId}-${i}`} role="option" aria-selected={i === cursor}>
+                      <button
+                        type="button"
+                        className="ipos-palette-row ipos-palette-button"
+                        data-active={i === cursor}
+                        onMouseEnter={() => setCursor(i)}
+                        onClick={() => choose(it)}
+                      >
+                        <ItemImage itemId={it.itemId} version={it.imageVersion} name={it.name} size={34} />
+                        <span style={{ minWidth: 0, flex: 1, textAlign: "left" }}>
+                          <strong>{it.name}</strong>
+                          <small>
+                            <span className="font-mono">{it.code}</span> · {TYPE[it.type] ?? it.type} ·{" "}
+                            {it.scannedUnit ?? it.baseUnit ?? "-"}
+                            {it.rank === "barcode" && " · cocok barcode"}
+                          </small>
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+              <div className="ipos-palette-foot">
+                <span>↑↓ pilih</span>
+                <span>Enter buka di daftar item</span>
+              </div>
             </div>
-
-            {!query && <p className="ipos-palette-hint">Ketik kode, nama, atau barcode untuk mencari item.</p>}
-            {query && state === "loading" && items.length === 0 && <p className="ipos-palette-hint">Mencari item...</p>}
-            {state === "error" && <p className="ipos-palette-hint">Pencarian gagal. Coba lagi.</p>}
-            {query && state === "idle" && items.length === 0 && <p className="ipos-palette-hint">Tidak ada item yang cocok.</p>}
-
-            {items.length > 0 && (
-              <ul className="ipos-palette-list" id={listId} role="listbox">
-                {items.map((it, i) => (
-                  <li key={it.itemId} id={`${listId}-${i}`} role="option" aria-selected={i === cursor}>
-                    <button
-                      type="button"
-                      className="ipos-palette-row ipos-palette-button"
-                      data-active={i === cursor}
-                      onMouseEnter={() => setCursor(i)}
-                      onClick={() => choose(it)}
-                    >
-                      <ItemImage itemId={it.itemId} version={it.imageVersion} name={it.name} size={34} />
-                      <span style={{ minWidth: 0, flex: 1, textAlign: "left" }}>
-                        <strong>{it.name}</strong>
-                        <small>
-                          <span className="font-mono">{it.code}</span> · {TYPE[it.type] ?? it.type} · {it.scannedUnit ?? it.baseUnit ?? "-"}
-                          {it.rank === "barcode" && " · cocok barcode"}
-                        </small>
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-
-            <div className="ipos-palette-foot"><span>↑↓ pilih</span><span>Enter buka di daftar item</span></div>
-          </div>
-        </div>,
-        // di-portal ke body: topbar memakai backdrop-filter sehingga elemen fixed di dalamnya terkurung
-        document.body,
-      )}
+          </div>,
+          // di-portal ke body: topbar memakai backdrop-filter sehingga elemen fixed di dalamnya terkurung
+          document.body,
+        )}
     </>
   );
 }

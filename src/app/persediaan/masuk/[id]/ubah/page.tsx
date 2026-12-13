@@ -8,7 +8,9 @@ const kind = KINDS.ITEM_IN;
 export default function Page({ params }: { params: Params }) {
   return (
     <AppShell active={kind.path} title={`Ubah Draf ${kind.title}`}>
-      <Suspense fallback={<Skeleton />}><DocEdit type="ITEM_IN" params={params} /></Suspense>
+      <Suspense fallback={<Skeleton />}>
+        <DocEdit type="ITEM_IN" params={params} />
+      </Suspense>
     </AppShell>
   );
 }

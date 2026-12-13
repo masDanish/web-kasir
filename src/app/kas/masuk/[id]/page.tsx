@@ -9,7 +9,9 @@ const k = CASH_PAGE.IN;
 export default function Page({ params }: { params: Params }) {
   return (
     <AppShell active={k.path} title={`Rincian ${k.title}`}>
-      <Suspense fallback={<Skeleton />}><CashDetail type="IN" params={params} /></Suspense>
+      <Suspense fallback={<Skeleton />}>
+        <CashDetail type="IN" params={params} />
+      </Suspense>
     </AppShell>
   );
 }

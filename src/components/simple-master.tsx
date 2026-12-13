@@ -3,13 +3,24 @@ import { DataTable } from "@/components/data-table";
 import { AddLink } from "@/components/page-intro";
 import { EditLink, RowActions } from "@/components/row-actions";
 import { StatusBadge } from "@/components/status-badge";
-import { can, requirePermission } from "@/lib/auth";
-import { pageInfo, readParams, type SP } from "@/lib/paging";
-import { countSimple, listSimple, SIMPLE, type SimpleModel } from "@/lib/simple-master";
+import { can, requirePermission } from "@/lib/core/auth";
+import { pageInfo, readParams, type SP } from "@/lib/core/paging";
+import { countSimple, listSimple, SIMPLE, type SimpleModel } from "@/lib/core/simple-master";
 
-type Action = (prev: import("@/components/action-form").Result, data: FormData) => Promise<import("@/components/action-form").Result>;
+type Action = (
+  prev: import("@/components/action-form").Result,
+  data: FormData,
+) => Promise<import("@/components/action-form").Result>;
 
-export async function SimpleMaster({ model, action, searchParams }: { model: SimpleModel; action: Action; searchParams: SP }) {
+export async function SimpleMaster({
+  model,
+  action,
+  searchParams,
+}: {
+  model: SimpleModel;
+  action: Action;
+  searchParams: SP;
+}) {
   const cfg = SIMPLE[model];
   const { user } = await requirePermission(`${cfg.permission}.view`);
   const perms = user.role.permissions;
@@ -40,7 +51,12 @@ export async function SimpleMaster({ model, action, searchParams }: { model: Sim
             <div className="ipos-status-cell">
               <StatusBadge active={r.active} />
               {canUpdate && (
-                <ActionForm action={action} label={r.active ? "Nonaktifkan" : "Aktifkan"} switchToggle active={r.active}>
+                <ActionForm
+                  action={action}
+                  label={r.active ? "Nonaktifkan" : "Aktifkan"}
+                  switchToggle
+                  active={r.active}
+                >
                   <input type="hidden" name="intent" value="toggle" />
                   <input type="hidden" name="id" value={r.id} />
                 </ActionForm>

@@ -6,9 +6,9 @@ import { AppShell } from "@/components/app-shell";
 import { TableCard } from "@/components/data-table";
 import { PageIntro } from "@/components/page-intro";
 import { Skeleton } from "@/components/skeleton";
-import { requirePermission } from "@/lib/auth";
-import { ACCOUNT_KEYS } from "@/lib/account-keys";
-import { prisma } from "@/lib/prisma";
+import { requirePermission } from "@/lib/core/auth";
+import { ACCOUNT_KEYS } from "@/lib/accounting/account-keys";
+import { prisma } from "@/lib/core/prisma";
 import { save } from "./actions";
 
 export async function Isi({ formOnly = false }: { formOnly?: boolean }) {
@@ -22,11 +22,19 @@ export async function Isi({ formOnly = false }: { formOnly?: boolean }) {
   const current = new Map(mappings.map((m) => [m.key, m.account]));
   const groups = [...new Set(ACCOUNT_KEYS.map((k) => k.group))];
   const filled = ACCOUNT_KEYS.filter((k) => current.has(k.key)).length;
-  const summary = <>Cabang <strong>{branch.name}</strong>. Terisi {filled} dari {ACCOUNT_KEYS.length} pengaturan.</>;
+  const summary = (
+    <>
+      Cabang <strong>{branch.name}</strong>. Terisi {filled} dari {ACCOUNT_KEYS.length} pengaturan.
+    </>
+  );
 
   const tables = (editable: boolean) => (
     <div className="flex flex-col gap-5">
-      <datalist id="daftar-akun-detail">{accounts.map((a) => <option key={a.id} value={a.code} label={a.name} />)}</datalist>
+      <datalist id="daftar-akun-detail">
+        {accounts.map((a) => (
+          <option key={a.id} value={a.code} label={a.name} />
+        ))}
+      </datalist>
       {groups.map((g) => (
         <TableCard
           key={g}
@@ -40,9 +48,24 @@ export async function Isi({ formOnly = false }: { formOnly?: boolean }) {
               cell: (k) => {
                 const acc = current.get(k.key);
                 if (editable) {
-                  return <input name={`k_${k.key}`} list="daftar-akun-detail" defaultValue={acc?.code ?? ""} aria-label={`${g} ${k.label}`} placeholder="Cari kode akun" className="ipos-input max-w-xs" />;
+                  return (
+                    <input
+                      name={`k_${k.key}`}
+                      list="daftar-akun-detail"
+                      defaultValue={acc?.code ?? ""}
+                      aria-label={`${g} ${k.label}`}
+                      placeholder="Cari kode akun"
+                      className="ipos-input max-w-xs"
+                    />
+                  );
                 }
-                return acc ? <span><strong>{acc.code}</strong> · {acc.name}</span> : <span className="ipos-muted">Belum diatur</span>;
+                return acc ? (
+                  <span>
+                    <strong>{acc.code}</strong> · {acc.name}
+                  </span>
+                ) : (
+                  <span className="ipos-muted">Belum diatur</span>
+                );
               },
             },
           ]}
@@ -54,7 +77,15 @@ export async function Isi({ formOnly = false }: { formOnly?: boolean }) {
   if (formOnly) {
     return (
       <div className="flex flex-col gap-5">
-        <PageIntro title="Ubah pengaturan perkiraan" note={summary} action={<Link href="/perkiraan" className="ipos-btn">Kembali ke daftar</Link>} />
+        <PageIntro
+          title="Ubah pengaturan perkiraan"
+          note={summary}
+          action={
+            <Link href="/perkiraan" className="ipos-btn">
+              Kembali ke daftar
+            </Link>
+          }
+        />
         <ActionForm action={save} successHref="/perkiraan" label="Simpan seluruh pengaturan">
           <div key={mappings.map((m) => `${m.key}:${m.accountId}`).join("|")}>{tables(true)}</div>
         </ActionForm>
@@ -66,7 +97,13 @@ export async function Isi({ formOnly = false }: { formOnly?: boolean }) {
       <PageIntro
         title="Pengaturan akun transaksi"
         note={summary}
-        action={canUpdate ? <Link href="/perkiraan/edit" className="ipos-btn ipos-btn-primary"><Pencil size={15} /> Ubah pengaturan</Link> : null}
+        action={
+          canUpdate ? (
+            <Link href="/perkiraan/edit" className="ipos-btn ipos-btn-primary">
+              <Pencil size={15} /> Ubah pengaturan
+            </Link>
+          ) : null
+        }
       />
       {tables(false)}
     </div>
@@ -75,8 +112,14 @@ export async function Isi({ formOnly = false }: { formOnly?: boolean }) {
 
 export default function Page() {
   return (
-    <AppShell active="/perkiraan" title="Setting Perkiraan" description="Akun yang dipakai transaksi, diatur per cabang.">
-      <Suspense fallback={<Skeleton />}><Isi /></Suspense>
+    <AppShell
+      active="/perkiraan"
+      title="Setting Perkiraan"
+      description="Akun yang dipakai transaksi, diatur per cabang."
+    >
+      <Suspense fallback={<Skeleton />}>
+        <Isi />
+      </Suspense>
     </AppShell>
   );
 }

@@ -101,9 +101,9 @@ Skrip lain: `npm run build`, `npm run start`, `npm run lint`.
 Folder `prisma/` berisi skrip uji manual (`test-*.ts`) yang dijalankan dengan `tsx`, misalnya:
 
 ```bash
-npx tsx prisma/test-master.ts
-npx tsx prisma/test-seribu.ts isi
-npx tsx prisma/test-seribu.ts hapus
+npx tsx prisma/data-uji/master.ts
+npx tsx prisma/data-uji/seribu.ts isi
+npx tsx prisma/data-uji/seribu.ts hapus
 ```
 
 Jalankan hanya pada database pengembangan.

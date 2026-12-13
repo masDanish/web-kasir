@@ -35,9 +35,13 @@ export function Sheet({ paper, auto, children }: { paper: number; auto: boolean;
   return (
     <main className="ipos-struk-page">
       <div className="ipos-struk-tools">
-        <button type="button" className="ipos-btn ipos-btn-primary" onClick={() => window.print()}><Printer size={15} /> Cetak</button>
+        <button type="button" className="ipos-btn ipos-btn-primary" onClick={() => window.print()}>
+          <Printer size={15} /> Cetak
+        </button>
       </div>
-      <div ref={boxRef} className="ipos-struk-sheets">{children}</div>
+      <div ref={boxRef} className="ipos-struk-sheets">
+        {children}
+      </div>
     </main>
   );
 }

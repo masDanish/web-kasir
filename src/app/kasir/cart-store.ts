@@ -1,5 +1,5 @@
 // Keranjang di browser. Tidak ada harga yang dipercaya dari sini; server selalu menghitung ulang.
-import type { PosItem } from "@/lib/pos-catalog";
+import type { PosItem } from "@/lib/pos/pos-catalog";
 
 export type CartRow = {
   itemUnitId: number;
@@ -32,21 +32,37 @@ function toScaled(v: string): bigint {
 }
 export function addQty(a: string, b: string): string {
   const sum = (isQty(a) ? toScaled(a) : ZERO) + toScaled(b);
-  const frac = String(sum % SCALE).padStart(4, "0").replace(/0+$/, "");
+  const frac = String(sum % SCALE)
+    .padStart(4, "0")
+    .replace(/0+$/, "");
   return frac ? `${sum / SCALE}.${frac}` : String(sum / SCALE);
 }
 
 export const isDiscount = (v: string) => v === "" || /^\d{1,3}(\.\d{1,2})?(\+\d{1,3}(\.\d{1,2})?){0,3}$/.test(v);
 
-export const emptyCart = (warehouseId: number): CartState => ({ clientKey: crypto.randomUUID(), warehouseId, rows: [], discount: "", customer: null, sales: [], note: "" });
+export const emptyCart = (warehouseId: number): CartState => ({
+  clientKey: crypto.randomUUID(),
+  warehouseId,
+  rows: [],
+  discount: "",
+  customer: null,
+  sales: [],
+  note: "",
+});
 
 /** Item dan satuan yang sama digabung ke barisnya, agar harga per jumlah ikut berlaku. */
 export function addItem(rows: CartRow[], item: PosItem, qty: string): CartRow[] {
   const at = rows.findIndex((r) => r.itemUnitId === item.unitId);
   if (at >= 0) return rows.map((r, i) => (i === at ? { ...r, qty: addQty(r.qty, qty) } : r));
   const row: CartRow = {
-    itemUnitId: item.unitId, itemId: item.itemId, code: item.code, name: item.name, imageVersion: item.imageVersion,
-    units: item.units.map((u) => ({ id: u.id, name: u.name })), qty, discount: "",
+    itemUnitId: item.unitId,
+    itemId: item.itemId,
+    code: item.code,
+    name: item.name,
+    imageVersion: item.imageVersion,
+    units: item.units.map((u) => ({ id: u.id, name: u.name })),
+    qty,
+    discount: "",
   };
   return [...rows, row];
 }
@@ -55,14 +71,28 @@ export function addItem(rows: CartRow[], item: PosItem, qty: string): CartRow[] 
 export function changeUnit(rows: CartRow[], index: number, unitId: number): CartRow[] {
   const same = rows.findIndex((r, i) => i !== index && r.itemUnitId === unitId);
   if (same < 0) return rows.map((r, i) => (i === index ? { ...r, itemUnitId: unitId } : r));
-  return rows.map((r, i) => (i === same && isQty(rows[index].qty) ? { ...r, qty: addQty(r.qty, rows[index].qty) } : r)).filter((_, i) => i !== index);
+  return rows
+    .map((r, i) => (i === same && isQty(rows[index].qty) ? { ...r, qty: addQty(r.qty, rows[index].qty) } : r))
+    .filter((_, i) => i !== index);
 }
 
 export function loadCart(key: string, warehouseIds: number[]): CartState {
   try {
     const c = JSON.parse(localStorage.getItem(key) ?? "null") as CartState | null;
-    if (c && typeof c.clientKey === "string" && Array.isArray(c.rows) && typeof c.discount === "string" && warehouseIds.includes(c.warehouseId)
-      && c.rows.every((r) => Number.isInteger(r.itemUnitId) && typeof r.qty === "string" && typeof r.discount === "string" && Array.isArray(r.units))) {
+    if (
+      c &&
+      typeof c.clientKey === "string" &&
+      Array.isArray(c.rows) &&
+      typeof c.discount === "string" &&
+      warehouseIds.includes(c.warehouseId) &&
+      c.rows.every(
+        (r) =>
+          Number.isInteger(r.itemUnitId) &&
+          typeof r.qty === "string" &&
+          typeof r.discount === "string" &&
+          Array.isArray(r.units),
+      )
+    ) {
       return { ...emptyCart(c.warehouseId), ...c };
     }
   } catch {

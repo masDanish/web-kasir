@@ -2,9 +2,9 @@ import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { AppShell } from "@/components/app-shell";
 import { Skeleton } from "@/components/skeleton";
-import { can, requirePermission } from "@/lib/auth";
-import { localDate } from "@/lib/opening";
-import { prisma } from "@/lib/prisma";
+import { can, requirePermission } from "@/lib/core/auth";
+import { localDate } from "@/lib/core/dates";
+import { prisma } from "@/lib/core/prisma";
 import { editorTerms, editorWarehouses, pageId } from "../../../../pembelian/editor-data";
 import { SalesEditor } from "../../../editor";
 import { salesEditorLines, shipLines } from "../../../editor-data";
@@ -19,25 +19,50 @@ async function Isi({ params }: { params: Params }) {
   const lines = { orderBy: { lineNo: "asc" } } as const;
   const d = await prisma.document.findFirst({
     where: { id, branchId: branch.id, type: "SALE" },
-    include: { customer: { select: { id: true, name: true } }, sales: { include: { salesperson: { select: { id: true, name: true } } }, orderBy: { position: "asc" } }, lines, source: { include: { lines } } },
+    include: {
+      customer: { select: { id: true, name: true } },
+      sales: { include: { salesperson: { select: { id: true, name: true } } }, orderBy: { position: "asc" } },
+      lines,
+      source: { include: { lines } },
+    },
   });
   if (!d) notFound();
   if (d.status !== "DRAFT") redirect(`/penjualan/faktur/${id}`);
   const warehouses = await editorWarehouses(branch.id, d.warehouseId);
   const warehouseId = d.warehouseId ?? warehouses[0]?.id ?? 0;
   return (
-    <SalesEditor id={d.id} invoice order={d.source && { id: d.source.id, number: d.source.number }} basePath="/penjualan/faktur" warehouses={warehouses} today={localDate(new Date(), branch.timezone)} save={saveFaktur} canPrice={can(user.role.permissions, "hargajual.update")} history={can(user.role.permissions, "penjualan.view")}
+    <SalesEditor
+      id={d.id}
+      invoice
+      order={d.source && { id: d.source.id, number: d.source.number }}
+      basePath="/penjualan/faktur"
+      warehouses={warehouses}
+      today={localDate(new Date(), branch.timezone)}
+      save={saveFaktur}
+      canPrice={can(user.role.permissions, "hargajual.update")}
+      history={can(user.role.permissions, "penjualan.view")}
       initial={{
-        customer: d.customer, sales: d.sales.map((s) => s.salesperson), warehouseId, date: localDate(d.date, branch.timezone), dueDate: d.dueDate ? localDate(d.dueDate, branch.timezone) : "", note: d.note ?? "",
-        ...editorTerms(d), lines: d.source ? await shipLines(warehouseId, d.source.lines, d.lines) : await salesEditorLines(warehouseId, d.lines),
-      }} />
+        customer: d.customer,
+        sales: d.sales.map((s) => s.salesperson),
+        warehouseId,
+        date: localDate(d.date, branch.timezone),
+        dueDate: d.dueDate ? localDate(d.dueDate, branch.timezone) : "",
+        note: d.note ?? "",
+        ...editorTerms(d),
+        lines: d.source
+          ? await shipLines(warehouseId, d.source.lines, d.lines)
+          : await salesEditorLines(warehouseId, d.lines),
+      }}
+    />
   );
 }
 
 export default function Page({ params }: { params: Params }) {
   return (
     <AppShell active="/penjualan/faktur" title="Ubah Draf Faktur">
-      <Suspense fallback={<Skeleton />}><Isi params={params} /></Suspense>
+      <Suspense fallback={<Skeleton />}>
+        <Isi params={params} />
+      </Suspense>
     </AppShell>
   );
 }

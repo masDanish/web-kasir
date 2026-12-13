@@ -1,25 +1,38 @@
 import type { Result } from "@/components/action-form";
 import type { Prisma } from "@/generated/prisma/client";
-import { apiContext } from "@/lib/auth";
-import { JournalError } from "@/lib/journal";
-import { prisma } from "@/lib/prisma";
-import { parseMoneyInput, PurchaseError, type MoneyInput, type MoneyMethod, type PurchaseCtx } from "@/lib/purchase";
-import { StockError } from "@/lib/stock";
+import { apiContext } from "@/lib/core/auth";
+import { JournalError } from "@/lib/accounting/journal";
+import { prisma } from "@/lib/core/prisma";
+import {
+  parseMoneyInput,
+  PurchaseError,
+  type MoneyInput,
+  type MoneyMethod,
+  type PurchaseCtx,
+} from "@/lib/purchase/purchase";
+import { StockError } from "@/lib/stock/stock";
 import { readPrice } from "./input";
 
 type Tx = Prisma.TransactionClient;
 type Done<T> = ({ ok: true } & T) | { ok: false; message: string };
 
 /** Periksa hak, jalankan dalam satu transaksi database, dan ubah penolakan aturan menjadi pesan. */
-export async function runPurchase<T extends object>(permission: string, fn: (tx: Tx, ctx: PurchaseCtx) => Promise<T>): Promise<Done<T>> {
+export async function runPurchase<T extends object>(
+  permission: string,
+  fn: (tx: Tx, ctx: PurchaseCtx) => Promise<T>,
+): Promise<Done<T>> {
   const auth = await apiContext(permission);
   if (!auth) return { ok: false, message: "Sesi berakhir atau Anda tidak berhak. Muat ulang halaman." };
   const { user, branch } = auth;
   try {
-    const r = await prisma.$transaction((tx) => fn(tx, { branch: { id: branch.id, code: branch.code, timezone: branch.timezone }, userId: user.id }), { timeout: 30_000, maxWait: 10_000 });
+    const r = await prisma.$transaction(
+      (tx) => fn(tx, { branch: { id: branch.id, code: branch.code, timezone: branch.timezone }, userId: user.id }),
+      { timeout: 30_000, maxWait: 10_000 },
+    );
     return { ok: true, ...r };
   } catch (e) {
-    if (e instanceof PurchaseError || e instanceof StockError || e instanceof JournalError) return { ok: false, message: e.message };
+    if (e instanceof PurchaseError || e instanceof StockError || e instanceof JournalError)
+      return { ok: false, message: e.message };
     throw e;
   }
 }
@@ -32,9 +45,15 @@ export function readId(v: unknown): number {
 
 /** Isian uang dari <MoneyFields>. */
 export function formMoney(form: FormData, allowed?: readonly MoneyMethod[]): MoneyInput {
-  return parseMoneyInput({
-    method: form.get("method"), bankId: Number(form.get("bankId") || 0), reference: form.get("reference"), amount: readPrice(String(form.get("amount") ?? "")) ?? "",
-  }, allowed);
+  return parseMoneyInput(
+    {
+      method: form.get("method"),
+      bankId: Number(form.get("bankId") || 0),
+      reference: form.get("reference"),
+      amount: readPrice(String(form.get("amount") ?? "")) ?? "",
+    },
+    allowed,
+  );
 }
 
 export const toResult = (r: Done<{ message: string }>): Result => ({ ok: r.ok, message: r.message });

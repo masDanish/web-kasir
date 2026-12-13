@@ -22,7 +22,16 @@ export const reportCss = `
 `;
 
 export function Report({
-  company, branchName, title, filter, stamp, user, header, rows, truncated, backHref,
+  company,
+  branchName,
+  title,
+  filter,
+  stamp,
+  user,
+  header,
+  rows,
+  truncated,
+  backHref,
 }: {
   company: { name?: string; address?: string; phone?: string } | null;
   branchName: string;
@@ -40,7 +49,9 @@ export function Report({
       <style>{reportCss}</style>
       <div className="no-print mb-4 flex items-center gap-3">
         <PrintButton />
-        <Link href={backHref} className="underline">Kembali</Link>
+        <Link href={backHref} className="underline">
+          Kembali
+        </Link>
       </div>
 
       <header className="report-head">
@@ -66,7 +77,9 @@ export function Report({
         </thead>
         <tbody>
           {rows.length === 0 ? (
-            <tr><td colSpan={header.length + 1}>Tidak ada data.</td></tr>
+            <tr>
+              <td colSpan={header.length + 1}>Tidak ada data.</td>
+            </tr>
           ) : (
             rows.map((r, i) => (
               <tr key={i}>

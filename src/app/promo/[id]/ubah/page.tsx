@@ -2,8 +2,8 @@ import { notFound } from "next/navigation";
 import { Skeleton } from "@/components/skeleton";
 import { Suspense } from "react";
 import { AppShell } from "@/components/app-shell";
-import { requirePermission } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { requirePermission } from "@/lib/core/auth";
+import { prisma } from "@/lib/core/prisma";
 import { PromoForm } from "../../form";
 
 async function Isi({ params }: { params: Promise<{ id: string }> }) {

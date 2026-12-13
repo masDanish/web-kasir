@@ -1,0 +1,283 @@
+// Uji pelunasan hutang dan piutang (Modul 9 Tugas 3). Cabang uji UJI10L, dihapus otomatis.   npx tsx prisma/uji/test-pelunasan.ts
+import "dotenv/config";
+import { randomUUID } from "node:crypto";
+import { localDate } from "../../src/lib/core/dates";
+import { prisma } from "../../src/lib/core/prisma";
+import { payableOf, voidInvoice } from "../../src/lib/purchase/purchase-invoice";
+import { postReturn } from "../../src/lib/purchase/purchase-return";
+import { customerReceivable, receivableOf } from "../../src/lib/sales/receivable";
+import { voidSalesInvoice } from "../../src/lib/sales/sales-invoice";
+import {
+  openBills,
+  parseSettlement,
+  postSettlement,
+  voidSettlement,
+  type Side,
+} from "../../src/lib/accounting/settlement";
+import { beli, jual, siapkanKeuangan } from "./uji-keuangan-data";
+import { bersihkan, cek, hitung, saldo, tolak, tx } from "./uji-stok-data";
+
+const P = "UJI10L";
+
+async function main() {
+  const d = await siapkanKeuangan(P);
+  const c = d.A;
+  const A = c.ctx.branch.id;
+  const hariIni = localDate(new Date(), c.ctx.branch.timezone);
+  const kemarin = localDate(new Date(Date.now() - 86_400_000), c.ctx.branch.timezone);
+  type Baris = [number, string, string?][];
+  const isi = (side: Side, baris: Baris, o: object = {}) => ({
+    clientKey: randomUUID(),
+    partyId: side === "hutang" ? d.supplier : d.pelanggan,
+    date: hariIni,
+    note: "",
+    money: { method: "CASH", amount: baris.reduce((s, b) => s + Number(b[1]), 0).toFixed(2) },
+    lines: baris.map(([documentId, amount, discount]) => ({ documentId, amount, discount: discount ?? "0" })),
+    ...o,
+  });
+  const bayar = (side: Side, raw: object, k = c) =>
+    tx((t) => postSettlement(t, k.ctx, side, parseSettlement(raw, side)));
+  const batal = (side: Side, id: number, k = c) => tx((t) => voidSettlement(t, k.ctx, side, id, "uji batal"));
+  const hutang = async (id: number) => (await payableOf(prisma, id)).balance.toFixed(2);
+  const piutang = async (id: number) => (await receivableOf(prisma, id)).balance.toFixed(2);
+  const akun = async (k: string) => saldo(A, c.akun[k]);
+
+  try {
+    // syarat selesai modul: 100.000 dibayar 40.000 = sisa 60.000
+    const f1 = await beli(d, c, "100000");
+    const f2 = await beli(d, c, "50000");
+    const p1 = await bayar("hutang", isi("hutang", [[f1.id, "40000"]]));
+    cek("faktur 100.000 dibayar 40.000: sisa", await hutang(f1.id), "60000.00");
+    cek("buku besar hutang = sisa kedua faktur", await akun("BELI_KREDIT"), "-110000.00");
+    cek("kas berkurang", await akun("BELI_TUNAI"), "-40000.00");
+    cek("nomor memakai BH", /BH/.test(p1.number), true);
+    await tolak(
+      "melebihi sisa",
+      () => bayar("hutang", isi("hutang", [[f1.id, "60000.01"]])),
+      "melebihi sisa tagihan (60000.00)",
+    );
+    await tolak(
+      "bayar + potongan melebihi sisa",
+      () => bayar("hutang", isi("hutang", [[f1.id, "59999", "2"]])),
+      "melebihi sisa",
+    );
+    await tolak(
+      "satu faktur salah membatalkan semua",
+      () =>
+        bayar(
+          "hutang",
+          isi("hutang", [
+            [f1.id, "1000"],
+            [f2.id, "50001"],
+          ]),
+        ),
+      "melebihi sisa",
+    );
+    cek("tidak ada yang tersimpan sebagian", await hutang(f1.id), "60000.00");
+
+    // satu pembayaran banyak faktur, dengan potongan, lewat bank
+    const p2 = await bayar(
+      "hutang",
+      isi(
+        "hutang",
+        [
+          [f2.id, "48000", "2000"],
+          [f1.id, "10000"],
+        ],
+        { money: { method: "TRANSFER", bankId: d.bank, reference: "TRX1", amount: "58000.00" } },
+      ),
+    );
+    cek("banyak faktur: sisa", `${await hutang(f1.id)} ${await hutang(f2.id)}`, "50000.00 0.00");
+    cek(
+      "banyak faktur: hutang, bank, potongan",
+      `${await akun("BELI_KREDIT")} ${await saldo(A, d.rekening)} ${await akun("HU_POT")}`,
+      "-50000.00 -58000.00 -2000.00",
+    );
+    cek(
+      "daftar tagihan terbuka",
+      (await openBills(prisma, "hutang", { branchId: A, partyId: d.supplier, take: 10 }))
+        .map((b) => `${b.id === f1.id} ${b.balance}`)
+        .join(),
+      "true 50000.00",
+    );
+
+    // simpan ganda dan serentak
+    const raw = isi("hutang", [[f1.id, "5000"]]);
+    const kembar = await Promise.all([1, 2, 3].map(() => bayar("hutang", raw)));
+    cek(
+      "simpan ganda: satu pembayaran",
+      `${new Set(kembar.map((k) => k.id)).size} ${await hutang(f1.id)}`,
+      "1 45000.00",
+    );
+    const balapan = await Promise.allSettled([1, 2].map(() => bayar("hutang", isi("hutang", [[f1.id, "30000"]]))));
+    cek(
+      "dua orang membayar serentak: satu ditolak",
+      `${balapan.filter((x) => x.status === "fulfilled").length} ${await hutang(f1.id)}`,
+      "1 15000.00",
+    );
+    const silang = await Promise.allSettled([
+      bayar(
+        "hutang",
+        isi("hutang", [
+          [f1.id, "1000"],
+          [f2.id, "0", "0.01"],
+        ]),
+      ),
+      bayar("hutang", isi("hutang", [[f1.id, "1000"]])),
+    ]);
+    cek("faktur lunas tidak bisa dibayar lagi", silang.filter((x) => x.status === "fulfilled").length, 1);
+
+    // pembatalan
+    await tolak(
+      "faktur dengan pelunasan tidak bisa dibatalkan",
+      () => tx((t) => voidInvoice(t, c.ctx, f2.id, "uji")),
+      "sudah punya pelunasan",
+    );
+    await batal("hutang", p2.id);
+    cek(
+      "batal: sisa kembali",
+      `${await hutang(f2.id)} ${await akun("HU_POT")} ${await saldo(A, d.rekening)}`,
+      "50000.00 0.00 0.00",
+    );
+    await tolak("batal dua kali", () => batal("hutang", p2.id), "sudah dibatalkan");
+    const p2v = await prisma.payment.findFirstOrThrow({ where: { reversesId: p2.id } });
+    await tolak("pembalik tidak bisa dibatalkan", () => batal("hutang", p2v.id), "tidak ditemukan");
+    await tolak(
+      "kunci pembayaran yang sudah batal",
+      () =>
+        bayar("hutang", {
+          ...isi("hutang", [[f2.id, "1"]]),
+          clientKey: kembar[0].number && raw.clientKey,
+          partyId: d.supplier,
+        })
+          .then(() => batal("hutang", kembar[0].id))
+          .then(() => bayar("hutang", raw)),
+      "sudah dibatalkan",
+    );
+    await tx((t) => voidInvoice(t, c.ctx, f2.id, "uji"));
+    cek(
+      "faktur bisa dibatalkan setelah pelunasannya batal",
+      (await prisma.document.findUniqueOrThrow({ where: { id: f2.id } })).status,
+      "VOID",
+    );
+    cek("pembalik tidak ikut dibalik", await prisma.paymentAllocation.count({ where: { documentId: f2.id } }), 2);
+    await tolak(
+      "faktur batal tidak bisa dibayar",
+      () => bayar("hutang", isi("hutang", [[f2.id, "1"]])),
+      "sudah dibatalkan",
+    );
+
+    // retur sesudah pelunasan memotong sisa dulu
+    const f3 = await beli(d, c, "10000");
+    await bayar("hutang", isi("hutang", [[f3.id, "7000"]]));
+    const baris = (await prisma.documentLine.findFirstOrThrow({ where: { documentId: f3.id } })).id;
+    const rb = await tx((t) =>
+      postReturn(
+        t,
+        c.ctx,
+        {
+          clientKey: randomUUID(),
+          invoiceId: f3.id,
+          warehouseId: c.gudang[0],
+          lines: [{ sourceLineId: baris, qty: "5" }],
+          note: null,
+        },
+        { method: "CASH", bankId: null, reference: null, amount: "2000" },
+      ),
+    );
+    cek(
+      "retur 5.000: potong sisa 3.000, uang kembali 2.000",
+      `${rb.offset} ${rb.refund} ${await hutang(f3.id)}`,
+      "3000 2000 0.00",
+    );
+
+    // batas cabang, pihak, tanggal, isian
+    const b1 = await beli(d, d.B, "9000");
+    await tolak("faktur cabang lain", () => bayar("hutang", isi("hutang", [[b1.id, "1"]])), "bukan milik");
+    await tolak("pelunasan cabang lain", () => batal("hutang", p1.id, d.B), "tidak ditemukan");
+    const j1 = await jual(d, c, "80000");
+    await tolak(
+      "faktur jual lewat pembayaran hutang",
+      () => bayar("hutang", isi("hutang", [[j1.id, "1"]])),
+      "bukan milik",
+    );
+    await tolak(
+      "tanggal sebelum faktur",
+      () => bayar("piutang", isi("piutang", [[j1.id, "1"]], { date: kemarin })),
+      "tidak boleh sebelum tanggal faktur",
+    );
+    await tolak(
+      "tanggal besok",
+      () => bayar("piutang", isi("piutang", [[j1.id, "1"]], { date: "2099-01-01" })),
+      "melewati hari ini",
+    );
+    await tolak(
+      "jumlah uang diubah di browser",
+      () => bayar("piutang", isi("piutang", [[j1.id, "100"]], { money: { method: "CASH", amount: "1" } })),
+      "tidak sama",
+    );
+    await tolak(
+      "negatif",
+      () => bayar("piutang", isi("piutang", [[j1.id, "-5"]], { money: { method: "CASH", amount: "5" } })),
+      "tidak valid",
+    );
+    await tolak(
+      "faktur kembar",
+      () =>
+        bayar(
+          "piutang",
+          isi("piutang", [
+            [j1.id, "1"],
+            [j1.id, "1"],
+          ]),
+        ),
+      "dua kali",
+    );
+    await tolak(
+      "hutang tidak menerima kartu",
+      () =>
+        bayar("hutang", isi("hutang", [[f1.id, "1"]], { money: { method: "QRIS", bankId: d.bank, amount: "1.00" } })),
+      "Cara bayar",
+    );
+
+    // piutang
+    const q1 = await bayar("piutang", isi("piutang", [[j1.id, "30000", "5000"]]));
+    cek(
+      "piutang: sisa faktur dan pelanggan",
+      `${await piutang(j1.id)} ${(await customerReceivable(prisma, d.pelanggan)).toFixed(2)}`,
+      "45000.00 45000.00",
+    );
+    cek(
+      "piutang: buku besar, kas, potongan",
+      `${await akun("JUAL_KREDIT")} ${await akun("JUAL_TUNAI")} ${await akun("PI_POT")}`,
+      "45000.00 30000.00 5000.00",
+    );
+    await tolak(
+      "faktur jual dengan pelunasan",
+      () => tx((t) => voidSalesInvoice(t, d.jualCtx(c), j1.id, "uji")),
+      "sudah punya pelunasan",
+    );
+    await batal("piutang", q1.id);
+    cek(
+      "piutang batal",
+      `${await piutang(j1.id)} ${await akun("JUAL_KREDIT")} ${await akun("PI_POT")}`,
+      "80000.00 80000.00 0.00",
+    );
+    await tx((t) => voidSalesInvoice(t, d.jualCtx(c), j1.id, "uji"));
+    cek("piutang pelanggan nol", (await customerReceivable(prisma, d.pelanggan)).toFixed(2), "0.00");
+    const r = await prisma.journalLine.aggregate({
+      _sum: { debit: true, credit: true },
+      where: { journal: { branchId: A } },
+    });
+    cek("debit = kredit", r._sum.debit?.eq(r._sum.credit!), true);
+  } finally {
+    await bersihkan(P);
+    await prisma.$disconnect();
+  }
+  console.log(hitung.gagal ? `${hitung.gagal} GAGAL` : "SEMUA LULUS");
+  if (hitung.gagal) process.exitCode = 1;
+}
+main().catch((e) => {
+  console.error(e);
+  process.exitCode = 1;
+});

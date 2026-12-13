@@ -2,8 +2,8 @@ import { notFound } from "next/navigation";
 import { Skeleton } from "@/components/skeleton";
 import { Suspense } from "react";
 import { AppShell } from "@/components/app-shell";
-import { requirePermission } from "@/lib/auth";
-import { loadItemPrices } from "@/lib/item-price";
+import { requirePermission } from "@/lib/core/auth";
+import { loadItemPrices } from "@/lib/catalog/item-price";
 import { PriceForm } from "@/app/item/[id]/harga/form";
 
 type P = Promise<{ id: string; priceId: string }>;

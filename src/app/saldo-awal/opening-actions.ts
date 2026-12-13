@@ -2,9 +2,16 @@
 
 import { revalidatePath } from "next/cache";
 import type { Result } from "@/components/action-form";
-import { OPENING_DEBT, parseOpening, parseOpeningDebt, postOpeningDebt, saveAccountOpening, voidOpeningDebt } from "@/lib/opening-balance";
-import { readVoidReason } from "@/lib/purchase";
-import type { Side } from "@/lib/settlement";
+import {
+  OPENING_DEBT,
+  parseOpening,
+  parseOpeningDebt,
+  postOpeningDebt,
+  saveAccountOpening,
+  voidOpeningDebt,
+} from "@/lib/accounting/opening-balance";
+import { readVoidReason } from "@/lib/purchase/purchase";
+import type { Side } from "@/lib/accounting/settlement";
 import { runFinance } from "../keuangan/run";
 import type { SaveResult } from "../pembelian/editor";
 import { readId, toResult } from "../pembelian/run";
@@ -16,7 +23,10 @@ const UNKNOWN = { ok: false as const, message: "Jenis saldo awal tidak dikenal."
 export async function simpanSaldoPerkiraan(raw: unknown): Promise<SaveResult> {
   const res = await runFinance("saldoakun.create", async (tx, ctx) => {
     const r = await saveAccountOpening(tx, ctx, parseOpening(raw));
-    return { id: r.journalId ?? 0, message: r.journalId ? "Saldo awal perkiraan tersimpan." : "Saldo awal perkiraan dikosongkan." };
+    return {
+      id: r.journalId ?? 0,
+      message: r.journalId ? "Saldo awal perkiraan tersimpan." : "Saldo awal perkiraan dikosongkan.",
+    };
   });
   if (res.ok) refresh();
   return res;

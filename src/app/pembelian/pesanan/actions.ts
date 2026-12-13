@@ -2,8 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import type { Result } from "@/components/action-form";
-import { parseDraft, readKey, readMoney, readVoidReason } from "@/lib/purchase";
-import { closeOrder, deleteOrder, moveDeposit, postOrder, saveOrder, voidOrder } from "@/lib/purchase-order";
+import { parseDraft, readKey, readMoney, readVoidReason } from "@/lib/purchase/purchase";
+import { closeOrder, deleteOrder, moveDeposit, postOrder, saveOrder, voidOrder } from "@/lib/purchase/purchase-order";
 import type { SaveResult } from "../editor";
 import { formMoney, readId, runPurchase, toResult } from "../run";
 
@@ -13,7 +13,11 @@ export async function savePesanan(raw: unknown): Promise<SaveResult> {
   const r = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
   const isNew = r.id === null || r.id === undefined;
   const res = await runPurchase(isNew ? "pesananbeli.create" : "pesananbeli.update", async (tx, ctx) => {
-    const d = await saveOrder(tx, ctx, { id: isNew ? null : readId(r.id), clientKey: readKey(r.clientKey), input: parseDraft(raw) });
+    const d = await saveOrder(tx, ctx, {
+      id: isNew ? null : readId(r.id),
+      clientKey: readKey(r.clientKey),
+      input: parseDraft(raw),
+    });
     return { id: d.id, message: `Draf pesanan ${d.number} disimpan.` };
   });
   if (res.ok) refresh();
@@ -41,7 +45,12 @@ export async function hapusPesanan(_prev: Result, form: FormData): Promise<Resul
 export async function dpPesanan(_prev: Result, form: FormData): Promise<Result> {
   const res = await runPurchase("pesananbeli.create", async (tx, ctx) => {
     const kind = form.get("kind") === "RETURN" ? "RETURN" : "PAY";
-    const d = await moveDeposit(tx, ctx, { id: readId(form.get("id")), kind, money: formMoney(form), seenBalance: readMoney(form.get("seenBalance"), "Sisa DP") });
+    const d = await moveDeposit(tx, ctx, {
+      id: readId(form.get("id")),
+      kind,
+      money: formMoney(form),
+      seenBalance: readMoney(form.get("seenBalance"), "Sisa DP"),
+    });
     return { message: `${kind === "PAY" ? "Pembayaran" : "Pengembalian"} DP ${d.number} dicatat.` };
   });
   if (res.ok) refresh();

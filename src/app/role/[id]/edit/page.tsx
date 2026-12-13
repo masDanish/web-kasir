@@ -9,7 +9,11 @@ async function EditContent({ params }: { params: Promise<{ id: string }> }) {
 }
 
 export default function Page({ params }: { params: Promise<{ id: string }> }) {
-  return <AppShell active="/role" title="Ubah Role" description="Atur nama dan hak akses role.">
-    <Suspense fallback={<Skeleton />}><EditContent params={params} /></Suspense>
-  </AppShell>;
+  return (
+    <AppShell active="/role" title="Ubah Role" description="Atur nama dan hak akses role.">
+      <Suspense fallback={<Skeleton />}>
+        <EditContent params={params} />
+      </Suspense>
+    </AppShell>
+  );
 }

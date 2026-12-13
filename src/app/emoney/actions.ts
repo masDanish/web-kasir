@@ -2,9 +2,9 @@
 
 import { revalidatePath } from "next/cache";
 import type { Result } from "@/components/action-form";
-import { checkPostableAccount } from "@/lib/account-check";
-import { requirePermission } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { checkPostableAccount } from "@/lib/accounting/account-check";
+import { requirePermission } from "@/lib/core/auth";
+import { prisma } from "@/lib/core/prisma";
 
 const fail = (message: string): Result => ({ ok: false, message });
 const errCode = (e: unknown) => (e as { code?: string }).code;

@@ -2,10 +2,10 @@
 
 import { revalidatePath } from "next/cache";
 import type { Result } from "@/components/action-form";
-import { ACCOUNT_TYPES, type AccountTypeValue } from "@/lib/account-types";
-import { requirePermission } from "@/lib/auth";
-import { checkCode } from "@/lib/party";
-import { prisma } from "@/lib/prisma";
+import { ACCOUNT_TYPES, type AccountTypeValue } from "@/lib/accounting/account-types";
+import { requirePermission } from "@/lib/core/auth";
+import { checkCode } from "@/lib/core/party";
+import { prisma } from "@/lib/core/prisma";
 
 const fail = (message: string): Result => ({ ok: false, message });
 const errCode = (e: unknown) => (e as { code?: string }).code;
@@ -106,7 +106,7 @@ export async function submit(_prev: Result, form: FormData): Promise<Result> {
     if (row.active) {
       const activeChildren = await prisma.account.count({ where: { parentId: id, active: true } });
       if (activeChildren > 0) return fail(`Nonaktifkan dulu ${activeChildren} akun anak yang masih aktif.`);
-              const [mappings, banks, emoney] = await Promise.all([
+      const [mappings, banks, emoney] = await Promise.all([
         prisma.accountMapping.count({ where: { accountId: id } }),
         prisma.bank.count({ where: { OR: [{ debitAccountId: id }, { creditAccountId: id }] } }),
         prisma.eMoneyProduct.count({ where: { accountId: id } }),
@@ -123,10 +123,7 @@ export async function submit(_prev: Result, form: FormData): Promise<Result> {
   if (intent === "delete") {
     await requirePermission("akun.delete");
     if (!(await prisma.account.findUnique({ where: { id } }))) return fail("Data tidak ditemukan.");
-    const [children, used] = await Promise.all([
-      prisma.account.count({ where: { parentId: id } }),
-      usageCount(id),
-    ]);
+    const [children, used] = await Promise.all([prisma.account.count({ where: { parentId: id } }), usageCount(id)]);
     if (children + used > 0) {
       return fail(`Tidak bisa dihapus: punya ${children} akun anak dan dipakai ${used} kali. Nonaktifkan saja.`);
     }

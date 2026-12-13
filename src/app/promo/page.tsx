@@ -6,10 +6,10 @@ import { AddLink } from "@/components/page-intro";
 import { ChipLink, EditLink, RowActions } from "@/components/row-actions";
 import { Skeleton } from "@/components/skeleton";
 import { StatusBadge } from "@/components/status-badge";
-import { can, requirePermission } from "@/lib/auth";
-import { pageInfo, readParams } from "@/lib/paging";
-import { prisma } from "@/lib/prisma";
-import { isPromoActive, localParts, WEEKDAY_LABEL } from "@/lib/promo";
+import { can, requirePermission } from "@/lib/core/auth";
+import { pageInfo, readParams } from "@/lib/core/paging";
+import { prisma } from "@/lib/core/prisma";
+import { isPromoActive, localParts, WEEKDAY_LABEL } from "@/lib/catalog/promo";
 import { submit } from "./actions";
 
 type Raw = string | string[] | undefined;
@@ -40,7 +40,11 @@ async function Isi({ searchParams }: { searchParams: SP }) {
 
   return (
     <div className="flex flex-col gap-5">
-      {sp.saved === "1" && <p role="status" className="ipos-success">Promo tersimpan.</p>}
+      {sp.saved === "1" && (
+        <p role="status" className="ipos-success">
+          Promo tersimpan.
+        </p>
+      )}
       <DataTable
         basePath="/promo"
         q={q}
@@ -52,8 +56,14 @@ async function Isi({ searchParams }: { searchParams: SP }) {
         columns={[
           { header: "Nama", cell: (r) => r.name },
           { header: "Periode", cell: (r) => `${fmtDate(r.startDate)} - ${fmtDate(r.endDate)}` },
-          { header: "Jam", cell: (r) => (r.startTime && r.endTime ? `${r.startTime} - ${r.endTime}` : "Sepanjang hari") },
-          { header: "Hari", cell: (r) => (r.weekdays.length ? r.weekdays.map((w) => WEEKDAY_LABEL[w]).join(", ") : "Setiap hari") },
+          {
+            header: "Jam",
+            cell: (r) => (r.startTime && r.endTime ? `${r.startTime} - ${r.endTime}` : "Sepanjang hari"),
+          },
+          {
+            header: "Hari",
+            cell: (r) => (r.weekdays.length ? r.weekdays.map((w) => WEEKDAY_LABEL[w]).join(", ") : "Setiap hari"),
+          },
           { header: "Prioritas", className: "num", cell: (r) => r.priority },
           { header: "Item", cell: (r) => <ChipLink href={`/promo/${r.id}/item`}>{r._count.items} item</ChipLink> },
           {
@@ -69,7 +79,12 @@ async function Isi({ searchParams }: { searchParams: SP }) {
                     activeLabel={running ? "Berlaku" : "Terjadwal"}
                   />
                   {canUpdate && (
-                    <ActionForm action={submit} label={r.active ? "Nonaktifkan" : "Aktifkan"} switchToggle active={r.active}>
+                    <ActionForm
+                      action={submit}
+                      label={r.active ? "Nonaktifkan" : "Aktifkan"}
+                      switchToggle
+                      active={r.active}
+                    >
                       <input type="hidden" name="intent" value="toggle" />
                       <input type="hidden" name="id" value={r.id} />
                     </ActionForm>
@@ -101,7 +116,11 @@ async function Isi({ searchParams }: { searchParams: SP }) {
 
 export default function Page({ searchParams }: { searchParams: SP }) {
   return (
-    <AppShell active="/promo" title="Promo Berjadwal" description="Diskon periode untuk item: tanggal, jam, hari, dan prioritas.">
+    <AppShell
+      active="/promo"
+      title="Promo Berjadwal"
+      description="Diskon periode untuk item: tanggal, jam, hari, dan prioritas."
+    >
       <Suspense fallback={<Skeleton />}>
         <Isi searchParams={searchParams} />
       </Suspense>

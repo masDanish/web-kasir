@@ -3,10 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { Result } from "@/components/action-form";
-import { requirePermission } from "@/lib/auth";
-import { idOrNull } from "@/lib/item";
+import { requirePermission } from "@/lib/core/auth";
+import { idOrNull } from "@/lib/catalog/item";
 import { Prisma } from "@/generated/prisma/client";
-import { prisma } from "@/lib/prisma";
+import { prisma } from "@/lib/core/prisma";
 
 const fail = (message: string): Result => ({ ok: false, message });
 const errCode = (e: unknown) => (e as { code?: string }).code;
@@ -21,7 +21,7 @@ export async function submit(_prev: Result, form: FormData): Promise<Result> {
   const item = await prisma.item.findUnique({ where: { id: itemId }, include: { units: true } });
   if (!item) return fail("Item tidak ditemukan.");
   const base = item.units.find((u) => new D(u.conversion).eq(1)) ?? null;
-  const existing = id ? item.units.find((u) => u.id === id) ?? null : null;
+  const existing = id ? (item.units.find((u) => u.id === id) ?? null) : null;
   if (id && !existing) return fail("Satuan item tidak ditemukan.");
   const back = `/item/${itemId}/satuan`;
 
@@ -42,9 +42,11 @@ export async function submit(_prev: Result, form: FormData): Promise<Result> {
     }
 
     const commissionText = String(form.get("salesCommission") || "0").trim();
-    if (!/^\d{1,16}(\.\d{1,2})?$/.test(commissionText)) return fail("Komisi sales harus angka 0 atau lebih (maks. 2 desimal).");
+    if (!/^\d{1,16}(\.\d{1,2})?$/.test(commissionText))
+      return fail("Komisi sales harus angka 0 atau lebih (maks. 2 desimal).");
     const costText = String(form.get("cost") ?? "").trim();
-    if (costText && !/^\d{1,16}(\.\d{1,2})?$/.test(costText)) return fail("Harga pokok satuan harus angka 0 atau lebih (maks. 2 desimal).");
+    if (costText && !/^\d{1,16}(\.\d{1,2})?$/.test(costText))
+      return fail("Harga pokok satuan harus angka 0 atau lebih (maks. 2 desimal).");
 
     const isBase = !!existing && !!base && existing.id === base.id;
     let conversion = new D(1);
@@ -56,9 +58,7 @@ export async function submit(_prev: Result, form: FormData): Promise<Result> {
       if (conversion.eq(1)) return fail("Konversi 1 hanya untuk satuan dasar.");
     }
     // harga pokok satuan kosong = harga pokok item x konversi
-    const cost = costText
-      ? new D(costText)
-      : new D(item.costPrice).mul(conversion).toDecimalPlaces(2, D.ROUND_HALF_UP);
+    const cost = costText ? new D(costText) : new D(item.costPrice).mul(conversion).toDecimalPlaces(2, D.ROUND_HALF_UP);
 
     if (existing) {
       if (!isBase && !conversion.eq(existing.conversion)) {

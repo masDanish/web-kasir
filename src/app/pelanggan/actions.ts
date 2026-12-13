@@ -2,9 +2,9 @@
 
 import { revalidatePath } from "next/cache";
 import type { Result } from "@/components/action-form";
-import { requirePermission } from "@/lib/auth";
-import { checkCode, readParty } from "@/lib/party";
-import { prisma } from "@/lib/prisma";
+import { requirePermission } from "@/lib/core/auth";
+import { checkCode, readParty } from "@/lib/core/party";
+import { prisma } from "@/lib/core/prisma";
 
 const fail = (message: string): Result => ({ ok: false, message });
 const errCode = (e: unknown) => (e as { code?: string }).code;
@@ -38,8 +38,12 @@ export async function submit(_prev: Result, form: FormData): Promise<Result> {
     let birthDate: Date | null = null;
     if (rawBirth) {
       const d = new Date(`${rawBirth}T00:00:00.000Z`);
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(rawBirth) || Number.isNaN(d.getTime()) ||
-          d > new Date() || d.getUTCFullYear() < 1900) {
+      if (
+        !/^\d{4}-\d{2}-\d{2}$/.test(rawBirth) ||
+        Number.isNaN(d.getTime()) ||
+        d > new Date() ||
+        d.getUTCFullYear() < 1900
+      ) {
         return fail("Tanggal lahir tidak valid.");
       }
       birthDate = d;

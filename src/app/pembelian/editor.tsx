@@ -4,13 +4,24 @@ import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AlertCircle, LoaderCircle, Trash2, Truck } from "lucide-react";
-import type { PurchaseItem, PurchaseUnit } from "@/lib/purchase-catalog";
+import type { PurchaseItem, PurchaseUnit } from "@/lib/purchase/purchase-catalog";
 import { isDiscount } from "../kasir/cart-store";
 import { Picker } from "../kasir/picker";
 import { editable, readPrice, readQty, rupiah } from "./input";
 import { ItemSearch } from "./item-search";
 
-export type EditorLine = { itemId: number; code: string; name: string; units: PurchaseUnit[]; itemUnitId: number; qty: string; price: string; discount: string; sourceLineId: number | null; left?: string };
+export type EditorLine = {
+  itemId: number;
+  code: string;
+  name: string;
+  units: PurchaseUnit[];
+  itemUnitId: number;
+  qty: string;
+  price: string;
+  discount: string;
+  sourceLineId: number | null;
+  left?: string;
+};
 export type EditorDoc = {
   supplier: { id: number; name: string } | null;
   warehouseId: number;
@@ -25,7 +36,14 @@ export type EditorDoc = {
 };
 export type SaveResult = { ok: true; id: number; message: string } | { ok: false; message: string };
 type Row = EditorLine & { key: number };
-type Quote = { lines: { net: string }[]; subtotal: string; discount: string; tax: string; otherCost: string; total: string };
+type Quote = {
+  lines: { net: string }[];
+  subtotal: string;
+  discount: string;
+  tax: string;
+  otherCost: string;
+  total: string;
+};
 
 /** Jumlah yang dikosongkan atau 0: barang tidak ikut diterima. Hanya untuk faktur dari pesanan. */
 const skipped = (qty: string) => /^0*([.,]0*)?$/.test(qty.trim());
@@ -34,7 +52,16 @@ const skipped = (qty: string) => /^0*([.,]0*)?$/.test(qty.trim());
  * Formulir pesanan dan faktur pembelian. Total selalu berasal dari server.
  * order diisi = menerima barang dari pesanan: supplier, barang, dan satuan mengikuti pesanan.
  */
-export function PurchaseEditor({ id, order = null, basePath, initial, warehouses, today, save, history = false }: {
+export function PurchaseEditor({
+  id,
+  order = null,
+  basePath,
+  initial,
+  warehouses,
+  today,
+  save,
+  history = false,
+}: {
   id: number | null;
   order?: { id: number; number: string } | null;
   basePath: string;
@@ -49,7 +76,11 @@ export function PurchaseEditor({ id, order = null, basePath, initial, warehouses
   const [doc, setDoc] = useState(initial);
   const [rows, setRows] = useState<Row[]>(() => initial.lines.map((l, i) => ({ ...l, key: i })));
   const [picking, setPicking] = useState(false);
-  const [quote, setQuote] = useState<{ key: string; data: Quote | null; error: string | null }>({ key: "", data: null, error: null });
+  const [quote, setQuote] = useState<{ key: string; data: Quote | null; error: string | null }>({
+    key: "",
+    data: null,
+    error: null,
+  });
   const [state, setState] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
   const [dirty, setDirty] = useState(false);
   const clientKey = useRef<string | null>(null);
@@ -58,16 +89,39 @@ export function PurchaseEditor({ id, order = null, basePath, initial, warehouses
   const [focusKey, setFocusKey] = useState<number | null>(null);
 
   // isian berubah: pesan kesalahan lama tidak berlaku lagi
-  const touch = () => { setDirty(true); setState((x) => (x.error ? { ...x, error: null } : x)); };
-  const patch = (p: Partial<EditorDoc>) => { touch(); setDoc((d) => ({ ...d, ...p })); };
+  const touch = () => {
+    setDirty(true);
+    setState((x) => (x.error ? { ...x, error: null } : x));
+  };
+  const patch = (p: Partial<EditorDoc>) => {
+    touch();
+    setDoc((d) => ({ ...d, ...p }));
+  };
   // jatuh tempo otomatis dihitung lagi bila supplier atau tanggal berubah; yang diketik sendiri tetap
   const resetDue = (): Partial<EditorDoc> => (doc.dueDate && doc.dueDate === initial.dueDate ? { dueDate: "" } : {});
-  const patchRow = (key: number, p: Partial<Row>) => { touch(); setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...p } : r))); };
+  const patchRow = (key: number, p: Partial<Row>) => {
+    touch();
+    setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...p } : r)));
+  };
   const add = (item: PurchaseItem) => {
     const unit = item.units.find((u) => u.id === item.defaultUnitId) ?? item.units[0];
     const key = nextKey.current++;
     touch();
-    setRows((rs) => [...rs, { key, itemId: item.itemId, code: item.code, name: item.name, units: item.units, itemUnitId: unit.id, qty: "1", price: editable(unit.price), discount: "", sourceLineId: null }]);
+    setRows((rs) => [
+      ...rs,
+      {
+        key,
+        itemId: item.itemId,
+        code: item.code,
+        name: item.name,
+        units: item.units,
+        itemUnitId: unit.id,
+        qty: "1",
+        price: editable(unit.price),
+        discount: "",
+        sourceLineId: null,
+      },
+    ]);
     setFocusKey(key);
   };
   const remove = (key: number) => {
@@ -102,24 +156,47 @@ export function PurchaseEditor({ id, order = null, basePath, initial, warehouses
     }
     if (!isDiscount(doc.discount.replace(/\s/g, ""))) return "Diskon nota belum benar. Contoh: 10+5";
     if (readPrice(doc.otherCost) === null) return "Biaya lain belum benar. Contoh: 15000";
-    if (doc.taxMode !== "NONE" && !/^\d{1,3}([.,]\d{1,2})?$/.test(doc.taxRate.trim())) return "Tarif pajak belum benar. Contoh: 11";
+    if (doc.taxMode !== "NONE" && !/^\d{1,3}([.,]\d{1,2})?$/.test(doc.taxRate.trim()))
+      return "Tarif pajak belum benar. Contoh: 11";
     return null;
   })();
-  const pricing = problem || used.length === 0 ? "" : JSON.stringify({
-    lines: used.map((r) => ({ itemUnitId: r.itemUnitId, qty: readQty(r.qty), price: readPrice(r.price), discount: r.discount, sourceLineId: r.sourceLineId })),
-    discount: doc.discount, otherCost: readPrice(doc.otherCost), taxMode: doc.taxMode, taxRate: doc.taxRate.trim().replace(",", "."),
-  });
+  const pricing =
+    problem || used.length === 0
+      ? ""
+      : JSON.stringify({
+          lines: used.map((r) => ({
+            itemUnitId: r.itemUnitId,
+            qty: readQty(r.qty),
+            price: readPrice(r.price),
+            discount: r.discount,
+            sourceLineId: r.sourceLineId,
+          })),
+          discount: doc.discount,
+          otherCost: readPrice(doc.otherCost),
+          taxMode: doc.taxMode,
+          taxRate: doc.taxRate.trim().replace(",", "."),
+        });
 
   useEffect(() => {
     if (!pricing) return;
     const ctrl = new AbortController();
     const t = setTimeout(async () => {
       try {
-        const res = await fetch("/api/pembelian/hitung", { method: "POST", body: pricing, headers: { "Content-Type": "application/json" }, signal: ctrl.signal });
+        const res = await fetch("/api/pembelian/hitung", {
+          method: "POST",
+          body: pricing,
+          headers: { "Content-Type": "application/json" },
+          signal: ctrl.signal,
+        });
         const body = (await res.json()) as Quote & { message?: string };
-        setQuote(res.ok ? { key: pricing, data: body, error: null } : { key: pricing, data: null, error: body.message ?? "Gagal menghitung." });
+        setQuote(
+          res.ok
+            ? { key: pricing, data: body, error: null }
+            : { key: pricing, data: null, error: body.message ?? "Gagal menghitung." },
+        );
       } catch (e) {
-        if ((e as Error).name !== "AbortError") setQuote({ key: pricing, data: null, error: "Gagal menghubungi server." });
+        if ((e as Error).name !== "AbortError")
+          setQuote({ key: pricing, data: null, error: "Gagal menghubungi server." });
       }
     }, 250);
     return () => {
@@ -132,19 +209,38 @@ export function PurchaseEditor({ id, order = null, basePath, initial, warehouses
 
   const submit = async () => {
     if (state.busy) return;
-    const bad = !doc.supplier ? "Pilih supplier." : used.length === 0 ? (order ? "Isi jumlah barang yang diterima." : "Belum ada barang.") : problem;
+    const bad = !doc.supplier
+      ? "Pilih supplier."
+      : used.length === 0
+        ? order
+          ? "Isi jumlah barang yang diterima."
+          : "Belum ada barang."
+        : problem;
     if (bad) return setState({ busy: false, error: bad });
     setState({ busy: true, error: null });
     clientKey.current ??= crypto.randomUUID(); // kunci tetap sama bila tombol ditekan lagi setelah koneksi putus
     try {
-      const r = await save({ ...JSON.parse(pricing), id, clientKey: clientKey.current, supplierId: doc.supplier!.id, warehouseId: doc.warehouseId, date: doc.date, note: doc.note, orderId: order?.id ?? null, dueDate: doc.dueDate || null });
+      const r = await save({
+        ...JSON.parse(pricing),
+        id,
+        clientKey: clientKey.current,
+        supplierId: doc.supplier!.id,
+        warehouseId: doc.warehouseId,
+        date: doc.date,
+        note: doc.note,
+        orderId: order?.id ?? null,
+        dueDate: doc.dueDate || null,
+      });
       if (!r.ok) return setState({ busy: false, error: r.message });
       setDirty(false);
       sessionStorage.setItem("ipos_success_toast", r.message);
       window.dispatchEvent(new CustomEvent("ipos:success", { detail: r.message }));
       router.push(`${basePath}/${r.id}`);
     } catch {
-      setState({ busy: false, error: "Koneksi terputus, hasilnya belum pasti. Tekan Simpan lagi: dokumen tidak akan dobel." });
+      setState({
+        busy: false,
+        error: "Koneksi terputus, hasilnya belum pasti. Tekan Simpan lagi: dokumen tidak akan dobel.",
+      });
     }
   };
   // Enter di isian baris: jumlah, harga, diskon, lalu kembali ke pencarian
@@ -162,49 +258,198 @@ export function PurchaseEditor({ id, order = null, basePath, initial, warehouses
       <section className="ipos-card">
         <div className="ipos-card-body">
           <div className="ipos-form-grid">
-            <div className="ipos-field"><span id={`${uid}-supplier`}>Supplier *</span>
-              <button type="button" className="ipos-btn" disabled={order !== null} aria-labelledby={`${uid}-supplier ${uid}-nama`} onClick={() => setPicking(true)} autoFocus={!doc.supplier}>
-                <Truck size={15} /> <span id={`${uid}-nama`} data-supplier>{doc.supplier?.name ?? "Pilih supplier"}</span>
+            <div className="ipos-field">
+              <span id={`${uid}-supplier`}>Supplier *</span>
+              <button
+                type="button"
+                className="ipos-btn"
+                disabled={order !== null}
+                aria-labelledby={`${uid}-supplier ${uid}-nama`}
+                onClick={() => setPicking(true)}
+                autoFocus={!doc.supplier}
+              >
+                <Truck size={15} />{" "}
+                <span id={`${uid}-nama`} data-supplier>
+                  {doc.supplier?.name ?? "Pilih supplier"}
+                </span>
               </button>
             </div>
-            <label className="ipos-field"><span>Tanggal *</span><input type="date" value={doc.date} max={today} required onChange={(e) => patch({ date: e.target.value, ...resetDue() })} /></label>
-            <label className="ipos-field"><span>Gudang *</span>
-              <select value={doc.warehouseId} onChange={(e) => patch({ warehouseId: Number(e.target.value) })}>{warehouses.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select>
+            <label className="ipos-field">
+              <span>Tanggal *</span>
+              <input
+                type="date"
+                value={doc.date}
+                max={today}
+                required
+                onChange={(e) => patch({ date: e.target.value, ...resetDue() })}
+              />
             </label>
-            {doc.dueDate !== undefined && <label className="ipos-field"><span>Jatuh tempo (kosong = menurut lama kredit supplier)</span><input type="date" value={doc.dueDate} min={doc.date} onChange={(e) => patch({ dueDate: e.target.value })} /></label>}
-            <label className="ipos-field"><span>Catatan</span><input value={doc.note} maxLength={200} onChange={(e) => patch({ note: e.target.value })} /></label>
+            <label className="ipos-field">
+              <span>Gudang *</span>
+              <select value={doc.warehouseId} onChange={(e) => patch({ warehouseId: Number(e.target.value) })}>
+                {warehouses.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {doc.dueDate !== undefined && (
+              <label className="ipos-field">
+                <span>Jatuh tempo (kosong = menurut lama kredit supplier)</span>
+                <input
+                  type="date"
+                  value={doc.dueDate}
+                  min={doc.date}
+                  onChange={(e) => patch({ dueDate: e.target.value })}
+                />
+              </label>
+            )}
+            <label className="ipos-field">
+              <span>Catatan</span>
+              <input value={doc.note} maxLength={200} onChange={(e) => patch({ note: e.target.value })} />
+            </label>
           </div>
         </div>
       </section>
 
       <section className="ipos-card">
         <div className="ipos-card-body flex flex-col gap-4">
-          {order
-            ? <p>Menerima barang dari pesanan <b>{order.number}</b>. Ubah jumlah sesuai barang yang datang; isi 0 bila barang belum datang.</p>
-            : <ItemSearch<PurchaseItem> endpoint="/api/pembelian/item" inputRef={searchRef} onPick={add} />}
+          {order ? (
+            <p>
+              Menerima barang dari pesanan <b>{order.number}</b>. Ubah jumlah sesuai barang yang datang; isi 0 bila
+              barang belum datang.
+            </p>
+          ) : (
+            <ItemSearch<PurchaseItem> endpoint="/api/pembelian/item" inputRef={searchRef} onPick={add} />
+          )}
           <div className="ipos-table-wrap ipos-table-scroll">
             <table className="ipos-table ipos-buy-table" aria-label="Barang">
-              <thead><tr><th>Item</th>{order && <th className="text-right">Sisa pesanan</th>}<th>Jumlah</th><th>Satuan</th><th>Harga (Rp)</th><th>Diskon (%)</th><th className="text-right">Jumlah Rp</th>{!order && <th><span className="sr-only">Hapus</span></th>}</tr></thead>
+              <thead>
+                <tr>
+                  <th>Item</th>
+                  {order && <th className="text-right">Sisa pesanan</th>}
+                  <th>Jumlah</th>
+                  <th>Satuan</th>
+                  <th>Harga (Rp)</th>
+                  <th>Diskon (%)</th>
+                  <th className="text-right">Jumlah Rp</th>
+                  {!order && (
+                    <th>
+                      <span className="sr-only">Hapus</span>
+                    </th>
+                  )}
+                </tr>
+              </thead>
               <tbody>
-                {rows.length === 0 && <tr><td colSpan={7}>Belum ada barang. Pindai barcode atau ketik nama di atas.</td></tr>}
+                {rows.length === 0 && (
+                  <tr>
+                    <td colSpan={7}>Belum ada barang. Pindai barcode atau ketik nama di atas.</td>
+                  </tr>
+                )}
                 {rows.map((r, i) => {
                   const unit = r.units.find((u) => u.id === r.itemUnitId);
                   return (
                     <tr key={r.key}>
-                      <td>{r.name}<small className="ipos-muted block">{r.code}{history && <> · <a href={`/pembelian/harga?item=${encodeURIComponent(r.code)}`} target="_blank" rel="noreferrer" tabIndex={-1} className="ipos-link">History harga</a></>}</small></td>
-                      {order && <td className="num">{Number(r.left).toLocaleString("id-ID", { maximumFractionDigits: 4 })}</td>}
-                      <td><input id={`${uid}-qty-${r.key}`} className="ipos-input ipos-buy-qty" inputMode="decimal" maxLength={14} aria-label={`Jumlah baris ${i + 1}`} aria-invalid={readQty(r.qty) === null && used.includes(r)} value={r.qty} onChange={(e) => patchRow(r.key, { qty: e.target.value })} onKeyDown={(e) => next(e, `${uid}-harga-${r.key}`)} /></td>
                       <td>
-                        <select className="ipos-input ipos-buy-unit" aria-label={`Satuan baris ${i + 1}`} value={r.itemUnitId} disabled={order !== null}
-                          onChange={(e) => { const u = r.units.find((x) => x.id === Number(e.target.value))!; patchRow(r.key, { itemUnitId: u.id, price: editable(u.price) }); }}>
-                          {r.units.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
-                        </select>
-                        {unit && Number(unit.conversion) !== 1 && <small className="ipos-muted block">isi {Number(unit.conversion).toLocaleString("id-ID")}</small>}
+                        {r.name}
+                        <small className="ipos-muted block">
+                          {r.code}
+                          {history && (
+                            <>
+                              {" "}
+                              ·{" "}
+                              <a
+                                href={`/pembelian/harga?item=${encodeURIComponent(r.code)}`}
+                                target="_blank"
+                                rel="noreferrer"
+                                tabIndex={-1}
+                                className="ipos-link"
+                              >
+                                History harga
+                              </a>
+                            </>
+                          )}
+                        </small>
                       </td>
-                      <td><input id={`${uid}-harga-${r.key}`} className="ipos-input ipos-buy-price" inputMode="decimal" maxLength={18} aria-label={`Harga baris ${i + 1}`} aria-invalid={readPrice(r.price) === null} value={r.price} onChange={(e) => patchRow(r.key, { price: e.target.value })} onKeyDown={(e) => next(e, `${uid}-diskon-${r.key}`)} /></td>
-                      <td><input id={`${uid}-diskon-${r.key}`} className="ipos-input ipos-buy-disc" maxLength={40} placeholder="10+5" aria-label={`Diskon baris ${i + 1}`} value={r.discount} onChange={(e) => patchRow(r.key, { discount: e.target.value })} onKeyDown={(e) => next(e, null)} /></td>
+                      {order && (
+                        <td className="num">{Number(r.left).toLocaleString("id-ID", { maximumFractionDigits: 4 })}</td>
+                      )}
+                      <td>
+                        <input
+                          id={`${uid}-qty-${r.key}`}
+                          className="ipos-input ipos-buy-qty"
+                          inputMode="decimal"
+                          maxLength={14}
+                          aria-label={`Jumlah baris ${i + 1}`}
+                          aria-invalid={readQty(r.qty) === null && used.includes(r)}
+                          value={r.qty}
+                          onChange={(e) => patchRow(r.key, { qty: e.target.value })}
+                          onKeyDown={(e) => next(e, `${uid}-harga-${r.key}`)}
+                        />
+                      </td>
+                      <td>
+                        <select
+                          className="ipos-input ipos-buy-unit"
+                          aria-label={`Satuan baris ${i + 1}`}
+                          value={r.itemUnitId}
+                          disabled={order !== null}
+                          onChange={(e) => {
+                            const u = r.units.find((x) => x.id === Number(e.target.value))!;
+                            patchRow(r.key, { itemUnitId: u.id, price: editable(u.price) });
+                          }}
+                        >
+                          {r.units.map((u) => (
+                            <option key={u.id} value={u.id}>
+                              {u.name}
+                            </option>
+                          ))}
+                        </select>
+                        {unit && Number(unit.conversion) !== 1 && (
+                          <small className="ipos-muted block">
+                            isi {Number(unit.conversion).toLocaleString("id-ID")}
+                          </small>
+                        )}
+                      </td>
+                      <td>
+                        <input
+                          id={`${uid}-harga-${r.key}`}
+                          className="ipos-input ipos-buy-price"
+                          inputMode="decimal"
+                          maxLength={18}
+                          aria-label={`Harga baris ${i + 1}`}
+                          aria-invalid={readPrice(r.price) === null}
+                          value={r.price}
+                          onChange={(e) => patchRow(r.key, { price: e.target.value })}
+                          onKeyDown={(e) => next(e, `${uid}-diskon-${r.key}`)}
+                        />
+                      </td>
+                      <td>
+                        <input
+                          id={`${uid}-diskon-${r.key}`}
+                          className="ipos-input ipos-buy-disc"
+                          maxLength={40}
+                          placeholder="10+5"
+                          aria-label={`Diskon baris ${i + 1}`}
+                          value={r.discount}
+                          onChange={(e) => patchRow(r.key, { discount: e.target.value })}
+                          onKeyDown={(e) => next(e, null)}
+                        />
+                      </td>
                       <td className="num">{used.includes(r) ? rupiah(q?.lines[used.indexOf(r)]?.net) : 0}</td>
-                      {!order && <td><button type="button" className="ipos-icon-btn ipos-icon-danger" aria-label={`Hapus baris ${i + 1}`} title="Hapus baris" onClick={() => remove(r.key)}><Trash2 size={14} /></button></td>}
+                      {!order && (
+                        <td>
+                          <button
+                            type="button"
+                            className="ipos-icon-btn ipos-icon-danger"
+                            aria-label={`Hapus baris ${i + 1}`}
+                            title="Hapus baris"
+                            onClick={() => remove(r.key)}
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </td>
+                      )}
                     </tr>
                   );
                 })}
@@ -217,32 +462,105 @@ export function PurchaseEditor({ id, order = null, basePath, initial, warehouses
       <section className="ipos-card">
         <div className="ipos-card-body ipos-buy-foot">
           <div className="ipos-form-grid">
-            <label className="ipos-field"><span>Diskon nota (%)</span><input value={doc.discount} maxLength={40} placeholder="10+5" onChange={(e) => patch({ discount: e.target.value })} /></label>
-            <label className="ipos-field"><span>Biaya lain (Rp)</span><input value={doc.otherCost} inputMode="decimal" maxLength={18} placeholder="0" onChange={(e) => patch({ otherCost: e.target.value })} /></label>
-            <label className="ipos-field"><span>Pajak</span>
+            <label className="ipos-field">
+              <span>Diskon nota (%)</span>
+              <input
+                value={doc.discount}
+                maxLength={40}
+                placeholder="10+5"
+                onChange={(e) => patch({ discount: e.target.value })}
+              />
+            </label>
+            <label className="ipos-field">
+              <span>Biaya lain (Rp)</span>
+              <input
+                value={doc.otherCost}
+                inputMode="decimal"
+                maxLength={18}
+                placeholder="0"
+                onChange={(e) => patch({ otherCost: e.target.value })}
+              />
+            </label>
+            <label className="ipos-field">
+              <span>Pajak</span>
               <select value={doc.taxMode} onChange={(e) => patch({ taxMode: e.target.value as EditorDoc["taxMode"] })}>
-                <option value="NONE">Tanpa pajak</option><option value="EXCLUDE">Ditambahkan ke total</option><option value="INCLUDE">Sudah termasuk dalam harga</option>
+                <option value="NONE">Tanpa pajak</option>
+                <option value="EXCLUDE">Ditambahkan ke total</option>
+                <option value="INCLUDE">Sudah termasuk dalam harga</option>
               </select>
             </label>
-            {doc.taxMode !== "NONE" && <label className="ipos-field"><span>Tarif pajak (%)</span><input value={doc.taxRate} inputMode="decimal" maxLength={6} onChange={(e) => patch({ taxRate: e.target.value })} /></label>}
+            {doc.taxMode !== "NONE" && (
+              <label className="ipos-field">
+                <span>Tarif pajak (%)</span>
+                <input
+                  value={doc.taxRate}
+                  inputMode="decimal"
+                  maxLength={6}
+                  onChange={(e) => patch({ taxRate: e.target.value })}
+                />
+              </label>
+            )}
           </div>
           <dl className="ipos-buy-total" aria-live="polite">
-            <div><dt>Subtotal</dt><dd>{rupiah(q?.subtotal)}</dd></div>
-            {Number(q?.discount ?? 0) > 0 && <div><dt>Diskon nota</dt><dd>-{rupiah(q?.discount)}</dd></div>}
-            {doc.taxMode !== "NONE" && <div><dt>{doc.taxMode === "INCLUDE" ? "Termasuk pajak" : "Pajak"}</dt><dd>{rupiah(q?.tax)}</dd></div>}
-            <div><dt>Biaya lain</dt><dd>{rupiah(q?.otherCost)}</dd></div>
-            <div className="ipos-buy-grand"><dt>Total</dt><dd>{rupiah(q?.total)}</dd></div>
+            <div>
+              <dt>Subtotal</dt>
+              <dd>{rupiah(q?.subtotal)}</dd>
+            </div>
+            {Number(q?.discount ?? 0) > 0 && (
+              <div>
+                <dt>Diskon nota</dt>
+                <dd>-{rupiah(q?.discount)}</dd>
+              </div>
+            )}
+            {doc.taxMode !== "NONE" && (
+              <div>
+                <dt>{doc.taxMode === "INCLUDE" ? "Termasuk pajak" : "Pajak"}</dt>
+                <dd>{rupiah(q?.tax)}</dd>
+              </div>
+            )}
+            <div>
+              <dt>Biaya lain</dt>
+              <dd>{rupiah(q?.otherCost)}</dd>
+            </div>
+            <div className="ipos-buy-grand">
+              <dt>Total</dt>
+              <dd>{rupiah(q?.total)}</dd>
+            </div>
           </dl>
         </div>
       </section>
 
-      {error && <div className="ipos-banner" role="alert"><AlertCircle size={17} /><span>{error}</span></div>}
+      {error && (
+        <div className="ipos-banner" role="alert">
+          <AlertCircle size={17} />
+          <span>{error}</span>
+        </div>
+      )}
       <div className="flex gap-3 justify-end">
-        <Link href={id === null ? (order ? `/pembelian/pesanan/${order.id}` : basePath) : `${basePath}/${id}`} className="ipos-btn">Batal</Link>
-        <button type="button" className="ipos-btn ipos-btn-primary" disabled={state.busy} onClick={submit}>{state.busy && <LoaderCircle size={16} className="ipos-spin" />} Simpan draf</button>
+        <Link
+          href={id === null ? (order ? `/pembelian/pesanan/${order.id}` : basePath) : `${basePath}/${id}`}
+          className="ipos-btn"
+        >
+          Batal
+        </Link>
+        <button type="button" className="ipos-btn ipos-btn-primary" disabled={state.busy} onClick={submit}>
+          {state.busy && <LoaderCircle size={16} className="ipos-spin" />} Simpan draf
+        </button>
       </div>
 
-      {picking && <Picker label="Pilih supplier" kind="supplier" endpoint="/api/pembelian/supplier" onClose={() => setPicking(false)} onPick={(s) => { patch({ supplier: { id: s.id, name: s.name }, ...resetDue() }); setPicking(false); searchRef.current?.focus(); }} />}
+      {picking && (
+        <Picker
+          label="Pilih supplier"
+          kind="supplier"
+          endpoint="/api/pembelian/supplier"
+          onClose={() => setPicking(false)}
+          onPick={(s) => {
+            patch({ supplier: { id: s.id, name: s.name }, ...resetDue() });
+            setPicking(false);
+            searchRef.current?.focus();
+          }}
+        />
+      )}
     </div>
   );
 }

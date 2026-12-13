@@ -1,4 +1,4 @@
-import { apiContext } from "@/lib/auth";
+import { apiContext } from "@/lib/core/auth";
 
 /** Pencarian dan pratinjau penjualan: cukup salah satu hak membuat atau mengubah pesanan atau faktur. */
 export async function salesContext() {

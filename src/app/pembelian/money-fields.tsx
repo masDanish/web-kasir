@@ -5,7 +5,14 @@ import { useState } from "react";
 const TRANSFER = [{ value: "TRANSFER", label: "Transfer bank" }];
 
 /** Isian uang keluar atau masuk: cara bayar, bank bila transfer, jumlah, dan referensi. */
-export function MoneyFields({ banks, amount, amountLabel, optional = false, onAmount, methods = TRANSFER }: {
+export function MoneyFields({
+  banks,
+  amount,
+  amountLabel,
+  optional = false,
+  onAmount,
+  methods = TRANSFER,
+}: {
   banks: { id: number; name: string }[];
   amount: string;
   amountLabel: string;
@@ -16,17 +23,48 @@ export function MoneyFields({ banks, amount, amountLabel, optional = false, onAm
   const [method, setMethod] = useState("CASH");
   return (
     <div className="ipos-form-grid">
-      <label className="ipos-field"><span>{amountLabel}</span><input name="amount" inputMode="decimal" required={!optional} maxLength={18} autoComplete="off" defaultValue={amount} onChange={(e) => onAmount?.(e.target.value)} /></label>
-      <label className="ipos-field"><span>Cara bayar</span>
+      <label className="ipos-field">
+        <span>{amountLabel}</span>
+        <input
+          name="amount"
+          inputMode="decimal"
+          required={!optional}
+          maxLength={18}
+          autoComplete="off"
+          defaultValue={amount}
+          onChange={(e) => onAmount?.(e.target.value)}
+        />
+      </label>
+      <label className="ipos-field">
+        <span>Cara bayar</span>
         <select name="method" value={method} onChange={(e) => setMethod(e.target.value)}>
           <option value="CASH">Tunai</option>
-          {methods.map((m) => <option key={m.value} value={m.value} disabled={banks.length === 0}>{m.label}{banks.length === 0 ? " (belum ada bank)" : ""}</option>)}
+          {methods.map((m) => (
+            <option key={m.value} value={m.value} disabled={banks.length === 0}>
+              {m.label}
+              {banks.length === 0 ? " (belum ada bank)" : ""}
+            </option>
+          ))}
         </select>
       </label>
-      {method !== "CASH" && <>
-        <label className="ipos-field"><span>Bank</span><select name="bankId">{banks.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
-        <label className="ipos-field"><span>Referensi</span><input name="reference" maxLength={60} autoComplete="off" /></label>
-      </>}
+      {method !== "CASH" && (
+        <>
+          <label className="ipos-field">
+            <span>Bank</span>
+            <select name="bankId">
+              {banks.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="ipos-field">
+            <span>Referensi</span>
+            <input name="reference" maxLength={60} autoComplete="off" />
+          </label>
+        </>
+      )}
     </div>
   );
 }

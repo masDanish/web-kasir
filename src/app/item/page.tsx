@@ -7,11 +7,11 @@ import { AddLink } from "@/components/page-intro";
 import { ChipLink, EditLink, RowActions } from "@/components/row-actions";
 import { Skeleton } from "@/components/skeleton";
 import { StatusBadge } from "@/components/status-badge";
-import { can, requirePermission } from "@/lib/auth";
-import { baseUnitOf, TYPE_LABEL } from "@/lib/item";
-import { pageInfo, readParams } from "@/lib/paging";
-import { countItems, pageItemIds } from "@/lib/item-search";
-import { prisma } from "@/lib/prisma";
+import { can, requirePermission } from "@/lib/core/auth";
+import { baseUnitOf, TYPE_LABEL } from "@/lib/catalog/item";
+import { pageInfo, readParams } from "@/lib/core/paging";
+import { countItems, pageItemIds } from "@/lib/catalog/item-search";
+import { prisma } from "@/lib/core/prisma";
 import { submit } from "./actions";
 import Link from "next/link";
 
@@ -40,7 +40,11 @@ async function Isi({ searchParams }: { searchParams: SP }) {
 
   return (
     <div className="flex flex-col gap-5">
-      {saved && <p role="status" className="ipos-success">Item tersimpan.</p>}
+      {saved && (
+        <p role="status" className="ipos-success">
+          Item tersimpan.
+        </p>
+      )}
       <DataTable
         basePath="/item"
         q={q}
@@ -50,7 +54,12 @@ async function Isi({ searchParams }: { searchParams: SP }) {
         rows={rows}
         action={canCreate ? <AddLink href="/item/baru" label="Tambah Item" /> : null}
         columns={[
-          { header: "Gambar", cell: (r) => <ItemImage itemId={r.id} version={r.image?.updatedAt.getTime() ?? null} name={r.name} size={36} /> },
+          {
+            header: "Gambar",
+            cell: (r) => (
+              <ItemImage itemId={r.id} version={r.image?.updatedAt.getTime() ?? null} name={r.name} size={36} />
+            ),
+          },
           { header: "Kode", cell: (r) => <span className="font-mono">{r.code}</span> },
           { header: "Nama", cell: (r) => <span className="font-semibold">{r.name}</span> },
           { header: "Jenis item", cell: (r) => TYPE_LABEL[r.type] ?? r.type },
@@ -64,7 +73,9 @@ async function Isi({ searchParams }: { searchParams: SP }) {
                 <ChipLink href={`/item/${r.id}/satuan`}>Satuan</ChipLink>
                 <ChipLink href={`/item/${r.id}/harga`}>Harga</ChipLink>
                 <ChipLink href={`/item/${r.id}/diskon`}>Diskon</ChipLink>
-                <Link href={`/kartu-stok?item=${encodeURIComponent(r.code)}`} className="underline">Kartu stok</Link>
+                <Link href={`/kartu-stok?item=${encodeURIComponent(r.code)}`} className="underline">
+                  Kartu stok
+                </Link>
                 <ChipLink href={`/item/${r.id}/foto`}>Gambar</ChipLink>
                 {r.type === "ASSEMBLY" && <ChipLink href={`/item/${r.id}/rakitan`}>Komponen</ChipLink>}
               </div>
@@ -77,7 +88,12 @@ async function Isi({ searchParams }: { searchParams: SP }) {
               <div className="ipos-status-cell">
                 <StatusBadge active={r.active} />
                 {canUpdate && (
-                  <ActionForm action={submit} label={r.active ? "Nonaktifkan" : "Aktifkan"} switchToggle active={r.active}>
+                  <ActionForm
+                    action={submit}
+                    label={r.active ? "Nonaktifkan" : "Aktifkan"}
+                    switchToggle
+                    active={r.active}
+                  >
                     <input type="hidden" name="intent" value="toggle" />
                     <input type="hidden" name="id" value={r.id} />
                   </ActionForm>

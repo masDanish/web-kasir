@@ -45,7 +45,8 @@ export function MobileNavButton() {
       >
         <Menu size={20} />
       </button>
-      {open && createPortal(<div className="ipos-backdrop" onClick={() => setOpen(false)} aria-hidden />, document.body)}
+      {open &&
+        createPortal(<div className="ipos-backdrop" onClick={() => setOpen(false)} aria-hidden />, document.body)}
     </>
   );
 }

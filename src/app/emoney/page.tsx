@@ -8,9 +8,9 @@ import { AddLink } from "@/components/page-intro";
 import { EditLink, RowActions } from "@/components/row-actions";
 import { StatusBadge } from "@/components/status-badge";
 import { Field, inputClass } from "@/components/field";
-import { can, requirePermission } from "@/lib/auth";
-import { pageInfo, readParams, type SP } from "@/lib/paging";
-import { prisma } from "@/lib/prisma";
+import { can, requirePermission } from "@/lib/core/auth";
+import { pageInfo, readParams, type SP } from "@/lib/core/paging";
+import { prisma } from "@/lib/core/prisma";
 import { submit } from "./actions";
 
 export async function Isi({ searchParams, formOnly = false }: { searchParams: SP; formOnly?: boolean }) {
@@ -33,7 +33,15 @@ export async function Isi({ searchParams, formOnly = false }: { searchParams: SP
     take: info.take,
   });
   const editing = edit && canUpdate ? await prisma.eMoneyProduct.findUnique({ where: { id: edit } }) : null;
-  if (formOnly && edit && !editing) return <div className="ipos-card ipos-card-body">Data tidak ditemukan atau tidak dapat diubah. <Link href="/emoney" className="ipos-link">Kembali ke daftar</Link></div>;
+  if (formOnly && edit && !editing)
+    return (
+      <div className="ipos-card ipos-card-body">
+        Data tidak ditemukan atau tidak dapat diubah.{" "}
+        <Link href="/emoney" className="ipos-link">
+          Kembali ke daftar
+        </Link>
+      </div>
+    );
   const accounts = await prisma.account.findMany({
     where: { isGroup: false, OR: [{ active: true }, { id: editing?.accountId ?? 0 }] },
     orderBy: { code: "asc" },
@@ -56,7 +64,9 @@ export async function Isi({ searchParams, formOnly = false }: { searchParams: SP
                 <select name="accountId" defaultValue={editing?.accountId ?? ""} className={inputClass}>
                   <option value="">(Belum diatur)</option>
                   {accounts.map((a) => (
-                    <option key={a.id} value={a.id}>{a.code} {a.name}</option>
+                    <option key={a.id} value={a.id}>
+                      {a.code} {a.name}
+                    </option>
                   ))}
                 </select>
               </Field>
@@ -66,49 +76,54 @@ export async function Isi({ searchParams, formOnly = false }: { searchParams: SP
       )}
 
       {!formOnly && (
-      <DataTable
-        basePath="/emoney"
-        q={q}
-        total={total}
-        current={info.current}
-        pages={info.pages}
-        rows={rows}
-        action={canCreate ? <AddLink href="/emoney/tambah" label="Tambah E-Money" /> : null}
-        columns={[
-          { header: "Nama", cell: (r) => r.name },
-          { header: "Akun", cell: (r) => (r.account ? `${r.account.code} ${r.account.name}` : "-") },
-          {
-            header: "Status",
-            className: "ipos-status-column",
-            cell: (r) => (
-              <div className="ipos-status-cell">
-                <StatusBadge active={r.active} />
-                {canUpdate && (
-                  <ActionForm action={submit} label={r.active ? "Nonaktifkan" : "Aktifkan"} switchToggle active={r.active}>
-                    <input type="hidden" name="intent" value="toggle" />
-                    <input type="hidden" name="id" value={r.id} />
-                  </ActionForm>
-                )}
-              </div>
-            ),
-          },
-          {
-            header: "Aksi",
-            className: "text-right",
-            cell: (r) => (
-              <RowActions>
-                {canUpdate && <EditLink href={`/emoney/${r.id}/edit`} />}
-                {canDelete && (
-                  <ActionForm action={submit} label="Hapus" iconOnly itemKind="E-Money" itemName={r.name}>
-                    <input type="hidden" name="intent" value="delete" />
-                    <input type="hidden" name="id" value={r.id} />
-                  </ActionForm>
-                )}
-              </RowActions>
-            ),
-          },
-        ]}
-      />
+        <DataTable
+          basePath="/emoney"
+          q={q}
+          total={total}
+          current={info.current}
+          pages={info.pages}
+          rows={rows}
+          action={canCreate ? <AddLink href="/emoney/tambah" label="Tambah E-Money" /> : null}
+          columns={[
+            { header: "Nama", cell: (r) => r.name },
+            { header: "Akun", cell: (r) => (r.account ? `${r.account.code} ${r.account.name}` : "-") },
+            {
+              header: "Status",
+              className: "ipos-status-column",
+              cell: (r) => (
+                <div className="ipos-status-cell">
+                  <StatusBadge active={r.active} />
+                  {canUpdate && (
+                    <ActionForm
+                      action={submit}
+                      label={r.active ? "Nonaktifkan" : "Aktifkan"}
+                      switchToggle
+                      active={r.active}
+                    >
+                      <input type="hidden" name="intent" value="toggle" />
+                      <input type="hidden" name="id" value={r.id} />
+                    </ActionForm>
+                  )}
+                </div>
+              ),
+            },
+            {
+              header: "Aksi",
+              className: "text-right",
+              cell: (r) => (
+                <RowActions>
+                  {canUpdate && <EditLink href={`/emoney/${r.id}/edit`} />}
+                  {canDelete && (
+                    <ActionForm action={submit} label="Hapus" iconOnly itemKind="E-Money" itemName={r.name}>
+                      <input type="hidden" name="intent" value="delete" />
+                      <input type="hidden" name="id" value={r.id} />
+                    </ActionForm>
+                  )}
+                </RowActions>
+              ),
+            },
+          ]}
+        />
       )}
     </div>
   );

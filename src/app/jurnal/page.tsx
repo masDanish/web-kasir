@@ -1,12 +1,12 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { AppShell } from "@/components/app-shell";
-import { can, requirePermission } from "@/lib/auth";
-import { journalLabel } from "@/lib/journal-view";
-import { localDate, startOfLocalDay } from "@/lib/opening";
-import { pageInfo, readParams } from "@/lib/paging";
-import { prisma } from "@/lib/prisma";
-import { addDays } from "@/lib/stock-card";
+import { can, requirePermission } from "@/lib/core/auth";
+import { journalLabel } from "@/lib/accounting/journal-view";
+import { localDate, startOfLocalDay } from "@/lib/core/dates";
+import { pageInfo, readParams } from "@/lib/core/paging";
+import { prisma } from "@/lib/core/prisma";
+import { addDays } from "@/lib/stock/stock-card";
 
 type Raw = string | string[] | undefined;
 type SP = Promise<{ q?: Raw; page?: Raw; from?: Raw; to?: Raw; jenis?: Raw }>;
@@ -25,7 +25,11 @@ async function Isi({ searchParams }: { searchParams: SP }) {
   const nextDay = addDays(to, 1);
   const toDate = nextDay ? startOfLocalDay(nextDay, branch.timezone) : null;
 
-  const types = await prisma.journal.groupBy({ by: ["refType"], where: { branchId: branch.id }, orderBy: { refType: "asc" } });
+  const types = await prisma.journal.groupBy({
+    by: ["refType"],
+    where: { branchId: branch.id },
+    orderBy: { refType: "asc" },
+  });
   const like = (v: string) => ({ contains: v, mode: "insensitive" as const });
   const where = {
     branchId: branch.id,
@@ -42,52 +46,95 @@ async function Isi({ searchParams }: { searchParams: SP }) {
     skip: info.skip,
     take: info.take,
   });
-  const link = (p: number) => `/jurnal?${new URLSearchParams({ ...(q ? { q } : {}), from, to, ...(jenis ? { jenis } : {}), page: String(p) })}`;
+  const link = (p: number) =>
+    `/jurnal?${new URLSearchParams({ ...(q ? { q } : {}), from, to, ...(jenis ? { jenis } : {}), page: String(p) })}`;
 
   return (
     <section className="ipos-card">
       <div className="ipos-card-body flex flex-col gap-3">
         <form action="/jurnal" method="get" className="ipos-form-grid">
-          <label className="ipos-field">Dari tanggal<input name="from" type="date" defaultValue={from} /></label>
-          <label className="ipos-field">Sampai tanggal<input name="to" type="date" defaultValue={to} /></label>
-          <label className="ipos-field">Jenis
+          <label className="ipos-field">
+            Dari tanggal
+            <input name="from" type="date" defaultValue={from} />
+          </label>
+          <label className="ipos-field">
+            Sampai tanggal
+            <input name="to" type="date" defaultValue={to} />
+          </label>
+          <label className="ipos-field">
+            Jenis
             <select name="jenis" defaultValue={jenis}>
               <option value="">(Semua)</option>
-              {types.map((t) => <option key={t.refType} value={t.refType}>{journalLabel(t.refType)}</option>)}
+              {types.map((t) => (
+                <option key={t.refType} value={t.refType}>
+                  {journalLabel(t.refType)}
+                </option>
+              ))}
             </select>
           </label>
-          <label className="ipos-field">Cari nomor, referensi, atau keterangan
+          <label className="ipos-field">
+            Cari nomor, referensi, atau keterangan
             <input name="q" defaultValue={q} />
           </label>
           <div className="flex items-end gap-3">
             <button className="ipos-btn">Tampilkan</button>
-            <Link href="/jurnal" className="self-center underline">Reset</Link>
+            <Link href="/jurnal" className="self-center underline">
+              Reset
+            </Link>
           </div>
         </form>
         <table className="ipos-table">
           <thead>
-            <tr><th>Nomor</th><th>Tanggal</th><th>Jenis</th><th>Referensi</th><th>Keterangan</th><th>Total (Rp)</th><th>Aksi</th></tr>
+            <tr>
+              <th>Nomor</th>
+              <th>Tanggal</th>
+              <th>Jenis</th>
+              <th>Referensi</th>
+              <th>Keterangan</th>
+              <th>Total (Rp)</th>
+              <th>Aksi</th>
+            </tr>
           </thead>
           <tbody>
             {rows.length === 0 ? (
-              <tr><td colSpan={7} className="p-4 text-center">Tidak ada jurnal pada pencarian ini.</td></tr>
-            ) : rows.map((r) => (
-              <tr key={r.id}>
-                <td>{r.number}</td>
-                <td>{localDate(r.date, branch.timezone)}</td>
-                <td>{journalLabel(r.refType)}</td>
-                <td>{r.refNo ?? "-"}</td>
-                <td>{r.note ?? ""}</td>
-                <td>{rp(r.lines.reduce((s, l) => s + Number(l.debit), 0))}</td>
-                <td><Link href={`/jurnal/${r.id}`} className="underline">Buka</Link></td>
+              <tr>
+                <td colSpan={7} className="p-4 text-center">
+                  Tidak ada jurnal pada pencarian ini.
+                </td>
               </tr>
-            ))}
+            ) : (
+              rows.map((r) => (
+                <tr key={r.id}>
+                  <td>{r.number}</td>
+                  <td>{localDate(r.date, branch.timezone)}</td>
+                  <td>{journalLabel(r.refType)}</td>
+                  <td>{r.refNo ?? "-"}</td>
+                  <td>{r.note ?? ""}</td>
+                  <td>{rp(r.lines.reduce((s, l) => s + Number(l.debit), 0))}</td>
+                  <td>
+                    <Link href={`/jurnal/${r.id}`} className="underline">
+                      Buka
+                    </Link>
+                  </td>
+                </tr>
+              ))
+            )}
           </tbody>
         </table>
-        <p>Halaman {info.current} dari {info.pages} ({total} jurnal)</p>
+        <p>
+          Halaman {info.current} dari {info.pages} ({total} jurnal)
+        </p>
         <div className="flex gap-3">
-          {info.current > 1 && <Link className="underline" href={link(info.current - 1)}>Sebelumnya</Link>}
-          {info.current < info.pages && <Link className="underline" href={link(info.current + 1)}>Berikutnya</Link>}
+          {info.current > 1 && (
+            <Link className="underline" href={link(info.current - 1)}>
+              Sebelumnya
+            </Link>
+          )}
+          {info.current < info.pages && (
+            <Link className="underline" href={link(info.current + 1)}>
+              Berikutnya
+            </Link>
+          )}
         </div>
       </div>
     </section>
@@ -97,7 +144,11 @@ async function Isi({ searchParams }: { searchParams: SP }) {
 async function NewButton() {
   const { user } = await requirePermission("jurnal.view");
   if (!can(user.role.permissions, "jurnal.create")) return null;
-  return <Link href="/jurnal/baru" className="ipos-btn ipos-btn-primary">Jurnal manual baru</Link>;
+  return (
+    <Link href="/jurnal/baru" className="ipos-btn ipos-btn-primary">
+      Jurnal manual baru
+    </Link>
+  );
 }
 
 export default function Page({ searchParams }: { searchParams: SP }) {
@@ -106,7 +157,11 @@ export default function Page({ searchParams }: { searchParams: SP }) {
       active="/jurnal"
       title="Jurnal"
       description="Semua jurnal cabang ini, otomatis dari transaksi maupun manual. Jurnal tidak diubah; koreksi dengan jurnal pembalik."
-      actions={<Suspense fallback={null}><NewButton /></Suspense>}
+      actions={
+        <Suspense fallback={null}>
+          <NewButton />
+        </Suspense>
+      }
     >
       <Suspense fallback={<div className="ipos-card ipos-card-body">Memuat...</div>}>
         <Isi searchParams={searchParams} />

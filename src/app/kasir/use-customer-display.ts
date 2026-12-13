@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import type { DisplayState } from "@/lib/display-layout";
+import type { DisplayState } from "@/lib/pos/display-layout";
 
 const IDLE = JSON.stringify({ kind: "idle" } satisfies DisplayState);
 

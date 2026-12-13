@@ -9,7 +9,9 @@ const k = CASH_PAGE.TRANSFER;
 export default function Page({ params }: { params: Params }) {
   return (
     <AppShell active={k.path} title={`Rincian ${k.title}`}>
-      <Suspense fallback={<Skeleton />}><CashDetail type="TRANSFER" params={params} /></Suspense>
+      <Suspense fallback={<Skeleton />}>
+        <CashDetail type="TRANSFER" params={params} />
+      </Suspense>
     </AppShell>
   );
 }

@@ -1,5 +1,5 @@
-import { getSession } from "@/lib/session";
-import { prisma } from "@/lib/prisma";
+import { getSession } from "@/lib/core/session";
+import { prisma } from "@/lib/core/prisma";
 
 // Gambar hanya untuk pengguna yang sudah login (kasir perlu melihatnya saat transaksi).
 export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }) {

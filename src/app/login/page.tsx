@@ -12,7 +12,9 @@ export default function LoginPage() {
     <main className="ipos-login min-h-screen">
       <section className="ipos-login-brand" aria-label="Tentang iPos Web">
         <div className="ipos-login-brand-content">
-          <span className="ipos-brand-mark"><Building2 size={21} /></span>
+          <span className="ipos-brand-mark">
+            <Building2 size={21} />
+          </span>
           <h1>iPos Web</h1>
           <p>Sistem terpadu untuk mengelola penjualan dan persediaan bisnis.</p>
         </div>
@@ -20,13 +22,19 @@ export default function LoginPage() {
       <section className="ipos-login-panel">
         <div className="ipos-card ipos-login-card">
           <div className="ipos-login-heading">
-            <div className="ipos-brand-mark"><Building2 size={19} /></div>
+            <div className="ipos-brand-mark">
+              <Building2 size={19} />
+            </div>
             <h2>Masuk ke iPos Web</h2>
             <p className="ipos-muted">Masukkan akun Anda untuk melanjutkan.</p>
           </div>
           <form action={action} className="p-6 flex flex-col gap-4">
-            <label className="ipos-field">Username<input name="username" required autoFocus autoComplete="username" placeholder="Masukkan username" /></label>
-            <label className="ipos-field">Password
+            <label className="ipos-field">
+              Username
+              <input name="username" required autoFocus autoComplete="username" placeholder="Masukkan username" />
+            </label>
+            <label className="ipos-field">
+              Password
               <span className="ipos-password-field">
                 <input
                   name="password"
@@ -37,14 +45,30 @@ export default function LoginPage() {
                   onKeyDown={(event) => setCapsLock(event.getModifierState("CapsLock"))}
                   onKeyUp={(event) => setCapsLock(event.getModifierState("CapsLock"))}
                 />
-                <button type="button" className="ipos-password-toggle" aria-label={showPassword ? "Sembunyikan kata sandi" : "Tampilkan kata sandi"} onClick={() => setShowPassword((value) => !value)}>
+                <button
+                  type="button"
+                  className="ipos-password-toggle"
+                  aria-label={showPassword ? "Sembunyikan kata sandi" : "Tampilkan kata sandi"}
+                  onClick={() => setShowPassword((value) => !value)}
+                >
                   {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                 </button>
               </span>
             </label>
-            {capsLock && <p className="ipos-caps-lock" role="status">Caps Lock aktif</p>}
-            {state.error && <div className="ipos-banner" role="alert"><AlertCircle size={17} /><span>{state.error}</span></div>}
-            <button disabled={pending} className="ipos-btn ipos-btn-primary w-full">{pending ? "Memeriksa..." : "Masuk"}</button>
+            {capsLock && (
+              <p className="ipos-caps-lock" role="status">
+                Caps Lock aktif
+              </p>
+            )}
+            {state.error && (
+              <div className="ipos-banner" role="alert">
+                <AlertCircle size={17} />
+                <span>{state.error}</span>
+              </div>
+            )}
+            <button disabled={pending} className="ipos-btn ipos-btn-primary w-full">
+              {pending ? "Memeriksa..." : "Masuk"}
+            </button>
           </form>
           <div className="text-center text-xs ipos-muted pb-5">© iPos Web</div>
         </div>

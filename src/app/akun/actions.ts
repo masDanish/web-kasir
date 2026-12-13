@@ -3,9 +3,9 @@
 import bcrypt from "bcryptjs";
 import { redirect } from "next/navigation";
 import type { Result } from "@/components/action-form";
-import { requireSession } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
-import { destroySession } from "@/lib/session";
+import { requireSession } from "@/lib/core/auth";
+import { prisma } from "@/lib/core/prisma";
+import { destroySession } from "@/lib/core/session";
 
 const fail = (message: string): Result => ({ ok: false, message });
 

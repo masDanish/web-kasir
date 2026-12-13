@@ -46,12 +46,18 @@ export function ConfirmDialog({
         aria-labelledby="ipos-confirm-title"
         aria-describedby="ipos-confirm-message"
       >
-        <div className="ipos-error-icon"><AlertTriangle size={22} /></div>
+        <div className="ipos-error-icon">
+          <AlertTriangle size={22} />
+        </div>
         <h2 id="ipos-confirm-title">{title}</h2>
         <p id="ipos-confirm-message">{message}</p>
         <div className="ipos-confirm-actions">
-          <button ref={cancelRef} type="button" className="ipos-btn" onClick={onCancel}>Batal</button>
-          <button type="button" className="ipos-btn ipos-btn-danger" onClick={onConfirm}>{confirmLabel}</button>
+          <button ref={cancelRef} type="button" className="ipos-btn" onClick={onCancel}>
+            Batal
+          </button>
+          <button type="button" className="ipos-btn ipos-btn-danger" onClick={onConfirm}>
+            {confirmLabel}
+          </button>
         </div>
       </section>
     </div>,

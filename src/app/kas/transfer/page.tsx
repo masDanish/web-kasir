@@ -9,7 +9,9 @@ const k = CASH_PAGE.TRANSFER;
 export default function Page({ searchParams }: { searchParams: ListSP }) {
   return (
     <AppShell active={k.path} title={k.title} description={k.description}>
-      <Suspense fallback={<Skeleton />}><CashList type="TRANSFER" searchParams={searchParams} /></Suspense>
+      <Suspense fallback={<Skeleton />}>
+        <CashList type="TRANSFER" searchParams={searchParams} />
+      </Suspense>
     </AppShell>
   );
 }

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Maximize } from "lucide-react";
-import type { DisplayState, DisplayType } from "@/lib/display-layout";
+import type { DisplayState, DisplayType } from "@/lib/pos/display-layout";
 import { DisplayScreen } from "./screen";
 
 /** Jendela layar pelanggan. Isinya datang dari layar kasir di browser yang sama, tanpa lewat server. */
@@ -21,7 +21,11 @@ export function LiveDisplay({ channel, type }: { channel: string; type: DisplayT
   return (
     <main className="ipos-display-page">
       <DisplayScreen state={state} type={type} />
-      <button type="button" className="ipos-display-full" onClick={() => document.documentElement.requestFullscreen().catch(() => {})}>
+      <button
+        type="button"
+        className="ipos-display-full"
+        onClick={() => document.documentElement.requestFullscreen().catch(() => {})}
+      >
         <Maximize size={16} /> Layar penuh
       </button>
     </main>

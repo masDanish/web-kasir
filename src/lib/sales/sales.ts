@@ -1,0 +1,279 @@
+// Bagian bersama dokumen penjualan back office (pesanan, faktur): isian browser, draf, dan hitung ulang di server.
+// Pada baris DRAFT, `discount` hanya berisi diskon MANUAL dan `price` mengikat hanya bila priceManual; sisanya dihitung ulang.
+// Saat diposting, `price` dan `discount` diisi nilai yang benar-benar dipakai.
+import { Prisma } from "../../generated/prisma/client";
+import type { BranchRef } from "../accounting/journal";
+import { advisoryLock } from "../core/lock";
+import { nextNumber } from "../core/numbering";
+import { localDate } from "../core/dates";
+import { PosError } from "../pos/pos-pricing";
+import { readSales } from "../pos/pos-sale";
+import { documentDate, lockDocument } from "../purchase/purchase";
+import {
+  parseSalesPricing,
+  priceSale,
+  SalesError,
+  type Approved,
+  type OrderPrice,
+  type PricedSale,
+  type SalesPricingInput,
+} from "./sales-pricing";
+
+export { SalesError } from "./sales-pricing";
+
+type Tx = Prisma.TransactionClient;
+
+/** canPrice = hak hargajual.update. */
+export type SalesCtx = { branch: BranchRef; userId: number; canPrice: boolean };
+export type SalesDraftInput = SalesPricingInput & {
+  warehouseId: number;
+  date: string; // YYYY-MM-DD menurut zona waktu cabang
+  sales: number[]; // maksimal 4, urut
+  note: string | null;
+};
+export type SalesKind = { type: "SALES_ORDER" | "SALE"; label: string; numberCode: string; needCustomer: boolean };
+export const SALES_INVOICE: SalesKind = { type: "SALE", label: "Faktur", numberCode: "JL", needCustomer: false };
+export const SALES_ORDER: SalesKind = { type: "SALES_ORDER", label: "Pesanan", numberCode: "OJ", needCustomer: true };
+
+const isId = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v > 0 && v <= 2147483647;
+
+export function parseSalesDraft(raw: unknown): SalesDraftInput {
+  const r = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
+  if (!isId(r.warehouseId)) throw new SalesError("Pilih gudang.");
+  if (typeof r.date !== "string") throw new SalesError("Tanggal tidak valid.");
+  return {
+    ...parseSalesPricing(raw),
+    warehouseId: r.warehouseId,
+    date: r.date,
+    sales: readSales(r.sales),
+    note: typeof r.note === "string" ? r.note.trim().slice(0, 200) || null : null,
+  };
+}
+
+const include = {
+  lines: { orderBy: { lineNo: "asc" } },
+  sales: { orderBy: { position: "asc" } },
+} as const satisfies Prisma.DocumentInclude;
+export type SalesDoc = Prisma.DocumentGetPayload<{ include: typeof include }>;
+
+/** Kunci dokumen lalu baca isinya; keadaan selalu dibaca setelah kunci didapat. */
+export async function lockSales(tx: Tx, ctx: Pick<SalesCtx, "branch">, kind: SalesKind, id: number): Promise<SalesDoc> {
+  await lockDocument(tx, id);
+  const doc = await tx.document.findFirst({ where: { id, type: kind.type, branchId: ctx.branch.id }, include });
+  if (!doc) throw new SalesError(`${kind.label} tidak ditemukan.`);
+  return doc;
+}
+
+/** Isian asli dari draf yang tersimpan. */
+export function storedSalesDraft(doc: SalesDoc, timezone: string): SalesDraftInput {
+  if (doc.warehouseId === null) throw new SalesError("Gudang belum diisi.");
+  return {
+    customerId: doc.customerId,
+    warehouseId: doc.warehouseId,
+    date: localDate(doc.date, timezone),
+    sales: doc.sales.map((s) => s.salespersonId),
+    discount: doc.discount,
+    otherCost: doc.otherCost.toFixed(2),
+    taxMode: doc.taxMode,
+    taxRate: doc.taxRate.toString(),
+    note: doc.note,
+    lines: doc.lines.map((l) => ({
+      itemUnitId: l.itemUnitId,
+      qty: l.qty.toString(),
+      price: l.priceManual ? l.price.toFixed(2) : null,
+      discount: l.discount,
+      sourceLineId: l.sourceLineId,
+    })),
+  };
+}
+
+async function checkHeader(tx: Tx, ctx: SalesCtx, kind: SalesKind, input: SalesDraftInput) {
+  if (kind.needCustomer && input.customerId === null) throw new SalesError("Pilih pelanggan.");
+  const warehouse = await tx.warehouse.findFirst({
+    where: { id: input.warehouseId, branchId: ctx.branch.id },
+    select: { name: true, active: true },
+  });
+  if (!warehouse) throw new SalesError("Gudang tidak ditemukan atau bukan milik cabang ini.");
+  if (!warehouse.active) throw new SalesError(`Gudang ${warehouse.name} nonaktif.`);
+  if ((await tx.salesperson.count({ where: { id: { in: input.sales }, active: true } })) !== input.sales.length)
+    throw new SalesError("Sales tidak ditemukan atau nonaktif.");
+}
+
+const orderPrices = (order: SalesDoc | null): Map<number, OrderPrice> | undefined =>
+  order ? new Map(order.lines.map((l) => [l.id, l])) : undefined;
+
+/**
+ * Simpan draf. id null = dokumen baru; kunci yang sama tidak membuat dokumen kedua.
+ * extra = data milik faktur, dijalankan setelah dokumen dikunci: pesanan asal (sudah dikunci) dan jatuh tempo.
+ */
+export async function saveSalesDraft(
+  tx: Tx,
+  ctx: SalesCtx,
+  kind: SalesKind,
+  p: {
+    id: number | null;
+    clientKey: string;
+    input: SalesDraftInput;
+    extra?: (date: Date) => Promise<{ order: SalesDoc | null; dueDate: Date }>;
+  },
+): Promise<{ id: number; number: string }> {
+  const { branch, userId } = ctx;
+  const approved: Approved = { discounts: [], lines: [] };
+  if (p.id === null) {
+    await advisoryLock(tx, `jual:${p.clientKey}`);
+    const twin = await tx.document.findUnique({
+      where: { clientKey: p.clientKey },
+      select: { id: true, number: true, type: true, branchId: true, userId: true },
+    });
+    if (twin) {
+      if (twin.type !== kind.type || twin.branchId !== branch.id || twin.userId !== userId)
+        throw new SalesError("Kunci dokumen sudah dipakai, muat ulang halaman.");
+      return { id: twin.id, number: twin.number };
+    }
+  } else {
+    const old = await lockSales(tx, ctx, kind, p.id);
+    if (old.status !== "DRAFT") throw new SalesError(`Hanya ${kind.label.toLowerCase()} draf yang bisa diubah.`);
+    // harga khusus yang dulu diisi pemegang hak tidak hilang saat draf diubah pengguna lain, selama pelanggannya sama
+    const stored = storedSalesDraft(old, branch.timezone);
+    if (stored.customerId === p.input.customerId) {
+      approved.discounts.push(stored.discount);
+      approved.lines.push(...stored.lines);
+    }
+  }
+  const { input } = p;
+  const date = documentDate(input.date, branch.timezone);
+  await checkHeader(tx, ctx, kind, input);
+  const extra = await p.extra?.(date);
+  if (extra?.order) approved.discounts.push(extra.order.discount); // diskon nota pesanan boleh ikut ke faktur
+  const priced = await priceSale(tx, input, {
+    timezone: branch.timezone,
+    at: date,
+    canPrice: ctx.canPrice,
+    approved,
+    orderLines: orderPrices(extra?.order ?? null),
+  });
+  const data = {
+    ...(extra ? { sourceId: extra.order?.id ?? null, dueDate: extra.dueDate } : {}),
+    customerId: input.customerId,
+    warehouseId: input.warehouseId,
+    date,
+    note: input.note,
+    discount: input.discount,
+    taxMode: input.taxMode,
+    taxRate: input.taxRate,
+    subtotal: priced.subtotal,
+    tax: priced.tax,
+    otherCost: priced.otherCost,
+    total: priced.total,
+    lines: {
+      create: priced.lines.map((l, i) => ({
+        lineNo: i + 1,
+        itemId: l.itemId,
+        itemUnitId: l.itemUnitId,
+        qty: l.qty,
+        conversion: l.conversion,
+        price: l.unitPrice,
+        total: l.net,
+        priceManual: input.lines[i].price !== null,
+        discount: input.lines[i].discount,
+        sourceLineId: input.lines[i].sourceLineId,
+      })),
+    },
+    // komisi baru dihitung saat faktur diposting
+    sales: { create: input.sales.map((salespersonId, i) => ({ salespersonId, position: i + 1 })) },
+  };
+  const select = { id: true, number: true } as const;
+  if (p.id !== null) {
+    await clearDraft(tx, p.id);
+    return tx.document.update({ where: { id: p.id }, data, select });
+  }
+  const number = await nextNumber(tx, branch, kind.numberCode, date);
+  return tx.document.create({
+    data: { ...data, number, type: kind.type, status: "DRAFT", branchId: branch.id, userId, clientKey: p.clientKey },
+    select,
+  });
+}
+
+async function clearDraft(tx: Tx, documentId: number) {
+  await tx.documentLine.deleteMany({ where: { documentId } });
+  await tx.documentSales.deleteMany({ where: { documentId } });
+}
+
+export async function deleteSalesDraft(tx: Tx, ctx: SalesCtx, kind: SalesKind, id: number): Promise<void> {
+  const doc = await lockSales(tx, ctx, kind, id);
+  if (doc.status !== "DRAFT")
+    throw new SalesError(`${kind.label} yang sudah diposting tidak bisa dihapus. Batalkan dokumennya.`);
+  await clearDraft(tx, id);
+  await tx.document.delete({ where: { id } });
+}
+
+const discountText = (l: { discountTiers: string[] }) =>
+  l.discountTiers.some((t) => Number(t) > 0) ? l.discountTiers.join("+") : null;
+
+/**
+ * Harga dan diskon yang berlaku untuk draf saat ini, termasuk promo dan diskon otomatis yang belum tersimpan di barisnya.
+ * problem terisi bila draf tidak bisa diposting apa adanya; saat itu `lines` memakai angka yang tersimpan.
+ */
+export async function previewSalesDraft(db: Tx, timezone: string, doc: SalesDoc, order: SalesDoc | null = null) {
+  const saved = doc.lines.map((l) => ({ price: l.price, discount: l.discount, total: l.total }));
+  try {
+    const priced = await priceSale(db, storedSalesDraft(doc, timezone), {
+      timezone,
+      at: doc.date,
+      canPrice: true,
+      orderLines: orderPrices(order),
+    });
+    if (!priced.total.eq(doc.total))
+      return {
+        lines: saved,
+        problem: `Harga atau promo berubah sejak draf disimpan: total ${doc.total.toFixed(2)} menjadi ${priced.total.toFixed(2)}. Ubah, lalu simpan ulang drafnya.`,
+      };
+    return {
+      lines: priced.lines.map((l) => ({ price: l.unitPrice, discount: discountText(l), total: l.net })),
+      problem: null,
+    };
+  } catch (e) {
+    if (e instanceof PosError) return { lines: saved, problem: e.message };
+    throw e;
+  }
+}
+
+/**
+ * Hitung ulang draf yang akan diposting, lalu kunci harga dan diskon yang dipakai ke tiap baris.
+ * Bila harga master atau promo berubah sehingga totalnya lain, posting ditolak supaya pengguna melihat angka barunya dulu.
+ */
+export async function settleSalesDraft(
+  tx: Tx,
+  ctx: SalesCtx,
+  kind: SalesKind,
+  doc: SalesDoc,
+  order: SalesDoc | null = null,
+): Promise<PricedSale> {
+  const input = storedSalesDraft(doc, ctx.branch.timezone);
+  await checkHeader(tx, ctx, kind, input);
+  // hak harga manual sudah diperiksa saat draf disimpan
+  const priced = await priceSale(tx, input, {
+    timezone: ctx.branch.timezone,
+    at: doc.date,
+    canPrice: true,
+    orderLines: orderPrices(order),
+  });
+  doc.lines.forEach((l, i) => {
+    if (!priced.lines[i].conversion.eq(l.conversion))
+      throw new SalesError(
+        `Item ${priced.lines[i].code}: isi satuan berubah sejak draf disimpan. Simpan ulang drafnya.`,
+      );
+  });
+  if (!priced.total.eq(doc.total)) {
+    throw new SalesError(
+      `Harga atau promo berubah sejak draf disimpan: total ${doc.total.toFixed(2)} menjadi ${priced.total.toFixed(2)}. Simpan ulang drafnya.`,
+    );
+  }
+  for (const [i, l] of priced.lines.entries()) {
+    await tx.documentLine.update({
+      where: { id: doc.lines[i].id },
+      data: { price: l.unitPrice, discount: discountText(l), total: l.net },
+    });
+  }
+  return priced;
+}

@@ -4,8 +4,8 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ActionForm } from "@/components/action-form";
 import { AppShell } from "@/components/app-shell";
-import { requirePermission } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { requirePermission } from "@/lib/core/auth";
+import { prisma } from "@/lib/core/prisma";
 import { submit } from "../actions";
 
 async function Isi({ params }: { params: Promise<{ id: string }> }) {
@@ -24,19 +24,24 @@ async function Isi({ params }: { params: Promise<{ id: string }> }) {
             <input type="hidden" name="intent" value="save" />
             <input type="hidden" name="promoId" value={promo.id} />
             <div className="ipos-form-grid">
-              <label className="ipos-field">Kode item atau barcode *
+              <label className="ipos-field">
+                Kode item atau barcode *
                 <input name="itemCode" maxLength={40} autoComplete="off" />
               </label>
-              <label className="ipos-field">Satuan (kosong = semua satuan)
+              <label className="ipos-field">
+                Satuan (kosong = semua satuan)
                 <input name="unitName" maxLength={60} autoComplete="off" placeholder="contoh Dus" />
               </label>
-              <label className="ipos-field">Diskon bertingkat * (contoh 10+5, maks. 4 tingkat)
+              <label className="ipos-field">
+                Diskon bertingkat * (contoh 10+5, maks. 4 tingkat)
                 <input name="discount" maxLength={40} autoComplete="off" />
               </label>
             </div>
           </div>
         </ActionForm>
-        <Link href={back} className="mt-3 inline-block underline">Batal, kembali ke daftar item promo</Link>
+        <Link href={back} className="mt-3 inline-block underline">
+          Batal, kembali ke daftar item promo
+        </Link>
       </div>
     </section>
   );
@@ -44,7 +49,11 @@ async function Isi({ params }: { params: Promise<{ id: string }> }) {
 
 export default function Page({ params }: { params: Promise<{ id: string }> }) {
   return (
-    <AppShell active="/promo" title="Tambah Item Promo" description="Masukkan item dengan kode atau barcode. Barcode satuan otomatis menentukan satuan.">
+    <AppShell
+      active="/promo"
+      title="Tambah Item Promo"
+      description="Masukkan item dengan kode atau barcode. Barcode satuan otomatis menentukan satuan."
+    >
       <Suspense fallback={<Skeleton />}>
         <Isi params={params} />
       </Suspense>

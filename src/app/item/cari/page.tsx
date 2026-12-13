@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { Skeleton } from "@/components/skeleton";
 import { AppShell } from "@/components/app-shell";
-import { requirePermission } from "@/lib/auth";
+import { requirePermission } from "@/lib/core/auth";
 import { QuickSearch } from "./quick-search";
 
 async function Isi() {
@@ -11,7 +11,11 @@ async function Isi() {
 
 export default function Page() {
   return (
-    <AppShell active="/item" title="Cari Item Cepat" description="Pencarian dengan kode, nama, atau barcode. Dasar untuk layar kasir.">
+    <AppShell
+      active="/item"
+      title="Cari Item Cepat"
+      description="Pencarian dengan kode, nama, atau barcode. Dasar untuk layar kasir."
+    >
       <Suspense fallback={<Skeleton />}>
         <Isi />
       </Suspense>

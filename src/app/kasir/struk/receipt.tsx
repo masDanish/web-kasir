@@ -1,15 +1,28 @@
-import type { PosSettings } from "@/lib/pos-settings";
-import type { ReceiptData } from "@/lib/receipt";
+import type { PosSettings } from "@/lib/pos/pos-settings";
+import type { ReceiptData } from "@/lib/pos/receipt";
 
 const rp = (v: string) => Number(v).toLocaleString("id-ID", { maximumFractionDigits: 2 });
 const num = (v: string) => Number(v).toLocaleString("id-ID", { maximumFractionDigits: 4 });
 
 function Row({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
-  return <div className="ipos-struk-row" data-strong={strong}><span>{label}</span><span>{value}</span></div>;
+  return (
+    <div className="ipos-struk-row" data-strong={strong}>
+      <span>{label}</span>
+      <span>{value}</span>
+    </div>
+  );
 }
 
 /** Satu lembar struk. Lebarnya mengikuti kertas 58 atau 80 mm. */
-export function Receipt({ data: d, settings: s, reprint }: { data: ReceiptData; settings: PosSettings; reprint?: boolean }) {
+export function Receipt({
+  data: d,
+  settings: s,
+  reprint,
+}: {
+  data: ReceiptData;
+  settings: PosSettings;
+  reprint?: boolean;
+}) {
   return (
     <article className="ipos-struk" data-paper={s.paper}>
       <header>
@@ -33,18 +46,34 @@ export function Receipt({ data: d, settings: s, reprint }: { data: ReceiptData; 
       {d.lines.map((l, i) => (
         <div key={i} className="ipos-struk-item">
           <div>{l.name}</div>
-          <Row label={`${num(l.qty)} ${l.unit} x ${rp(l.price)}${l.discount ? ` -${l.discount}%` : ""}`} value={rp(l.total)} />
+          <Row
+            label={`${num(l.qty)} ${l.unit} x ${rp(l.price)}${l.discount ? ` -${l.discount}%` : ""}`}
+            value={rp(l.total)}
+          />
         </div>
       ))}
       <hr />
       {(Number(d.discount) !== 0 || d.taxMode === "EXCLUDE") && <Row label="Subtotal" value={rp(d.subtotal)} />}
-      {Number(d.discount) !== 0 && <Row label={`Diskon${d.discountText ? ` ${d.discountText}%` : ""}`} value={`-${rp(d.discount)}`} />}
+      {Number(d.discount) !== 0 && (
+        <Row label={`Diskon${d.discountText ? ` ${d.discountText}%` : ""}`} value={`-${rp(d.discount)}`} />
+      )}
       {d.taxMode === "EXCLUDE" && <Row label={`Pajak ${num(d.taxRate)}%`} value={rp(d.tax)} />}
       <Row label="TOTAL" value={rp(d.total)} strong />
-      {d.payments.map((p, i) => <Row key={i} label={p.label} value={rp(p.amount)} />)}
+      {d.payments.map((p, i) => (
+        <Row key={i} label={p.label} value={rp(p.amount)} />
+      ))}
       <Row label="Kembalian" value={rp(d.change)} />
-      {d.taxMode === "INCLUDE" && <div>Termasuk pajak {num(d.taxRate)}%: {rp(d.tax)}</div>}
-      {s.footer && <><hr /><footer className="ipos-struk-text">{s.footer}</footer></>}
+      {d.taxMode === "INCLUDE" && (
+        <div>
+          Termasuk pajak {num(d.taxRate)}%: {rp(d.tax)}
+        </div>
+      )}
+      {s.footer && (
+        <>
+          <hr />
+          <footer className="ipos-struk-text">{s.footer}</footer>
+        </>
+      )}
     </article>
   );
 }

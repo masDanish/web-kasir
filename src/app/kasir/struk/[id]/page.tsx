@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { can, requirePermission } from "@/lib/auth";
-import { readPosSettings } from "@/lib/pos-settings";
-import { prisma } from "@/lib/prisma";
-import { loadReceipt, readCompany, sampleReceipt } from "@/lib/receipt";
+import { can, requirePermission } from "@/lib/core/auth";
+import { readPosSettings } from "@/lib/pos/pos-settings";
+import { prisma } from "@/lib/core/prisma";
+import { loadReceipt, readCompany, sampleReceipt } from "@/lib/pos/receipt";
 import { Receipt } from "../receipt";
 import { Sheet } from "../sheet";
 
@@ -27,11 +27,17 @@ async function Isi({ params, searchParams }: Props) {
   if (!data) notFound();
   return (
     <Sheet paper={settings.paper} auto={cetak === "1"}>
-      {Array.from({ length: settings.copies }, (_, i) => <Receipt key={i} data={data} settings={settings} reprint={ulang === "1"} />)}
+      {Array.from({ length: settings.copies }, (_, i) => (
+        <Receipt key={i} data={data} settings={settings} reprint={ulang === "1"} />
+      ))}
     </Sheet>
   );
 }
 
 export default function Page(props: Props) {
-  return <Suspense fallback={null}><Isi {...props} /></Suspense>;
+  return (
+    <Suspense fallback={null}>
+      <Isi {...props} />
+    </Suspense>
+  );
 }

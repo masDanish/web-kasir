@@ -2,9 +2,9 @@
 
 import { revalidatePath } from "next/cache";
 import type { Result } from "@/components/action-form";
-import { requirePermission } from "@/lib/auth";
-import { TYPES } from "@/lib/numbering";
-import { prisma } from "@/lib/prisma";
+import { requirePermission } from "@/lib/core/auth";
+import { TYPES } from "@/lib/core/numbering";
+import { prisma } from "@/lib/core/prisma";
 
 const fail = (message: string): Result => ({ ok: false, message });
 

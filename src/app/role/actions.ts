@@ -2,22 +2,23 @@
 
 import { revalidatePath } from "next/cache";
 import type { Result } from "@/components/action-form";
-import { requirePermission } from "@/lib/auth";
-import { ALL, within } from "@/lib/permissions";
-import { prisma } from "@/lib/prisma";
+import { requirePermission } from "@/lib/core/auth";
+import { ALL, within } from "@/lib/core/permissions";
+import { prisma } from "@/lib/core/prisma";
 
 const fail = (message: string): Result => ({ ok: false, message });
 
 export async function saveRole(_prev: Result, form: FormData): Promise<Result> {
   const id = Number(form.get("id") ?? 0);
   const remove = form.get("remove") === "on";
-  const { user: actor } = await requirePermission(
-    remove ? "role.delete" : id ? "role.update" : "role.create",
-  );
+  const { user: actor } = await requirePermission(remove ? "role.delete" : id ? "role.update" : "role.create");
   const mine = actor.role.permissions;
 
   const name = String(form.get("name") ?? "").trim();
-  const permissions = form.getAll("permission").map(String).filter((p) => ALL.includes(p));
+  const permissions = form
+    .getAll("permission")
+    .map(String)
+    .filter((p) => ALL.includes(p));
   if (!within(mine, permissions)) return fail("Ada hak yang tidak Anda miliki.");
 
   if (id) {

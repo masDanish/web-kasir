@@ -2,8 +2,8 @@ import { notFound } from "next/navigation";
 import { Skeleton } from "@/components/skeleton";
 import { Suspense } from "react";
 import { AppShell } from "@/components/app-shell";
-import { requirePermission } from "@/lib/auth";
-import { loadItemDiscounts } from "@/lib/item-discount";
+import { requirePermission } from "@/lib/core/auth";
+import { loadItemDiscounts } from "@/lib/catalog/item-discount";
 import { GroupDiscountForm } from "../../form";
 
 type P = Promise<{ id: string; discountId: string }>;

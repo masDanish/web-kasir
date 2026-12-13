@@ -3,8 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { Result } from "@/components/action-form";
-import { requirePermission } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { requirePermission } from "@/lib/core/auth";
+import { prisma } from "@/lib/core/prisma";
 
 const fail = (message: string): Result => ({ ok: false, message });
 
@@ -34,16 +34,22 @@ export async function submit(_prev: Result, form: FormData): Promise<Result> {
 
     const startTime = String(form.get("startTime") ?? "").trim();
     const endTime = String(form.get("endTime") ?? "").trim();
-    if (!!startTime !== !!endTime) return fail("Jam mulai dan jam selesai harus diisi bersamaan, atau dikosongkan keduanya.");
+    if (!!startTime !== !!endTime)
+      return fail("Jam mulai dan jam selesai harus diisi bersamaan, atau dikosongkan keduanya.");
     if (startTime && (!validTime(startTime) || !validTime(endTime))) return fail("Format jam harus HH:mm.");
-    if (startTime && startTime >= endTime) return fail("Jam selesai harus setelah jam mulai (promo tidak melewati tengah malam).");
+    if (startTime && startTime >= endTime)
+      return fail("Jam selesai harus setelah jam mulai (promo tidak melewati tengah malam).");
 
-    const weekdays = [...new Set(form.getAll("weekday").map(Number))].filter((n) => Number.isInteger(n) && n >= 1 && n <= 7).sort();
+    const weekdays = [...new Set(form.getAll("weekday").map(Number))]
+      .filter((n) => Number.isInteger(n) && n >= 1 && n <= 7)
+      .sort();
     const priorityText = String(form.get("priority") || "0").trim();
     if (!/^\d{1,3}$/.test(priorityText)) return fail("Prioritas harus angka 0 sampai 999.");
 
     const data = {
-      name, startDate, endDate,
+      name,
+      startDate,
+      endDate,
       startTime: startTime || null,
       endTime: endTime || null,
       weekdays,

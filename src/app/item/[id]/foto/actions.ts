@@ -2,10 +2,10 @@
 
 import { revalidatePath } from "next/cache";
 import type { Result } from "@/components/action-form";
-import { requirePermission } from "@/lib/auth";
-import { idOrNull } from "@/lib/item";
-import { detectImage, MAX_IMAGE_BYTES } from "@/lib/item-image";
-import { prisma } from "@/lib/prisma";
+import { requirePermission } from "@/lib/core/auth";
+import { idOrNull } from "@/lib/catalog/item";
+import { detectImage, MAX_IMAGE_BYTES } from "@/lib/catalog/item-image";
+import { prisma } from "@/lib/core/prisma";
 
 const fail = (message: string): Result => ({ ok: false, message });
 
@@ -21,7 +21,9 @@ export async function submit(_prev: Result, form: FormData): Promise<Result> {
     const file = form.get("image");
     if (!(file instanceof File) || file.size === 0) return fail("Pilih file gambar dulu.");
     if (file.size > MAX_IMAGE_BYTES) {
-      return fail(`Ukuran gambar maksimal 300 KB (file Anda ${Math.ceil(file.size / 1024)} KB). Perkecil gambarnya lalu coba lagi.`);
+      return fail(
+        `Ukuran gambar maksimal 300 KB (file Anda ${Math.ceil(file.size / 1024)} KB). Perkecil gambarnya lalu coba lagi.`,
+      );
     }
     const bytes = new Uint8Array(await file.arrayBuffer());
     const mime = detectImage(bytes);

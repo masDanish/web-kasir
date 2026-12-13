@@ -1,8 +1,8 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { requireSession } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { requireSession } from "@/lib/core/auth";
+import { prisma } from "@/lib/core/prisma";
 
 export async function selectBranch(formData: FormData) {
   const session = await requireSession();

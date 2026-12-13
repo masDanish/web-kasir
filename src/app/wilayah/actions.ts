@@ -2,8 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import type { Result } from "@/components/action-form";
-import { requirePermission } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { requirePermission } from "@/lib/core/auth";
+import { prisma } from "@/lib/core/prisma";
 
 const fail = (message: string): Result => ({ ok: false, message });
 
@@ -61,7 +61,9 @@ export async function submit(_prev: Result, form: FormData): Promise<Result> {
       prisma.customer.count({ where: { regionId: id } }),
     ]);
     if (children + customers > 0) {
-      return fail(`Tidak bisa dihapus: punya ${children} sub wilayah dan dipakai ${customers} pelanggan. Nonaktifkan saja.`);
+      return fail(
+        `Tidak bisa dihapus: punya ${children} sub wilayah dan dipakai ${customers} pelanggan. Nonaktifkan saja.`,
+      );
     }
     await prisma.region.delete({ where: { id } });
     revalidatePath("/wilayah");

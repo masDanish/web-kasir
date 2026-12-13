@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { AlertCircle, LoaderCircle } from "lucide-react";
-import type { Side } from "@/lib/settlement";
+import type { Side } from "@/lib/accounting/settlement";
 import { senText, toSen } from "../kasir/money";
 import { PartySelect } from "../keuangan/party-select";
 import { useSave } from "../keuangan/use-save";
@@ -15,7 +15,10 @@ export function DebtForm({ side, label, today }: { side: Side; label: "Supplier"
   const [party, setParty] = useState<{ id: number; name: string } | null>(null);
   const [doc, setDoc] = useState({ externalNo: "", date: today, dueDate: "", total: "", note: "" });
   const { busy, error, submit, fail, clear } = useSave(simpanFakturLama, (id) => `${path}/${id}`);
-  const set = (patch: Partial<typeof doc>) => { clear(); setDoc((d) => ({ ...d, ...patch })); };
+  const set = (patch: Partial<typeof doc>) => {
+    clear();
+    setDoc((d) => ({ ...d, ...patch }));
+  };
   const save = () => {
     const total = toSen(doc.total);
     if (!party) return fail(`Pilih ${label.toLowerCase()}.`);
@@ -26,18 +29,64 @@ export function DebtForm({ side, label, today }: { side: Side; label: "Supplier"
     <div className="flex max-w-3xl flex-col gap-5">
       <section className="ipos-card">
         <div className="ipos-card-body ipos-form-grid">
-          <PartySelect kind={side === "hutang" ? "supplier" : "pelanggan"} label={label} current={party?.name ?? null} onPick={(row) => { clear(); setParty({ id: row.id, name: row.name }); }} />
-          <label className="ipos-field"><span>Nomor faktur lama *</span><input name="externalNo" value={doc.externalNo} maxLength={60} autoComplete="off" onChange={(e) => set({ externalNo: e.target.value })} /></label>
-          <label className="ipos-field"><span>Tanggal faktur *</span><input type="date" value={doc.date} max={today} onChange={(e) => set({ date: e.target.value })} /></label>
-          <label className="ipos-field"><span>Jatuh tempo</span><input type="date" value={doc.dueDate} min={doc.date} onChange={(e) => set({ dueDate: e.target.value })} /><small className="ipos-muted">Kosong = tanggal faktur ditambah lama kredit</small></label>
-          <label className="ipos-field"><span>Sisa yang belum dibayar (Rp) *</span><input name="total" inputMode="decimal" maxLength={18} autoComplete="off" value={doc.total} onChange={(e) => set({ total: e.target.value })} /></label>
-          <label className="ipos-field"><span>Catatan</span><input value={doc.note} maxLength={200} onChange={(e) => set({ note: e.target.value })} /></label>
+          <PartySelect
+            kind={side === "hutang" ? "supplier" : "pelanggan"}
+            label={label}
+            current={party?.name ?? null}
+            onPick={(row) => {
+              clear();
+              setParty({ id: row.id, name: row.name });
+            }}
+          />
+          <label className="ipos-field">
+            <span>Nomor faktur lama *</span>
+            <input
+              name="externalNo"
+              value={doc.externalNo}
+              maxLength={60}
+              autoComplete="off"
+              onChange={(e) => set({ externalNo: e.target.value })}
+            />
+          </label>
+          <label className="ipos-field">
+            <span>Tanggal faktur *</span>
+            <input type="date" value={doc.date} max={today} onChange={(e) => set({ date: e.target.value })} />
+          </label>
+          <label className="ipos-field">
+            <span>Jatuh tempo</span>
+            <input type="date" value={doc.dueDate} min={doc.date} onChange={(e) => set({ dueDate: e.target.value })} />
+            <small className="ipos-muted">Kosong = tanggal faktur ditambah lama kredit</small>
+          </label>
+          <label className="ipos-field">
+            <span>Sisa yang belum dibayar (Rp) *</span>
+            <input
+              name="total"
+              inputMode="decimal"
+              maxLength={18}
+              autoComplete="off"
+              value={doc.total}
+              onChange={(e) => set({ total: e.target.value })}
+            />
+          </label>
+          <label className="ipos-field">
+            <span>Catatan</span>
+            <input value={doc.note} maxLength={200} onChange={(e) => set({ note: e.target.value })} />
+          </label>
         </div>
       </section>
-      {error && <div className="ipos-banner" role="alert"><AlertCircle size={17} /><span>{error}</span></div>}
+      {error && (
+        <div className="ipos-banner" role="alert">
+          <AlertCircle size={17} />
+          <span>{error}</span>
+        </div>
+      )}
       <div className="flex justify-end gap-3">
-        <Link href={path} className="ipos-btn">Batal</Link>
-        <button type="button" className="ipos-btn ipos-btn-primary" disabled={busy} onClick={save}>{busy && <LoaderCircle size={16} className="ipos-spin" />} Simpan</button>
+        <Link href={path} className="ipos-btn">
+          Batal
+        </Link>
+        <button type="button" className="ipos-btn ipos-btn-primary" disabled={busy} onClick={save}>
+          {busy && <LoaderCircle size={16} className="ipos-spin" />} Simpan
+        </button>
       </div>
     </div>
   );

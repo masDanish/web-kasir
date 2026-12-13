@@ -18,5 +18,9 @@ export function EditLink({ href, label = "Ubah" }: { href: string; label?: strin
 
 /** Tautan kecil bergaya tombol untuk membuka halaman turunan (Satuan, Harga, dst.). */
 export function ChipLink({ href, children }: { href: string; children: ReactNode }) {
-  return <Link href={href} className="ipos-link-chip">{children}</Link>;
+  return (
+    <Link href={href} className="ipos-link-chip">
+      {children}
+    </Link>
+  );
 }

@@ -1,8 +1,8 @@
 import { Suspense } from "react";
 import { AppShell } from "@/components/app-shell";
-import { requirePermission } from "@/lib/auth";
-import { localDate } from "@/lib/opening";
-import { prisma } from "@/lib/prisma";
+import { requirePermission } from "@/lib/core/auth";
+import { localDate } from "@/lib/core/dates";
+import { prisma } from "@/lib/core/prisma";
 import { HeaderForm } from "../form";
 
 async function Isi() {
@@ -17,7 +17,11 @@ async function Isi() {
 
 export default function Page() {
   return (
-    <AppShell active="/saldo-awal" title="Saldo Awal Item Baru" description="Isi tanggal dan gudang, baris barang diisi setelah disimpan.">
+    <AppShell
+      active="/saldo-awal"
+      title="Saldo Awal Item Baru"
+      description="Isi tanggal dan gudang, baris barang diisi setelah disimpan."
+    >
       <Suspense fallback={<div className="ipos-card ipos-card-body">Memuat...</div>}>
         <Isi />
       </Suspense>

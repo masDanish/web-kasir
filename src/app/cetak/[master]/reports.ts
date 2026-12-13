@@ -1,7 +1,7 @@
-import { ACCOUNT_TYPE_LABEL } from "@/lib/account-types";
-import { baseUnitOf, TYPE_LABEL } from "@/lib/item";
-import { prisma } from "@/lib/prisma";
-import { WEEKDAY_LABEL } from "@/lib/promo";
+import { ACCOUNT_TYPE_LABEL } from "@/lib/accounting/account-types";
+import { baseUnitOf, TYPE_LABEL } from "@/lib/catalog/item";
+import { prisma } from "@/lib/core/prisma";
+import { WEEKDAY_LABEL } from "@/lib/catalog/promo";
 
 export const LIMIT = 5000;
 const like = (v: string) => ({ contains: v, mode: "insensitive" as const });
@@ -11,8 +11,7 @@ const acc = (a: { code: string; name: string } | null) => (a ? `${a.code} ${a.na
 const num = (v: { toString(): string }) => String(Number(v.toString()));
 const dmy = (d: Date) => d.toISOString().slice(0, 10).split("-").reverse().join("/");
 const byName = [{ name: "asc" as const }, { id: "asc" as const }];
-const simpleWhere = (q: string) =>
-  q ? { OR: [{ name: like(q) }, { description: like(q) }] } : {};
+const simpleWhere = (q: string) => (q ? { OR: [{ name: like(q) }, { description: like(q) }] } : {});
 
 export type ReportDef = {
   title: string;
@@ -28,10 +27,26 @@ export const REPORTS: Record<string, ReportDef> = {
     header: ["Kode", "Nama", "Telepon", "Kota", "Termin (hari)", "NPWP", "Status"],
     load: async (q) => {
       const where = q
-        ? { OR: [{ code: like(q) }, { name: like(q) }, { phone: like(q) }, { city: like(q) }, { contactPerson: like(q) }] }
+        ? {
+            OR: [
+              { code: like(q) },
+              { name: like(q) },
+              { phone: like(q) },
+              { city: like(q) },
+              { contactPerson: like(q) },
+            ],
+          }
         : {};
       const rows = await prisma.supplier.findMany({ where, orderBy: byName, take: LIMIT + 1 });
-      return rows.map((r) => [r.code, r.name, s(r.phone), s(r.city), String(r.creditDays), s(r.taxNumber), status(r.active)]);
+      return rows.map((r) => [
+        r.code,
+        r.name,
+        s(r.phone),
+        s(r.city),
+        String(r.creditDays),
+        s(r.taxNumber),
+        status(r.active),
+      ]);
     },
   },
   pelanggan: {
@@ -39,13 +54,22 @@ export const REPORTS: Record<string, ReportDef> = {
     permission: "pelanggan",
     header: ["Kode", "Nama", "Grup", "Telepon", "Kota", "Batas kredit", "Termin (hari)", "Status"],
     load: async (q) => {
-      const where = q
-        ? { OR: [{ code: like(q) }, { name: like(q) }, { phone: like(q) }, { city: like(q) }] }
-        : {};
-      const rows = await prisma.customer.findMany({ where, include: { group: true }, orderBy: byName, take: LIMIT + 1 });
+      const where = q ? { OR: [{ code: like(q) }, { name: like(q) }, { phone: like(q) }, { city: like(q) }] } : {};
+      const rows = await prisma.customer.findMany({
+        where,
+        include: { group: true },
+        orderBy: byName,
+        take: LIMIT + 1,
+      });
       return rows.map((r) => [
-        r.code, r.name, s(r.group?.name), s(r.phone), s(r.city),
-        r.creditLimit.toFixed(2), String(r.creditDays), status(r.active),
+        r.code,
+        r.name,
+        s(r.group?.name),
+        s(r.phone),
+        s(r.city),
+        r.creditLimit.toFixed(2),
+        String(r.creditDays),
+        status(r.active),
       ]);
     },
   },
@@ -54,11 +78,16 @@ export const REPORTS: Record<string, ReportDef> = {
     permission: "sales",
     header: ["Kode", "Nama", "Telepon", "Komisi (%)", "Komisi nominal (Rp)", "Status"],
     load: async (q) => {
-      const where = q
-        ? { OR: [{ code: like(q) }, { name: like(q) }, { phone: like(q) }, { city: like(q) }] }
-        : {};
+      const where = q ? { OR: [{ code: like(q) }, { name: like(q) }, { phone: like(q) }, { city: like(q) }] } : {};
       const rows = await prisma.salesperson.findMany({ where, orderBy: byName, take: LIMIT + 1 });
-      return rows.map((r) => [r.code, r.name, s(r.phone), r.commissionRate.toFixed(2), r.commissionAmount.toFixed(2), status(r.active)]);
+      return rows.map((r) => [
+        r.code,
+        r.name,
+        s(r.phone),
+        r.commissionRate.toFixed(2),
+        r.commissionAmount.toFixed(2),
+        status(r.active),
+      ]);
     },
   },
   grup: {
@@ -129,7 +158,10 @@ export const REPORTS: Record<string, ReportDef> = {
     load: async (q) => {
       const where = q ? { name: like(q) } : {};
       const rows = await prisma.bank.findMany({
-        where, include: { debitAccount: true, creditAccount: true }, orderBy: byName, take: LIMIT + 1,
+        where,
+        include: { debitAccount: true, creditAccount: true },
+        orderBy: byName,
+        take: LIMIT + 1,
       });
       return rows.map((r) => [r.name, acc(r.debitAccount), acc(r.creditAccount), status(r.active)]);
     },
@@ -140,24 +172,41 @@ export const REPORTS: Record<string, ReportDef> = {
     header: ["Nama", "Akun", "Status"],
     load: async (q) => {
       const where = q ? { name: like(q) } : {};
-      const rows = await prisma.eMoneyProduct.findMany({ where, include: { account: true }, orderBy: byName, take: LIMIT + 1 });
+      const rows = await prisma.eMoneyProduct.findMany({
+        where,
+        include: { account: true },
+        orderBy: byName,
+        take: LIMIT + 1,
+      });
       return rows.map((r) => [r.name, acc(r.account), status(r.active)]);
     },
   },
   item: {
     title: "Daftar Item",
     permission: "item",
-    header: ["Kode", "Nama", "Jenis item", "Kelompok", "Merek", "Satuan dasar", "Satuan lain (konversi)", "Harga jual dasar", "Harga pokok", "Diskon", "Status"],
+    header: [
+      "Kode",
+      "Nama",
+      "Jenis item",
+      "Kelompok",
+      "Merek",
+      "Satuan dasar",
+      "Satuan lain (konversi)",
+      "Harga jual dasar",
+      "Harga pokok",
+      "Diskon",
+      "Status",
+    ],
     load: async (q) => {
-      const where = q
-        ? { OR: [{ code: like(q) }, { name: like(q) }, { units: { some: { barcode: like(q) } } }] }
-        : {};
+      const where = q ? { OR: [{ code: like(q) }, { name: like(q) }, { units: { some: { barcode: like(q) } } }] } : {};
       const rows = await prisma.item.findMany({
         where,
         include: {
           category: true,
           brand: true,
-          units: { include: { unit: true, prices: { orderBy: [{ level: "asc" as const }, { minQty: "asc" as const }] } } },
+          units: {
+            include: { unit: true, prices: { orderBy: [{ level: "asc" as const }, { minQty: "asc" as const }] } },
+          },
         },
         orderBy: byName,
         take: LIMIT + 1,
@@ -167,9 +216,17 @@ export const REPORTS: Record<string, ReportDef> = {
         const others = r.units.filter((u) => u.id !== base?.id).map((u) => `${u.unit.name}=${num(u.conversion)}`);
         const price = base?.prices.find((p) => p.level === 1);
         return [
-          r.code, r.name, TYPE_LABEL[r.type] ?? r.type, s(r.category?.name), s(r.brand?.name),
-          s(base?.unit.name), others.length ? others.join(", ") : "-",
-          price ? price.price.toFixed(2) : "-", r.costPrice.toFixed(2), s(r.discount), status(r.active),
+          r.code,
+          r.name,
+          TYPE_LABEL[r.type] ?? r.type,
+          s(r.category?.name),
+          s(r.brand?.name),
+          s(base?.unit.name),
+          others.length ? others.join(", ") : "-",
+          price ? price.price.toFixed(2) : "-",
+          r.costPrice.toFixed(2),
+          s(r.discount),
+          status(r.active),
         ];
       });
     },
@@ -187,10 +244,13 @@ export const REPORTS: Record<string, ReportDef> = {
         take: LIMIT + 1,
       });
       return rows.map((r) => [
-        r.name, `${dmy(r.startDate)} - ${dmy(r.endDate)}`,
+        r.name,
+        `${dmy(r.startDate)} - ${dmy(r.endDate)}`,
         r.startTime && r.endTime ? `${r.startTime} - ${r.endTime}` : "Sepanjang hari",
         r.weekdays.length ? r.weekdays.map((w) => WEEKDAY_LABEL[w]).join(", ") : "Setiap hari",
-        String(r.priority), String(r._count.items), status(r.active),
+        String(r.priority),
+        String(r._count.items),
+        status(r.active),
       ]);
     },
   },
@@ -201,11 +261,19 @@ export const REPORTS: Record<string, ReportDef> = {
     load: async (q) => {
       const where = q ? { OR: [{ code: like(q) }, { name: like(q) }] } : {};
       const rows = await prisma.account.findMany({
-        where, include: { parent: true }, orderBy: [{ code: "asc" }, { id: "asc" }], take: LIMIT + 1,
+        where,
+        include: { parent: true },
+        orderBy: [{ code: "asc" }, { id: "asc" }],
+        take: LIMIT + 1,
       });
       return rows.map((r) => [
-        r.code, r.name, ACCOUNT_TYPE_LABEL[r.type], acc(r.parent),
-        r.isGroup ? "Induk" : "Detail", r.isCashBank ? "Ya" : "-", status(r.active),
+        r.code,
+        r.name,
+        ACCOUNT_TYPE_LABEL[r.type],
+        acc(r.parent),
+        r.isGroup ? "Induk" : "Detail",
+        r.isCashBank ? "Ya" : "-",
+        status(r.active),
       ]);
     },
   },

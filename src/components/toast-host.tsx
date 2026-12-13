@@ -58,26 +58,15 @@ export function ToastHost() {
   if (!toast) return null;
 
   return (
-    <div
-      className="ipos-toast-viewport"
-      aria-live="polite"
-      aria-atomic="true"
-    >
+    <div className="ipos-toast-viewport" aria-live="polite" aria-atomic="true">
       <div className="ipos-toast ipos-toast-success" role="status">
         <span className="ipos-toast-icon">
           <CheckCircle2 size={19} />
         </span>
 
-        <span className="ipos-toast-message">
-          {toast.message}
-        </span>
+        <span className="ipos-toast-message">{toast.message}</span>
 
-        <button
-          type="button"
-          className="ipos-toast-close"
-          onClick={() => setToast(null)}
-          aria-label="Tutup notifikasi"
-        >
+        <button type="button" className="ipos-toast-close" onClick={() => setToast(null)} aria-label="Tutup notifikasi">
           <X size={17} />
         </button>
       </div>

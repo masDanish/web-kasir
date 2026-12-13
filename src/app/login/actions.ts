@@ -2,8 +2,8 @@
 
 import bcrypt from "bcryptjs";
 import { redirect } from "next/navigation";
-import { prisma } from "@/lib/prisma";
-import { createSession, destroySession } from "@/lib/session";
+import { prisma } from "@/lib/core/prisma";
+import { createSession, destroySession } from "@/lib/core/session";
 
 const MAX_ATTEMPTS = 5;
 const LOCK_MS = 15 * 60 * 1000;
@@ -32,8 +32,7 @@ export async function login(_prev: { error: string }, formData: FormData) {
     select: { failedLogins: true },
   });
 
-  const valid =
-    failedLogins <= MAX_ATTEMPTS && (await bcrypt.compare(password, user.passwordHash));
+  const valid = failedLogins <= MAX_ATTEMPTS && (await bcrypt.compare(password, user.passwordHash));
 
   if (!valid) {
     if (failedLogins >= MAX_ATTEMPTS) {

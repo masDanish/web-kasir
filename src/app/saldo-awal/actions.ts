@@ -4,16 +4,16 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { Result } from "@/components/action-form";
 import { Prisma } from "@/generated/prisma/client";
-import { requirePermission } from "@/lib/auth";
-import { idOrNull } from "@/lib/item";
-import { assertVoidable, JournalError, mappedAccounts, postJournal, reverseJournal } from "@/lib/journal";
-import { advisoryLock } from "@/lib/lock";
-import { nextNumber } from "@/lib/numbering";
-import { startOfLocalDay } from "@/lib/opening";
-import { prisma } from "@/lib/prisma";
-import { postStockIn, StockError, StockInLine } from "@/lib/stock";
-import { itemAccounts } from "@/lib/stock-journal";
-import { voidStock } from "@/lib/stock-return";
+import { requirePermission } from "@/lib/core/auth";
+import { idOrNull } from "@/lib/catalog/item";
+import { assertVoidable, JournalError, mappedAccounts, postJournal, reverseJournal } from "@/lib/accounting/journal";
+import { advisoryLock } from "@/lib/core/lock";
+import { nextNumber } from "@/lib/core/numbering";
+import { startOfLocalDay } from "@/lib/core/dates";
+import { prisma } from "@/lib/core/prisma";
+import { postStockIn, StockError, StockInLine } from "@/lib/stock/stock";
+import { itemAccounts } from "@/lib/stock/stock-journal";
+import { voidStock } from "@/lib/stock/stock-return";
 
 const D = Prisma.Decimal;
 const fail = (message: string): Result => ({ ok: false, message });
@@ -23,9 +23,13 @@ export async function submit(_prev: Result, form: FormData): Promise<Result> {
   const intent = String(form.get("intent") ?? "");
   const id = idOrNull(form.get("id"));
   const permission =
-    intent === "save" ? (id ? "saldoawal.update" : "saldoawal.create")
-    : intent === "void" || intent === "delete" ? "saldoawal.delete"
-    : "saldoawal.update";
+    intent === "save"
+      ? id
+        ? "saldoawal.update"
+        : "saldoawal.create"
+      : intent === "void" || intent === "delete"
+        ? "saldoawal.delete"
+        : "saldoawal.update";
   const { user, branch } = await requirePermission(permission);
   const cab = { id: branch.id, code: branch.code, timezone: branch.timezone };
 
@@ -43,7 +47,10 @@ export async function submit(_prev: Result, form: FormData): Promise<Result> {
     if (!warehouseId) return fail("Pilih gudang.");
     const wh = await prisma.warehouse.findFirst({ where: { id: warehouseId, branchId: branch.id, active: true } });
     if (!wh) return fail("Gudang tidak ditemukan atau bukan milik cabang ini.");
-    const note = String(form.get("note") ?? "").trim().slice(0, 200) || null;
+    const note =
+      String(form.get("note") ?? "")
+        .trim()
+        .slice(0, 200) || null;
 
     let docId: number;
     if (id) {
@@ -56,7 +63,16 @@ export async function submit(_prev: Result, form: FormData): Promise<Result> {
       const created = await prisma.$transaction(async (tx) => {
         const number = await nextNumber(tx, cab, "SA");
         return tx.stockDocument.create({
-          data: { number, type: "OPENING", status: "DRAFT", date, toWarehouseId: warehouseId, note, branchId: branch.id, userId: user.id },
+          data: {
+            number,
+            type: "OPENING",
+            status: "DRAFT",
+            date,
+            toWarehouseId: warehouseId,
+            note,
+            branchId: branch.id,
+            userId: user.id,
+          },
           select: { id: true },
         });
       });
@@ -76,9 +92,11 @@ export async function submit(_prev: Result, form: FormData): Promise<Result> {
     if (!code) return fail("Isi kode atau barcode item.");
     const unitText = String(form.get("unit") ?? "").trim();
     const qtyText = String(form.get("qty") ?? "").trim();
-    if (!/^\d{1,14}(\.\d{1,4})?$/.test(qtyText) || new D(qtyText).lte(0)) return fail("Jumlah harus angka lebih dari 0 (maks. 4 desimal).");
+    if (!/^\d{1,14}(\.\d{1,4})?$/.test(qtyText) || new D(qtyText).lte(0))
+      return fail("Jumlah harus angka lebih dari 0 (maks. 4 desimal).");
     const costText = String(form.get("cost") ?? "").trim();
-    if (costText && !/^\d{1,16}(\.\d{1,2})?$/.test(costText)) return fail("Harga pokok harus angka 0 atau lebih (maks. 2 desimal).");
+    if (costText && !/^\d{1,16}(\.\d{1,2})?$/.test(costText))
+      return fail("Harga pokok harus angka 0 atau lebih (maks. 2 desimal).");
 
     const byBarcode = await prisma.itemUnit.findUnique({ where: { barcode: code }, include: { item: true } });
     let item = byBarcode?.item ?? null;
@@ -93,19 +111,29 @@ export async function submit(_prev: Result, form: FormData): Promise<Result> {
       const row = unitText
         ? found.units.find((u) => u.unit.name.toLowerCase() === unitText.toLowerCase())
         : found.units.find((u) => new D(u.conversion).eq(1));
-      if (!row) return fail(unitText ? `Item ${found.code} tidak punya satuan "${unitText}".` : `Item ${found.code} belum punya satuan dasar.`);
+      if (!row)
+        return fail(
+          unitText
+            ? `Item ${found.code} tidak punya satuan "${unitText}".`
+            : `Item ${found.code} belum punya satuan dasar.`,
+        );
       unitRow = row;
     }
     if (!item || !unitRow) return fail("Item tidak ditemukan.");
     if (!item.active) return fail(`Item ${item.code} nonaktif.`);
     if (item.type !== "GOODS") return fail(`Item ${item.code} bukan barang, tidak memiliki stok.`);
     if (item.useSerial) return fail(`Item ${item.code} memakai nomor seri; saldo awal berseri belum didukung.`);
-    if (doc.lines.some((l) => l.itemId === item.id)) return fail(`Item ${item.code} sudah ada di dokumen ini; hapus barisnya dulu bila ingin mengganti.`);
+    if (doc.lines.some((l) => l.itemId === item.id))
+      return fail(`Item ${item.code} sudah ada di dokumen ini; hapus barisnya dulu bila ingin mengganti.`);
 
     await prisma.stockDocumentLine.create({
       data: {
-        stockDocumentId: doc.id, itemId: item.id, itemUnitId: unitRow.id, conversion: unitRow.conversion,
-        qty: new D(qtyText), cost: costText ? new D(costText) : unitRow.cost,
+        stockDocumentId: doc.id,
+        itemId: item.id,
+        itemUnitId: unitRow.id,
+        conversion: unitRow.conversion,
+        qty: new D(qtyText),
+        cost: costText ? new D(costText) : unitRow.cost,
       },
     });
     revalidatePath(`/saldo-awal/${doc.id}`);
@@ -145,9 +173,12 @@ export async function submit(_prev: Result, form: FormData): Promise<Result> {
     for (const l of doc.lines) {
       const conversion = new D(l.conversion);
       const baseQty = new D(l.qty).mul(conversion);
-      if (!baseQty.eq(baseQty.toDecimalPlaces(4))) return fail(`Item ${l.item.code}: jumlah dalam satuan dasar harus maksimal 4 desimal.`);
+      if (!baseQty.eq(baseQty.toDecimalPlaces(4)))
+        return fail(`Item ${l.item.code}: jumlah dalam satuan dasar harus maksimal 4 desimal.`);
       lines.push({
-        itemId: l.itemId, warehouseId, qty: baseQty,
+        itemId: l.itemId,
+        warehouseId,
+        qty: baseQty,
         unitCost: new D(l.cost).div(conversion).toDecimalPlaces(6, D.ROUND_HALF_UP),
         stockLineId: l.id,
       });
@@ -161,11 +192,18 @@ export async function submit(_prev: Result, form: FormData): Promise<Result> {
 
         const r = await postStockIn(tx, { branch: cab, refType: "OPENING", refNo: doc.number, date: doc.date, lines });
         if (!r.alreadyPosted) {
-          const acc = await itemAccounts(tx, branch.id, lines.map((l) => l.itemId));
+          const acc = await itemAccounts(
+            tx,
+            branch.id,
+            lines.map((l) => l.itemId),
+          );
           const { SA_HPP } = await mappedAccounts(tx, branch.id, ["SA_HPP"] as const);
           const journalLines = r.done.map((d) => ({ accountId: acc.get(d.itemId)!.inventory, debit: d.value }));
           await postJournal(tx, {
-            branch: cab, date: doc.date, refType: "OPENING", refNo: doc.number,
+            branch: cab,
+            date: doc.date,
+            refType: "OPENING",
+            refNo: doc.number,
             note: `Saldo awal item ${doc.number}`,
             lines: [...journalLines, { accountId: SA_HPP, credit: r.totalValue }],
           });
@@ -193,7 +231,10 @@ export async function submit(_prev: Result, form: FormData): Promise<Result> {
         const now = new Date();
         await voidStock(tx, { branch: cab, refType: "OPENING", refNo: doc.number, date: now });
         await reverseJournal(tx, { branch: cab, date: now, refType: "OPENING", refNo: doc.number });
-        await tx.stockDocument.update({ where: { id: doc.id }, data: { status: "VOID", voidedAt: now, voidedById: user.id } });
+        await tx.stockDocument.update({
+          where: { id: doc.id },
+          data: { status: "VOID", voidedAt: now, voidedById: user.id },
+        });
       }, TX);
     } catch (e) {
       if (e instanceof StockError || e instanceof JournalError) return fail(e.message);

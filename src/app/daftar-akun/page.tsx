@@ -8,10 +8,10 @@ import { AddLink } from "@/components/page-intro";
 import { EditLink, RowActions } from "@/components/row-actions";
 import { StatusBadge } from "@/components/status-badge";
 import { Field, inputClass } from "@/components/field";
-import { ACCOUNT_TYPES, ACCOUNT_TYPE_LABEL } from "@/lib/account-types";
-import { can, requirePermission } from "@/lib/auth";
-import { pageInfo, readParams, type SP } from "@/lib/paging";
-import { prisma } from "@/lib/prisma";
+import { ACCOUNT_TYPES, ACCOUNT_TYPE_LABEL } from "@/lib/accounting/account-types";
+import { can, requirePermission } from "@/lib/core/auth";
+import { pageInfo, readParams, type SP } from "@/lib/core/paging";
+import { prisma } from "@/lib/core/prisma";
 import { submit } from "./actions";
 
 export async function Isi({ searchParams, formOnly = false }: { searchParams: SP; formOnly?: boolean }) {
@@ -36,7 +36,15 @@ export async function Isi({ searchParams, formOnly = false }: { searchParams: SP
     take: info.take,
   });
   const editing = edit && canUpdate ? await prisma.account.findUnique({ where: { id: edit } }) : null;
-  if (formOnly && edit && !editing) return <div className="ipos-card ipos-card-body">Data tidak ditemukan atau tidak dapat diubah. <Link href="/daftar-akun" className="ipos-link">Kembali ke daftar</Link></div>;
+  if (formOnly && edit && !editing)
+    return (
+      <div className="ipos-card ipos-card-body">
+        Data tidak ditemukan atau tidak dapat diubah.{" "}
+        <Link href="/daftar-akun" className="ipos-link">
+          Kembali ke daftar
+        </Link>
+      </div>
+    );
   const parents = await prisma.account.findMany({
     where: {
       isGroup: true,
@@ -57,8 +65,13 @@ export async function Isi({ searchParams, formOnly = false }: { searchParams: SP
               <input type="hidden" name="intent" value="save" />
               <input type="hidden" name="id" value={editing?.id ?? ""} />
               <Field label="Kode *">
-                <input name="code" defaultValue={editing?.code ?? ""} readOnly={!!editing}
-                  maxLength={20} className={inputClass} />
+                <input
+                  name="code"
+                  defaultValue={editing?.code ?? ""}
+                  readOnly={!!editing}
+                  maxLength={20}
+                  className={inputClass}
+                />
               </Field>
               <Field label="Nama *">
                 <input name="name" defaultValue={editing?.name ?? ""} maxLength={100} className={inputClass} />
@@ -66,7 +79,9 @@ export async function Isi({ searchParams, formOnly = false }: { searchParams: SP
               <Field label="Tipe *">
                 <select name="type" defaultValue={editing?.type ?? "ASSET"} className={inputClass}>
                   {ACCOUNT_TYPES.map((t) => (
-                    <option key={t} value={t}>{ACCOUNT_TYPE_LABEL[t]}</option>
+                    <option key={t} value={t}>
+                      {ACCOUNT_TYPE_LABEL[t]}
+                    </option>
                   ))}
                 </select>
               </Field>
@@ -74,7 +89,9 @@ export async function Isi({ searchParams, formOnly = false }: { searchParams: SP
                 <select name="parentId" defaultValue={editing?.parentId ?? ""} className={inputClass}>
                   <option value="">(Akun teratas)</option>
                   {parents.map((p) => (
-                    <option key={p.id} value={p.id}>{p.code} {p.name}</option>
+                    <option key={p.id} value={p.id}>
+                      {p.code} {p.name}
+                    </option>
                   ))}
                 </select>
               </Field>
@@ -92,53 +109,58 @@ export async function Isi({ searchParams, formOnly = false }: { searchParams: SP
       )}
 
       {!formOnly && (
-      <DataTable
-        basePath="/daftar-akun"
-        q={q}
-        total={total}
-        current={info.current}
-        pages={info.pages}
-        rows={rows}
-        action={canCreate ? <AddLink href="/daftar-akun/tambah" label="Tambah Akun" /> : null}
-        columns={[
-          { header: "Kode", cell: (r) => r.code },
-          { header: "Nama", cell: (r) => r.name },
-          { header: "Tipe", cell: (r) => ACCOUNT_TYPE_LABEL[r.type] },
-          { header: "Induk", cell: (r) => (r.parent ? `${r.parent.code} ${r.parent.name}` : "-") },
-          { header: "Jenis", cell: (r) => (r.isGroup ? "Induk" : "Detail") },
-          { header: "Kas/Bank", cell: (r) => (r.isCashBank ? "Ya" : "-") },
-          {
-            header: "Status",
-            className: "ipos-status-column",
-            cell: (r) => (
-              <div className="ipos-status-cell">
-                <StatusBadge active={r.active} />
-                {canUpdate && (
-                  <ActionForm action={submit} label={r.active ? "Nonaktifkan" : "Aktifkan"} switchToggle active={r.active}>
-                    <input type="hidden" name="intent" value="toggle" />
-                    <input type="hidden" name="id" value={r.id} />
-                  </ActionForm>
-                )}
-              </div>
-            ),
-          },
-          {
-            header: "Aksi",
-            className: "text-right",
-            cell: (r) => (
-              <RowActions>
-                {canUpdate && <EditLink href={`/daftar-akun/${r.id}/edit`} />}
-                {canDelete && (
-                  <ActionForm action={submit} label="Hapus" iconOnly itemKind="Akun" itemName={r.name}>
-                    <input type="hidden" name="intent" value="delete" />
-                    <input type="hidden" name="id" value={r.id} />
-                  </ActionForm>
-                )}
-              </RowActions>
-            ),
-          },
-        ]}
-      />
+        <DataTable
+          basePath="/daftar-akun"
+          q={q}
+          total={total}
+          current={info.current}
+          pages={info.pages}
+          rows={rows}
+          action={canCreate ? <AddLink href="/daftar-akun/tambah" label="Tambah Akun" /> : null}
+          columns={[
+            { header: "Kode", cell: (r) => r.code },
+            { header: "Nama", cell: (r) => r.name },
+            { header: "Tipe", cell: (r) => ACCOUNT_TYPE_LABEL[r.type] },
+            { header: "Induk", cell: (r) => (r.parent ? `${r.parent.code} ${r.parent.name}` : "-") },
+            { header: "Jenis", cell: (r) => (r.isGroup ? "Induk" : "Detail") },
+            { header: "Kas/Bank", cell: (r) => (r.isCashBank ? "Ya" : "-") },
+            {
+              header: "Status",
+              className: "ipos-status-column",
+              cell: (r) => (
+                <div className="ipos-status-cell">
+                  <StatusBadge active={r.active} />
+                  {canUpdate && (
+                    <ActionForm
+                      action={submit}
+                      label={r.active ? "Nonaktifkan" : "Aktifkan"}
+                      switchToggle
+                      active={r.active}
+                    >
+                      <input type="hidden" name="intent" value="toggle" />
+                      <input type="hidden" name="id" value={r.id} />
+                    </ActionForm>
+                  )}
+                </div>
+              ),
+            },
+            {
+              header: "Aksi",
+              className: "text-right",
+              cell: (r) => (
+                <RowActions>
+                  {canUpdate && <EditLink href={`/daftar-akun/${r.id}/edit`} />}
+                  {canDelete && (
+                    <ActionForm action={submit} label="Hapus" iconOnly itemKind="Akun" itemName={r.name}>
+                      <input type="hidden" name="intent" value="delete" />
+                      <input type="hidden" name="id" value={r.id} />
+                    </ActionForm>
+                  )}
+                </RowActions>
+              ),
+            },
+          ]}
+        />
       )}
     </div>
   );
@@ -146,7 +168,11 @@ export async function Isi({ searchParams, formOnly = false }: { searchParams: SP
 
 export default function Page({ searchParams }: { searchParams: SP }) {
   return (
-    <AppShell active="/daftar-akun" title="Daftar Akun Perkiraan" description="Akun bertingkat untuk pencatatan keuangan.">
+    <AppShell
+      active="/daftar-akun"
+      title="Daftar Akun Perkiraan"
+      description="Akun bertingkat untuk pencatatan keuangan."
+    >
       <Suspense fallback={<Skeleton />}>
         <Isi searchParams={searchParams} />
       </Suspense>

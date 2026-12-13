@@ -3,9 +3,9 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { AppShell } from "@/components/app-shell";
 import { Report } from "@/components/report";
-import { requirePermission } from "@/lib/auth";
-import { readParams, type SP } from "@/lib/paging";
-import { prisma } from "@/lib/prisma";
+import { requirePermission } from "@/lib/core/auth";
+import { readParams, type SP } from "@/lib/core/paging";
+import { prisma } from "@/lib/core/prisma";
 import { LIMIT, REPORTS } from "./reports";
 
 async function Isi({ params, searchParams }: { params: Promise<{ master: string }>; searchParams: SP }) {
@@ -45,13 +45,7 @@ async function Isi({ params, searchParams }: { params: Promise<{ master: string 
   );
 }
 
-export default function Page({
-  params,
-  searchParams,
-}: {
-  params: Promise<{ master: string }>;
-  searchParams: SP;
-}) {
+export default function Page({ params, searchParams }: { params: Promise<{ master: string }>; searchParams: SP }) {
   return (
     <AppShell active="">
       <Suspense fallback={<Skeleton />}>

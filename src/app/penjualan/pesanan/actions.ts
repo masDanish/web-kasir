@@ -2,9 +2,16 @@
 
 import { revalidatePath } from "next/cache";
 import type { Result } from "@/components/action-form";
-import { readKey, readMoney, readVoidReason } from "@/lib/purchase";
-import { parseSalesDraft } from "@/lib/sales";
-import { closeSalesOrder, deleteSalesOrder, moveSalesDeposit, postSalesOrder, saveSalesOrder, voidSalesOrder } from "@/lib/sales-order";
+import { readKey, readMoney, readVoidReason } from "@/lib/purchase/purchase";
+import { parseSalesDraft } from "@/lib/sales/sales";
+import {
+  closeSalesOrder,
+  deleteSalesOrder,
+  moveSalesDeposit,
+  postSalesOrder,
+  saveSalesOrder,
+  voidSalesOrder,
+} from "@/lib/sales/sales-order";
 import type { SaveResult } from "../../pembelian/editor";
 import { formMoney, readId, toResult } from "../../pembelian/run";
 import { runSales } from "../run";
@@ -15,7 +22,11 @@ export async function savePesanan(raw: unknown): Promise<SaveResult> {
   const r = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
   const isNew = r.id === null || r.id === undefined;
   const res = await runSales(isNew ? "pesananjual.create" : "pesananjual.update", async (tx, ctx) => {
-    const d = await saveSalesOrder(tx, ctx, { id: isNew ? null : readId(r.id), clientKey: readKey(r.clientKey), input: parseSalesDraft(raw) });
+    const d = await saveSalesOrder(tx, ctx, {
+      id: isNew ? null : readId(r.id),
+      clientKey: readKey(r.clientKey),
+      input: parseSalesDraft(raw),
+    });
     return { id: d.id, message: `Draf pesanan ${d.number} disimpan.` };
   });
   if (res.ok) refresh();
@@ -43,7 +54,12 @@ export async function hapusPesanan(_prev: Result, form: FormData): Promise<Resul
 export async function dpPesanan(_prev: Result, form: FormData): Promise<Result> {
   const res = await runSales("pesananjual.create", async (tx, ctx) => {
     const kind = form.get("kind") === "RETURN" ? "RETURN" : "PAY";
-    const d = await moveSalesDeposit(tx, ctx, { id: readId(form.get("id")), kind, money: formMoney(form), seenBalance: readMoney(form.get("seenBalance"), "Sisa DP") });
+    const d = await moveSalesDeposit(tx, ctx, {
+      id: readId(form.get("id")),
+      kind,
+      money: formMoney(form),
+      seenBalance: readMoney(form.get("seenBalance"), "Sisa DP"),
+    });
     return { message: `${kind === "PAY" ? "Penerimaan" : "Pengembalian"} DP ${d.number} dicatat.` };
   });
   if (res.ok) refresh();

@@ -4,10 +4,10 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { Result } from "@/components/action-form";
 import { Prisma } from "@/generated/prisma/client";
-import { requirePermission } from "@/lib/auth";
-import { baseUnitOf, idOrNull } from "@/lib/item";
-import { fitsMode, MAX_LEVEL, MODES, type Mode } from "@/lib/item-price";
-import { prisma } from "@/lib/prisma";
+import { requirePermission } from "@/lib/core/auth";
+import { baseUnitOf, idOrNull } from "@/lib/catalog/item";
+import { fitsMode, MAX_LEVEL, MODES, type Mode } from "@/lib/catalog/item-price";
+import { prisma } from "@/lib/core/prisma";
 
 const fail = (message: string): Result => ({ ok: false, message });
 const errCode = (e: unknown) => (e as { code?: string }).code;
@@ -33,7 +33,9 @@ export async function submit(_prev: Result, form: FormData): Promise<Result> {
     if (!MODES.includes(next)) return fail("Mode harga tidak valid.");
     const bad = item.units.flatMap((u) => u.prices.filter((p) => !fitsMode(next, p, base?.id === u.id)));
     if (bad.length > 0) {
-      return fail(`Mode tidak bisa diganti: ${bad.length} baris harga tidak cocok dengan mode baru. Hapus atau sesuaikan baris itu dulu.`);
+      return fail(
+        `Mode tidak bisa diganti: ${bad.length} baris harga tidak cocok dengan mode baru. Hapus atau sesuaikan baris itu dulu.`,
+      );
     }
     await prisma.item.update({ where: { id: itemId }, data: { priceMode: next } });
     revalidatePath(back);
@@ -41,7 +43,7 @@ export async function submit(_prev: Result, form: FormData): Promise<Result> {
   }
 
   if (intent === "save") {
-    const existing = id ? item.units.flatMap((u) => u.prices).find((p) => p.id === id) ?? null : null;
+    const existing = id ? (item.units.flatMap((u) => u.prices).find((p) => p.id === id) ?? null) : null;
     if (id && !existing) return fail("Baris harga tidak ditemukan.");
     const unitRowId = existing ? existing.itemUnitId : idOrNull(form.get("itemUnitId"));
     const unit = item.units.find((u) => u.id === unitRowId);
@@ -59,17 +61,21 @@ export async function submit(_prev: Result, form: FormData): Promise<Result> {
     let minQty = "1";
     if (mode === "BY_QUANTITY") {
       minQty = String(form.get("minQty") ?? "").trim();
-      if (!/^\d{1,10}(\.\d{1,4})?$/.test(minQty) || new D(minQty).lte(0)) return fail("Mulai jumlah harus angka lebih dari 0.");
+      if (!/^\d{1,10}(\.\d{1,4})?$/.test(minQty) || new D(minQty).lte(0))
+        return fail("Mulai jumlah harus angka lebih dari 0.");
     }
 
     const priceText = String(form.get("price") ?? "").trim();
     const markupText = String(form.get("markupPercent") ?? "").trim();
-    if (priceText && !/^\d{1,16}(\.\d{1,2})?$/.test(priceText)) return fail("Harga harus angka 0 atau lebih (maks. 2 desimal).");
-    if (markupText && !/^\d{1,5}(\.\d{1,2})?$/.test(markupText)) return fail("Markup harus angka 0 atau lebih (maks. 2 desimal).");
+    if (priceText && !/^\d{1,16}(\.\d{1,2})?$/.test(priceText))
+      return fail("Harga harus angka 0 atau lebih (maks. 2 desimal).");
+    if (markupText && !/^\d{1,5}(\.\d{1,2})?$/.test(markupText))
+      return fail("Markup harus angka 0 atau lebih (maks. 2 desimal).");
     if (!priceText && !markupText) return fail("Isi harga, atau isi markup agar harga dihitung dari harga pokok.");
     let price = priceText;
     if (!priceText) {
-      if (new D(unit.cost).lte(0)) return fail("Harga pokok satuan masih 0, isi harga langsung atau isi harga pokok dulu.");
+      if (new D(unit.cost).lte(0))
+        return fail("Harga pokok satuan masih 0, isi harga langsung atau isi harga pokok dulu.");
       price = new D(unit.cost).mul(new D(100).plus(markupText).div(100)).toDecimalPlaces(2, D.ROUND_HALF_UP).toString();
     }
 

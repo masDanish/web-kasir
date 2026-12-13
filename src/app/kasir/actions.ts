@@ -1,17 +1,25 @@
 "use server";
 
-import { can, requirePermission } from "@/lib/auth";
-import { JournalError } from "@/lib/journal";
-import { holdSale, parseHold, removeHeld } from "@/lib/pos-held";
-import { PosError } from "@/lib/pos-pricing";
-import { parseSale, postSale } from "@/lib/pos-sale";
-import { readPosSettings } from "@/lib/pos-settings";
-import { prisma } from "@/lib/prisma";
-import { StockError } from "@/lib/stock";
+import { can, requirePermission } from "@/lib/core/auth";
+import { JournalError } from "@/lib/accounting/journal";
+import { holdSale, parseHold, removeHeld } from "@/lib/pos/pos-held";
+import { PosError } from "@/lib/pos/pos-pricing";
+import { parseSale, postSale } from "@/lib/pos/pos-sale";
+import { readPosSettings } from "@/lib/pos/pos-settings";
+import { prisma } from "@/lib/core/prisma";
+import { StockError } from "@/lib/stock/stock";
 
 export type PayResult =
   | { ok: false; message: string }
-  | { ok: true; documentId: number; number: string; total: string; change: string; alreadyPosted: boolean; shortages: { code: string; qty: string }[] };
+  | {
+      ok: true;
+      documentId: number;
+      number: string;
+      total: string;
+      change: string;
+      alreadyPosted: boolean;
+      shortages: { code: string; qty: string }[];
+    };
 
 /** Bayar satu keranjang. Aman dikirim ulang dengan clientKey yang sama. */
 export async function pay(raw: unknown): Promise<PayResult> {
@@ -22,16 +30,26 @@ export async function pay(raw: unknown): Promise<PayResult> {
     const r = await prisma.$transaction(
       async (tx) => {
         const { taxMode, taxRate } = await readPosSettings(tx, branch.id);
-        return postSale(tx, { branch: cab, userId: user.id, canDiscount: can(user.role.permissions, "kasir.update"), taxMode, taxRate }, input);
+        return postSale(
+          tx,
+          { branch: cab, userId: user.id, canDiscount: can(user.role.permissions, "kasir.update"), taxMode, taxRate },
+          input,
+        );
       },
       { timeout: 30_000, maxWait: 10_000 },
     );
     return {
-      ok: true, documentId: r.documentId, number: r.number, total: r.total.toFixed(2), change: r.change.toFixed(2), alreadyPosted: r.alreadyPosted,
+      ok: true,
+      documentId: r.documentId,
+      number: r.number,
+      total: r.total.toFixed(2),
+      change: r.change.toFixed(2),
+      alreadyPosted: r.alreadyPosted,
       shortages: r.shortages.map((s) => ({ code: s.code, qty: s.qty.toString() })),
     };
   } catch (e) {
-    if (e instanceof PosError || e instanceof StockError || e instanceof JournalError) return { ok: false, message: e.message };
+    if (e instanceof PosError || e instanceof StockError || e instanceof JournalError)
+      return { ok: false, message: e.message };
     throw e;
   }
 }
@@ -44,10 +62,17 @@ export async function hold(raw: unknown): Promise<SimpleResult> {
   const cab = { id: branch.id, code: branch.code, timezone: branch.timezone };
   try {
     const input = parseHold(raw);
-    await prisma.$transaction(async (tx) => {
-      const { taxMode, taxRate } = await readPosSettings(tx, branch.id);
-      return holdSale(tx, { branch: cab, userId: user.id, canDiscount: can(user.role.permissions, "kasir.update"), taxMode, taxRate }, input);
-    }, { timeout: 15_000 });
+    await prisma.$transaction(
+      async (tx) => {
+        const { taxMode, taxRate } = await readPosSettings(tx, branch.id);
+        return holdSale(
+          tx,
+          { branch: cab, userId: user.id, canDiscount: can(user.role.permissions, "kasir.update"), taxMode, taxRate },
+          input,
+        );
+      },
+      { timeout: 15_000 },
+    );
     return { ok: true };
   } catch (e) {
     if (e instanceof PosError) return { ok: false, message: e.message };
@@ -57,7 +82,8 @@ export async function hold(raw: unknown): Promise<SimpleResult> {
 
 export async function dropHeld(id: unknown): Promise<SimpleResult> {
   const { user, branch } = await requirePermission("kasir.create");
-  if (typeof id !== "number" || !Number.isInteger(id) || id < 1 || id > 2147483647) return { ok: false, message: "Transaksi tidak valid." };
+  if (typeof id !== "number" || !Number.isInteger(id) || id < 1 || id > 2147483647)
+    return { ok: false, message: "Transaksi tidak valid." };
   try {
     await prisma.$transaction((tx) => removeHeld(tx, branch.id, user.id, id));
     return { ok: true };
