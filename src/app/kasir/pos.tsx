@@ -23,7 +23,6 @@ import {
   addItem,
   changeUnit,
   emptyCart,
-  isDiscount,
   isQty,
   loadCart,
   MAX_SALES,
@@ -42,7 +41,6 @@ export type PosProps = {
   cashier: string;
   shiftSince: string;
   warehouses: { id: number; name: string }[];
-  canDiscount: boolean;
   heldCount: number;
   banks: Option[];
   wallets: Option[];
@@ -52,7 +50,6 @@ export type PosProps = {
 const rp = (v: string | null | undefined) =>
   v == null ? "-" : Number(v).toLocaleString("id-ID", { maximumFractionDigits: 2 });
 const SOURCE: Record<string, string> = {
-  MANUAL: "manual",
   PROMO: "promo",
   GROUP_ITEM: "grup",
   GROUP: "grup",
@@ -73,7 +70,6 @@ export function Pos({
   cashier,
   shiftSince,
   warehouses,
-  canDiscount,
   heldCount,
   banks,
   wallets,
@@ -104,8 +100,6 @@ export function Pos({
 
   const searchRef = useRef<HTMLInputElement>(null);
   const qtyRef = useRef<HTMLInputElement>(null);
-  const rowDiscRef = useRef<HTMLInputElement>(null);
-  const noteDiscRef = useRef<HTMLInputElement>(null);
   const lookups = useRef<Promise<void>>(Promise.resolve()); // scan diproses satu per satu sesuai urutan
   const toSearch = useCallback(() => searchRef.current?.focus(), []);
 
@@ -201,15 +195,13 @@ export function Pos({
 
   // ---------- hitungan dari server ----------
   const badQty = rows.some((r) => !isQty(r.qty));
-  const badDisc = !isDiscount(cart.discount) || rows.some((r) => !isDiscount(r.discount));
   const request =
-    rows.length === 0 || badQty || badDisc
+    rows.length === 0 || badQty
       ? ""
       : JSON.stringify({
           customerId: cart.customer?.id ?? null,
           warehouseId,
-          discount: cart.discount || null,
-          lines: rows.map((r) => ({ itemUnitId: r.itemUnitId, qty: r.qty, discount: r.discount || null })),
+          lines: rows.map((r) => ({ itemUnitId: r.itemUnitId, qty: r.qty })),
         });
   useEffect(() => {
     if (!request) return;
@@ -240,13 +232,7 @@ export function Pos({
   }, [request, tick]);
   const fresh = request !== "" && answer.key === request;
   const quote = fresh ? answer.quote : null;
-  const problem = badQty
-    ? "Ada jumlah yang belum benar."
-    : badDisc
-      ? "Format diskon salah. Contoh: 10+5+2"
-      : fresh
-        ? answer.error
-        : null;
+  const problem = badQty ? "Ada jumlah yang belum benar." : fresh ? answer.error : null;
 
   // ---------- layar pelanggan ----------
   useCustomerDisplay(
@@ -389,13 +375,11 @@ export function Pos({
     else if (e.key === "F4" && row) focus(qtyRef.current);
     else if (e.key === "F6" && row && row.units.length > 1)
       unit(at, row.units[(row.units.findIndex((u) => u.id === row.itemUnitId) + 1) % row.units.length].id);
-    else if (e.key === "F8" && row && canDiscount) focus(rowDiscRef.current);
-    else if (e.key === "F9" && row && canDiscount) focus(noteDiscRef.current);
     else if (e.key === "PageDown" && rows.length) setActive((at + 1) % rows.length);
     else if (e.key === "PageUp" && rows.length) setActive((at - 1 + rows.length) % rows.length);
     else if (e.key === "Delete" && e.ctrlKey && e.shiftKey && rows.length) setDialog("clear");
     else if (e.key === "Delete" && e.ctrlKey && !e.shiftKey && row) remove(at);
-    else if (!["F2", "F4", "F6", "F8", "F9"].includes(e.key)) return;
+    else if (!["F2", "F4", "F6"].includes(e.key)) return;
     e.preventDefault();
   };
   const keyRef = useRef(onKey);
@@ -673,22 +657,7 @@ export function Pos({
                       </td>
                       <td className="text-right">{rp(l?.price)}</td>
                       <td>
-                        {canDiscount ? (
-                          <input
-                            ref={i === at ? rowDiscRef : undefined}
-                            className="ipos-input ipos-pos-disc"
-                            value={r.discount}
-                            maxLength={40}
-                            placeholder={l?.discount || "0"}
-                            aria-label={`Diskon ${r.name}, contoh 10+5`}
-                            aria-invalid={!isDiscount(r.discount)}
-                            onFocus={() => setActive(i)}
-                            onChange={(e) => patch(i, { discount: clean(e.target.value) })}
-                            onKeyDown={enterBack}
-                          />
-                        ) : (
-                          l?.discount || "-"
-                        )}
+                        {l?.discount || "-"}
                         {l?.source && <small>% {SOURCE[l.source]}</small>}
                       </td>
                       <td className="text-right">
@@ -731,27 +700,6 @@ export function Pos({
             <dl>
               <dt>Subtotal ({rows.length} baris)</dt>
               <dd>{rp(quote?.subtotal ?? (rows.length ? null : "0"))}</dd>
-              {canDiscount && (
-                <>
-                  <dt>
-                    <label htmlFor="pos-diskon-nota">Diskon nota (%)</label>
-                  </dt>
-                  <dd>
-                    <input
-                      id="pos-diskon-nota"
-                      ref={noteDiscRef}
-                      className="ipos-input ipos-pos-disc"
-                      value={cart.discount}
-                      maxLength={40}
-                      placeholder="10+5"
-                      aria-invalid={!isDiscount(cart.discount)}
-                      onChange={(e) => setCart((c) => ({ ...c, discount: clean(e.target.value) }))}
-                      onKeyDown={enterBack}
-                    />
-                    {quote && Number(quote.discount) > 0 && <span> -{rp(quote.discount)}</span>}
-                  </dd>
-                </>
-              )}
               {quote && Number(quote.tax) > 0 && (
                 <>
                   <dt>
@@ -803,16 +751,6 @@ export function Pos({
         <span>
           <kbd className="ipos-kbd">F6</kbd> satuan
         </span>
-        {canDiscount && (
-          <>
-            <span>
-              <kbd className="ipos-kbd">F8</kbd> diskon baris
-            </span>
-            <span>
-              <kbd className="ipos-kbd">F9</kbd> diskon nota
-            </span>
-          </>
-        )}
         <span>
           <kbd className="ipos-kbd">F10</kbd> bayar
         </span>

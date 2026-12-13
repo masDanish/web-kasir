@@ -488,9 +488,9 @@ async function main() {
   );
   const isi = (await loadHeld(prisma, cab.id, u1.id, h1.id))!;
   cek(
-    "lanjutkan: isi kembali",
-    `${isi.rows.map((r) => `${r.qty}:${r.discount || "auto"}`).join(" ")} ${isi.sales.map((s) => s.name).join()}`,
-    "3:10 1:auto S1,S0",
+    "lanjutkan: isi kembali tanpa diskon",
+    `${isi.rows.map((r) => r.qty).join(" ")} ${isi.sales.map((s) => s.name).join()} ${JSON.stringify(isi).includes("discount")}`,
+    "3 1 S1,S0 false",
   );
   await tolak(
     "kasir lain menghapus",
@@ -679,7 +679,12 @@ async function main() {
     () => jual(satu, "10000", tunai("10000"), { sales: [sales[0], sales[0]] }),
     "lebih dari sekali",
   );
-  await tolak("diskon tanpa hak", () => jual(satu, "9000", tunai("9000"), { discount: "10" }), "hak memberi diskon");
+  await tolak(
+    "diskon dari kasir",
+    () => jual(satu, "9000", tunai("9000"), { discount: "10" }),
+    "tidak bisa diisi di kasir",
+  );
+  await tolak("diskon saat menahan", () => tahan(randomUUID(), "1", { discount: "10" }), "tidak bisa diisi di kasir");
   await tolak("kunci tidak sah", () => jual(satu, "10000", tunai("10000"), { key: "x" }), "Kunci transaksi");
   // gagal di langkah terakhir (jurnal): dokumen, stok, dan pembayaran ikut batal
   await prisma.accountMapping.delete({ where: { branchId_key: { branchId: cab.id, key: "ITEM_JUAL" } } });

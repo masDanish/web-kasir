@@ -72,7 +72,7 @@ Terakhir diperbarui: 2026-12-13. Tanda **[perlu dicek]** berarti belum terverifi
 - Saldo Awal Item: dokumen `OPENING`, jurnal Dr Persediaan, Kr kunci `SA_HPP`. Item berseri belum didukung.
 - Akun per item (5 FK opsional); kosong berarti Setting Perkiraan (`ITEM_PERS`, `ITEM_HPP`, `ITEM_JUAL`, `ITEM_JASA`, `ITEM_NONINVENTORY`).
 - Harga dan diskon (Modul 3), semuanya sementara **[perlu dicek di iPOS]**: batas jumlah bertingkat memakai `minQty` tertinggi yang ≤ jumlah; hanya satu sumber diskon, urutan Promo > Grup-item > Grup > Item; maksimal 4 tingkat; level harga maksimal 10; pembulatan half-up hanya di akhir; promo global (bukan per cabang) dan hanya per item.
-- Kasir (Modul 5), semuanya **[perlu dicek di iPOS]**: harga terkunci; diskon manual butuh `kasir.update` dan menggantikan diskon otomatis; total tanpa pembulatan; pajak per cabang; stok kurang hanya peringatan; item berseri ditolak; maksimal 4 sales.
+- Kasir (Modul 5), semuanya **[perlu dicek di iPOS]**: harga terkunci; kasir tidak bisa mengisi diskon baris maupun nota (permintaan pemilik 2026-12-13, server menolaknya untuk semua role), diskon hanya dari Item, Grup Pelanggan, dan Promo; `kasir.update` tidak dipakai; total tanpa pembulatan; pajak per cabang; stok kurang hanya peringatan; item berseri ditolak; maksimal 4 sales.
 - Urutan kunci penjualan: kunci klien (`pos:<clientKey>`, mencegah simpan ganda), shift, stok, nomor. Kembalian hanya dari tunai; `Payment` tunai menyimpan nilai yang melunasi nota.
 - Nontunai kasir memakai akun dari Bank (`debitAccountId`/`creditAccountId`) atau produk e-money.
 - Pembatalan nota: hak `kasir.delete`, seluruh nota, stok dan jurnal dibalik, tunai keluar dari laci shift terbuka milik pembatal. Nontunai hanya dicatat (`Payment` arah `OUT`).

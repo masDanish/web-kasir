@@ -1,6 +1,6 @@
 "use server";
 
-import { can, requirePermission } from "@/lib/core/auth";
+import { requirePermission } from "@/lib/core/auth";
 import { JournalError } from "@/lib/accounting/journal";
 import { holdSale, parseHold, removeHeld } from "@/lib/pos/pos-held";
 import { PosError } from "@/lib/pos/pos-pricing";
@@ -30,11 +30,7 @@ export async function pay(raw: unknown): Promise<PayResult> {
     const r = await prisma.$transaction(
       async (tx) => {
         const { taxMode, taxRate } = await readPosSettings(tx, branch.id);
-        return postSale(
-          tx,
-          { branch: cab, userId: user.id, canDiscount: can(user.role.permissions, "kasir.update"), taxMode, taxRate },
-          input,
-        );
+        return postSale(tx, { branch: cab, userId: user.id, canDiscount: false, taxMode, taxRate }, input);
       },
       { timeout: 30_000, maxWait: 10_000 },
     );
@@ -65,11 +61,7 @@ export async function hold(raw: unknown): Promise<SimpleResult> {
     await prisma.$transaction(
       async (tx) => {
         const { taxMode, taxRate } = await readPosSettings(tx, branch.id);
-        return holdSale(
-          tx,
-          { branch: cab, userId: user.id, canDiscount: can(user.role.permissions, "kasir.update"), taxMode, taxRate },
-          input,
-        );
+        return holdSale(tx, { branch: cab, userId: user.id, canDiscount: false, taxMode, taxRate }, input);
       },
       { timeout: 15_000 },
     );

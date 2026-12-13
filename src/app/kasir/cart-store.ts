@@ -9,14 +9,12 @@ export type CartRow = {
   imageVersion: number | null;
   units: { id: number; name: string }[];
   qty: string;
-  discount: string; // kosong = otomatis
 };
 export const MAX_SALES = 4;
 export type CartState = {
   clientKey: string;
   warehouseId: number;
   rows: CartRow[];
-  discount: string;
   customer: { id: number; name: string; info: string } | null;
   sales: { id: number; name: string }[]; // urutan = posisi 1 sampai 4
   note: string; // nama atau nomor meja saat ditahan
@@ -38,13 +36,13 @@ export function addQty(a: string, b: string): string {
   return frac ? `${sum / SCALE}.${frac}` : String(sum / SCALE);
 }
 
+/** Dipakai formulir pembelian dan penjualan; keranjang kasir tidak punya isian diskon. */
 export const isDiscount = (v: string) => v === "" || /^\d{1,3}(\.\d{1,2})?(\+\d{1,3}(\.\d{1,2})?){0,3}$/.test(v);
 
 export const emptyCart = (warehouseId: number): CartState => ({
   clientKey: crypto.randomUUID(),
   warehouseId,
   rows: [],
-  discount: "",
   customer: null,
   sales: [],
   note: "",
@@ -62,7 +60,6 @@ export function addItem(rows: CartRow[], item: PosItem, qty: string): CartRow[] 
     imageVersion: item.imageVersion,
     units: item.units.map((u) => ({ id: u.id, name: u.name })),
     qty,
-    discount: "",
   };
   return [...rows, row];
 }
@@ -83,15 +80,8 @@ export function loadCart(key: string, warehouseIds: number[]): CartState {
       c &&
       typeof c.clientKey === "string" &&
       Array.isArray(c.rows) &&
-      typeof c.discount === "string" &&
       warehouseIds.includes(c.warehouseId) &&
-      c.rows.every(
-        (r) =>
-          Number.isInteger(r.itemUnitId) &&
-          typeof r.qty === "string" &&
-          typeof r.discount === "string" &&
-          Array.isArray(r.units),
-      )
+      c.rows.every((r) => Number.isInteger(r.itemUnitId) && typeof r.qty === "string" && Array.isArray(r.units))
     ) {
       return { ...emptyCart(c.warehouseId), ...c };
     }

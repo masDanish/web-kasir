@@ -21,11 +21,11 @@ Angka di bawah dihitung dari data contoh (`CTH...`) pada stok awal, tanpa pajak,
 | `2*CTH001` Enter | Barang bergambar, 2 x 4.000 = 8.000 |
 | `10*CTH004` Enter | Harga bertingkat: 3.500 menjadi 3.300, jumlah 33.000 |
 | `4*CTH008` Enter | Promo otomatis 10+5, jumlah 15.390 |
-| `10*CTH002` Enter, `F8`, `10+5` Enter | Diskon manual bertingkat, jumlah 42.750 |
+| `10*CTH002` Enter | Tanpa promo: 50.000. Kolom diskon hanya menampilkan, kasir tidak bisa mengisinya |
 | `F7` lalu `andi` Enter; ulangi `budi`, `citra`, `dewi` | Empat sales dalam satu nota |
 | **Layar pelanggan** | Jendela kedua menampilkan barang dan total |
 
-Total nota: **99.140**.
+Total nota: **106.390**.
 
 ## 3. Tahan dan lanjutkan
 
@@ -36,7 +36,7 @@ Total nota: **99.140**.
 
 1. `F10`, lalu `F3` (QRIS), ketik `50000`.
 2. `F2`, ketik `100000`, tekan Enter dua kali dengan cepat.
-3. Kembalian **50.860**, hanya dari uang tunai. Hanya satu nota yang tersimpan.
+3. Kembalian **43.610**, hanya dari uang tunai. Hanya satu nota yang tersimpan.
 4. Jendela cetak struk muncul. Enter untuk transaksi baru.
 
 ## 5. Pelanggan grosir
@@ -52,13 +52,13 @@ Total nota: **99.140**.
 
 ## 7. Batalkan nota
 
-1. **Nota Kasir**, buka **Rincian** nota 99.140, isi alasan, centang, **Batalkan nota**.
+1. **Nota Kasir**, buka **Rincian** nota 106.390, isi alasan, centang, **Batalkan nota**.
 2. **Kartu Stok Barang**: stok CTH001 kembali 240.
 3. **Jurnal**: ada jurnal penjualan dan jurnal pembaliknya.
 
 ## 8. Tutup shift
 
-Kas seharusnya **245.500**: modal 100.000 + nota grosir 145.500 (nota 99.140 sudah dikembalikan).
+Kas seharusnya **245.500**: modal 100.000 + nota grosir 145.500 (nota 106.390 sudah dikembalikan).
 Isi uang fisik `245000` untuk memperlihatkan selisih "Kurang 500".
 
 ## Yang perlu dikatakan jujur bila ditanya

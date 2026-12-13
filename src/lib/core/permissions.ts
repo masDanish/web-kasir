@@ -20,7 +20,7 @@ export const MENUS = [
   "promo",
   "saldoawal",
   "jurnal",
-  // kasir: view = buka layar, create = jual dan shift, update = ubah diskon manual, delete = batalkan nota
+  // kasir: view = buka layar, create = jual dan shift, delete = batalkan nota (update tidak dipakai)
   "kasir",
   // kasirset: pengaturan printer struk, customer display, dan pajak kasir
   "kasirset",

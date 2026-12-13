@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { FreshPage } from "@/components/fresh-page";
 import { Skeleton } from "@/components/skeleton";
-import { can, requirePermission } from "@/lib/core/auth";
+import { requirePermission } from "@/lib/core/auth";
 import { readPosSettings } from "@/lib/pos/pos-settings";
 import { prisma } from "@/lib/core/prisma";
 import { findOpenShift } from "@/lib/pos/shift";
@@ -73,7 +73,6 @@ async function Isi() {
       cashier={user.username}
       shiftSince={waktu(shift.openedAt, branch.timezone)}
       warehouses={warehouses}
-      canDiscount={can(user.role.permissions, "kasir.update")}
       heldCount={heldCount}
       banks={banks}
       wallets={wallets}

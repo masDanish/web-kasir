@@ -1,5 +1,5 @@
-// Harga keranjang kasir. Browser hanya mengirim satuan, jumlah, dan diskon manual;
-// harga, promo, dan diskon otomatis selalu dibaca dari database di sini.
+// Harga keranjang kasir. Browser hanya mengirim satuan dan jumlah; harga, promo, dan diskon otomatis selalu dibaca
+// dari database di sini. Diskon manual hanya untuk penjualan back office (`canDiscount`), layar kasir selalu ditolak.
 import { Prisma } from "../../generated/prisma/client";
 import { checkDiscount } from "../catalog/discount";
 import { baseUnitOf } from "../catalog/item";
@@ -110,7 +110,9 @@ export async function priceCart(
   },
 ): Promise<PricedCart> {
   if (!ctx.canDiscount && (cart.discount !== null || cart.lines.some((l) => l.discount !== null))) {
-    throw new PosError("Anda tidak punya hak memberi diskon manual.");
+    throw new PosError(
+      "Diskon tidak bisa diisi di kasir, hanya lewat menu Item, Grup Pelanggan, atau Promo. Muat ulang halaman kasir.",
+    );
   }
   if (!ctx.canDiscount && cart.lines.some((l) => (l.price ?? null) !== null))
     throw new PosError("Anda tidak punya hak mengubah harga.");

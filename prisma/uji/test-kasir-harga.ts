@@ -145,24 +145,24 @@ async function main() {
     "10000 ITEM 9500.00",
   );
   cek(
-    "manual mengalahkan promo",
+    "back office: manual mengalahkan promo",
     await satu({ itemUnitId: P.pcs, qty: "1", discount: "10+5+2" }, { canDiscount: true }),
     "10000 MANUAL 8379.00",
   );
   cek(
-    "manual 0 = tanpa diskon",
+    "back office: manual 0 = tanpa diskon",
     await satu({ itemUnitId: P.pcs, qty: "1", discount: "0" }, { canDiscount: true }),
     "10000 MANUAL 10000.00",
   );
   await tolak(
-    "diskon baris tanpa hak",
+    "diskon baris dari kasir",
     () => hitung([{ itemUnitId: A.pcs, qty: "1", discount: "10" }]),
-    "hak memberi diskon",
+    "tidak bisa diisi di kasir",
   );
   await tolak(
-    "diskon nota tanpa hak",
+    "diskon nota dari kasir",
     () => hitung([{ itemUnitId: A.pcs, qty: "1" }], { discount: "10" }),
-    "hak memberi diskon",
+    "tidak bisa diisi di kasir",
   );
 
   // harga palsu dari browser

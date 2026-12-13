@@ -1,5 +1,5 @@
 // Transaksi ditahan: Document berstatus DRAFT. Belum menyentuh stok, pembayaran, jurnal, maupun nomor KSR.
-// Pada baris DRAFT, DocumentLine.discount hanya berisi diskon MANUAL (kosong = otomatis, dihitung ulang saat dilanjutkan).
+// Diskon tidak ikut dikembalikan saat dilanjutkan: kasir tidak boleh memberi diskon, diskon otomatis dihitung ulang.
 import { Prisma } from "../../generated/prisma/client";
 import type { BranchRef } from "../accounting/journal";
 import { advisoryLock } from "../core/lock";
@@ -165,7 +165,6 @@ export async function loadHeld(db: Tx, branchId: number, userId: number, id: num
   return {
     clientKey: d.clientKey!,
     warehouseId: d.warehouseId!,
-    discount: d.discount ?? "",
     note: d.note ?? "",
     customer: d.customer ? { id: d.customer.id, name: d.customer.name, info: d.customer.group?.name ?? "" } : null,
     sales: d.sales.map((s) => ({ id: s.salesperson.id, name: s.salesperson.name })),
@@ -177,7 +176,6 @@ export async function loadHeld(db: Tx, branchId: number, userId: number, id: num
       imageVersion: l.item.image?.updatedAt.getTime() ?? null,
       units: l.item.units.map((u) => ({ id: u.id, name: u.unit.name })),
       qty: l.qty.toString(),
-      discount: l.discount ?? "",
     })),
   };
 }

@@ -1,4 +1,4 @@
-import { apiContext, can } from "@/lib/core/auth";
+import { apiContext } from "@/lib/core/auth";
 import { quoteCart } from "@/lib/pos/pos-catalog";
 import { parseCart, PosError } from "@/lib/pos/pos-pricing";
 import { readPosSettings } from "@/lib/pos/pos-settings";
@@ -22,7 +22,7 @@ export async function POST(req: Request) {
     const quote = await quoteCart(cart, {
       timezone: ctx.branch.timezone,
       warehouseId: warehouse.id,
-      canDiscount: can(ctx.user.role.permissions, "kasir.update"),
+      canDiscount: false,
       taxMode,
       taxRate,
     });
