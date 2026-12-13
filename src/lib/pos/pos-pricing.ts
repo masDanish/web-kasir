@@ -15,6 +15,7 @@ import {
   type Totals,
 } from "../catalog/pricing";
 import { localParts, pickPromoDiscount } from "../catalog/promo";
+import { readSerials } from "../stock/serial";
 
 const D = Prisma.Decimal;
 type Db = Prisma.TransactionClient;
@@ -29,6 +30,7 @@ export type CartLine = {
   qty: string; // satuan transaksi
   discount: string | null; // diskon manual; null = otomatis, "0" = sengaja tanpa diskon
   price?: string | null; // harga manual, hanya dari penjualan back office; parseCart tidak pernah mengisinya
+  serials?: string[]; // boleh belum lengkap; mesin stok menolaknya saat barang keluar
 };
 export type Cart = { customerId: number | null; discount: string | null; lines: CartLine[] };
 
@@ -61,7 +63,12 @@ export function parseCart(raw: unknown): Cart {
     if (typeof l.qty !== "string" || !/^\d{1,9}(\.\d{1,4})?$/.test(l.qty) || new D(l.qty).isZero()) {
       throw new PosError(`${where}: jumlah harus lebih dari 0, maksimal 4 angka desimal.`);
     }
-    return { itemUnitId: l.itemUnitId, qty: l.qty, discount: readDiscount(l.discount, where) };
+    return {
+      itemUnitId: l.itemUnitId,
+      qty: l.qty,
+      discount: readDiscount(l.discount, where),
+      serials: readSerials(l.serials, where, PosError),
+    };
   });
   return { customerId, discount: readDiscount(c.discount, "Diskon nota"), lines };
 }
@@ -75,6 +82,7 @@ export type PricedLine = LineResult & {
   unitName: string;
   qty: Prisma.Decimal;
   conversion: Prisma.Decimal;
+  serials: string[];
 };
 export type PricedCart = Totals & {
   customerId: number | null;
@@ -148,7 +156,7 @@ export async function priceCart(
     const { item } = row;
     if (!item.active) throw new PosError(`Item ${item.code} nonaktif.`);
     if (!item.forSale) throw new PosError(`Item ${item.code} tidak untuk dijual.`);
-    if (item.useSerial) throw new PosError(`Item ${item.code} memakai nomor seri, belum bisa dijual.`);
+    if (!item.useSerial && l.serials?.length) throw new PosError(`Item ${item.code} tidak memakai nomor seri.`);
 
     const manual = l.price ?? null;
     let result: LineResult;
@@ -180,6 +188,7 @@ export async function priceCart(
       unitName: row.unit.name,
       qty: new D(l.qty),
       conversion: row.conversion,
+      serials: l.serials ?? [],
     };
   });
 

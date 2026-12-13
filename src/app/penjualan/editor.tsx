@@ -6,6 +6,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AlertCircle, AlertTriangle, LoaderCircle, Plus, Trash2, UserRound, X } from "lucide-react";
 import { ItemImage } from "@/components/item-image";
+import { SerialField, serialNeed } from "@/components/serial-field";
 import type { PosItem, PosUnit } from "@/lib/pos/pos-catalog";
 import { addQty, isDiscount, MAX_SALES } from "../kasir/cart-store";
 import { Picker } from "../kasir/picker";
@@ -26,6 +27,8 @@ export type SalesEditorLine = {
   discount: string;
   sourceLineId: number | null;
   left?: string;
+  useSerial: boolean;
+  serials: string[]; // hanya faktur; boleh dilengkapi sebelum diposting
 };
 type Party = { id: number; name: string };
 export type SalesEditorDoc = {
@@ -127,8 +130,14 @@ export function SalesEditor({
     // digabung ke baris yang sama agar harga per jumlah ikut berlaku; baris dengan harga khusus dibiarkan terpisah
     const same = rows.find((r) => r.itemUnitId === item.unitId && !r.price.trim() && !r.discount.trim());
     const qty = same && readQty(same.qty);
+    const serials = invoice && item.serial ? [item.serial] : [];
+    if (item.serial && rows.some((r) => r.itemId === item.itemId && r.serials.includes(item.serial!)))
+      return setState({ busy: false, error: `Nomor seri ${item.serial} sudah ada di daftar.` });
     if (same && qty) {
-      patchRow(same.key, { qty: addQty(qty, "1").replace(".", ",") });
+      const list = [...same.serials, ...serials];
+      // memindai serial mengisi jumlah yang sudah ada dulu, baru menambahnya
+      const enough = serials.length > 0 && list.length <= Number(qty);
+      patchRow(same.key, { qty: (enough ? qty : addQty(qty, "1")).replace(".", ","), serials: list });
       return setFocus({ key: same.key });
     }
     const key = nextKey.current++;
@@ -146,6 +155,8 @@ export function SalesEditor({
         price: "",
         discount: "",
         sourceLineId: null,
+        useSerial: item.useSerial,
+        serials,
       },
     ]);
     setFocus({ key });
@@ -258,8 +269,10 @@ export function SalesEditor({
     setState({ busy: true, error: null });
     clientKey.current ??= crypto.randomUUID(); // kunci tetap sama bila tombol ditekan lagi setelah koneksi putus
     try {
+      const body = JSON.parse(pricing) as { lines: object[] };
       const r = await save({
-        ...JSON.parse(pricing),
+        ...body,
+        lines: body.lines.map((l, i) => ({ ...l, serials: invoice && used[i].useSerial ? used[i].serials : [] })),
         id,
         clientKey: clientKey.current,
         warehouseId: doc.warehouseId,
@@ -327,7 +340,13 @@ export function SalesEditor({
             </label>
             <label className="ipos-field">
               <span>Gudang *</span>
-              <select value={doc.warehouseId} onChange={(e) => patch({ warehouseId: Number(e.target.value) })}>
+              <select
+                value={doc.warehouseId}
+                onChange={(e) => {
+                  patch({ warehouseId: Number(e.target.value) });
+                  setRows((rs) => rs.map((r) => ({ ...r, serials: [] }))); // serial milik gudang yang lama
+                }}
+              >
                 {warehouses.map((w) => (
                   <option key={w.id} value={w.id}>
                     {w.name}
@@ -451,6 +470,15 @@ export function SalesEditor({
                                 </>
                               )}
                             </small>
+                            {invoice && r.useSerial && used.includes(r) && (
+                              <SerialField
+                                name={r.name}
+                                need={serialNeed(readQty(r.qty), unit?.conversion)}
+                                value={r.serials}
+                                source={{ kind: "stock", itemId: r.itemId, warehouseId: doc.warehouseId }}
+                                onChange={(serials) => patchRow(r.key, { serials })}
+                              />
+                            )}
                           </div>
                         </div>
                       </td>

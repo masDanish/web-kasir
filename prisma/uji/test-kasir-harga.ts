@@ -211,7 +211,11 @@ async function main() {
   };
   await ubah("nonaktif", { active: false }, "nonaktif");
   await ubah("tidak-dijual", { forSale: false }, "tidak untuk dijual");
-  await ubah("berseri", { useSerial: true }, "nomor seri");
+  await tolak(
+    "serial pada barang biasa",
+    async () => hitung(parseCart(b({ itemUnitId: A.pcs, serials: ["X1"] })).lines),
+    "tidak memakai nomor seri",
+  );
 
   await bersihkan();
   console.log("Data uji dihapus.");

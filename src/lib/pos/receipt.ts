@@ -15,7 +15,15 @@ export type ReceiptData = {
   sales: string[];
   note: string | null;
   voided: boolean;
-  lines: { name: string; qty: string; unit: string; price: string; discount: string | null; total: string }[];
+  lines: {
+    name: string;
+    qty: string;
+    unit: string;
+    price: string;
+    discount: string | null;
+    total: string;
+    serials?: string[];
+  }[];
   subtotal: string;
   discount: string; // nilai diskon nota
   discountText: string | null; // contoh "10+5"
@@ -90,6 +98,7 @@ export async function loadReceipt(
       price: l.price.toFixed(2),
       discount: l.discount,
       total: l.total.toFixed(2),
+      serials: l.serialNos,
     })),
     subtotal: d.subtotal.toFixed(2),
     discount: d.subtotal.sub(beforeTax).toFixed(2),

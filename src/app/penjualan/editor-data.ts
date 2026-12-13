@@ -17,7 +17,7 @@ export async function salesEditorLines(warehouseId: number, lines: Line[]): Prom
     ).map((i) => [i.itemId, i]),
   );
   return lines.map((l) => {
-    const { code, name, units, imageVersion } = items.get(l.itemId)!;
+    const { code, name, units, imageVersion, useSerial } = items.get(l.itemId)!;
     return {
       itemId: l.itemId,
       code,
@@ -29,6 +29,8 @@ export async function salesEditorLines(warehouseId: number, lines: Line[]): Prom
       price: l.priceManual ? editable(l.price.toFixed(2)) : "",
       discount: l.discount ?? "",
       sourceLineId: l.sourceLineId,
+      useSerial,
+      serials: l.serialNos,
     };
   });
 }
@@ -51,6 +53,7 @@ export async function shipLines(
       qty: draft ? (mine?.qty ?? "0") : left.toString().replace(".", ","),
       price: mine?.price ?? "",
       discount: mine?.discount ?? "",
+      serials: mine?.serials ?? [],
     };
   });
 }

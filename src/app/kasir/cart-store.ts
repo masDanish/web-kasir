@@ -7,8 +7,10 @@ export type CartRow = {
   code: string;
   name: string;
   imageVersion: number | null;
-  units: { id: number; name: string }[];
+  units: { id: number; name: string; conversion?: string }[];
   qty: string;
+  useSerial?: boolean;
+  serials?: string[];
 };
 export const MAX_SALES = 4;
 export type CartState = {
@@ -48,18 +50,43 @@ export const emptyCart = (warehouseId: number): CartState => ({
   note: "",
 });
 
+export const hasSerial = (rows: CartRow[], itemId: number, serial: string) =>
+  rows.some((r) => r.itemId === itemId && r.serials?.includes(serial));
+
+/** Jumlah serial yang diperlukan baris ini; null bila jumlahnya belum benar atau pecahan. */
+export function serialNeedOf(r: CartRow): number | null {
+  const n = Number(r.qty) * Number(r.units.find((u) => u.id === r.itemUnitId)?.conversion ?? 1);
+  return isQty(r.qty) && Number.isInteger(n) ? n : null;
+}
+
+/** Ganti daftar serial sebuah baris. Pada satuan dasar jumlahnya mengikuti banyaknya serial. */
+export function withSerials(r: CartRow, serials: string[]): CartRow {
+  const base = Number(r.units.find((u) => u.id === r.itemUnitId)?.conversion ?? 1) === 1;
+  if (!base) return { ...r, serials };
+  const grew = serials.length > (r.serials?.length ?? 0);
+  const least = grew && isQty(r.qty) ? Math.ceil(Number(r.qty)) : 1;
+  return { ...r, serials, qty: String(Math.max(serials.length, least)) };
+}
+
 /** Item dan satuan yang sama digabung ke barisnya, agar harga per jumlah ikut berlaku. */
 export function addItem(rows: CartRow[], item: PosItem, qty: string): CartRow[] {
   const at = rows.findIndex((r) => r.itemUnitId === item.unitId);
-  if (at >= 0) return rows.map((r, i) => (i === at ? { ...r, qty: addQty(r.qty, qty) } : r));
+  if (at >= 0)
+    return rows.map((r, i) => {
+      if (i !== at) return r;
+      const row = { ...r, useSerial: item.useSerial };
+      return item.serial ? withSerials(row, [...(r.serials ?? []), item.serial]) : { ...row, qty: addQty(r.qty, qty) };
+    });
   const row: CartRow = {
     itemUnitId: item.unitId,
     itemId: item.itemId,
     code: item.code,
     name: item.name,
     imageVersion: item.imageVersion,
-    units: item.units.map((u) => ({ id: u.id, name: u.name })),
-    qty,
+    units: item.units.map((u) => ({ id: u.id, name: u.name, conversion: u.conversion })),
+    qty: item.serial ? "1" : qty,
+    useSerial: item.useSerial,
+    serials: item.serial ? [item.serial] : [],
   };
   return [...rows, row];
 }
@@ -69,7 +96,15 @@ export function changeUnit(rows: CartRow[], index: number, unitId: number): Cart
   const same = rows.findIndex((r, i) => i !== index && r.itemUnitId === unitId);
   if (same < 0) return rows.map((r, i) => (i === index ? { ...r, itemUnitId: unitId } : r));
   return rows
-    .map((r, i) => (i === same && isQty(rows[index].qty) ? { ...r, qty: addQty(r.qty, rows[index].qty) } : r))
+    .map((r, i) =>
+      i === same && isQty(rows[index].qty)
+        ? {
+            ...r,
+            qty: addQty(r.qty, rows[index].qty),
+            serials: [...(r.serials ?? []), ...(rows[index].serials ?? [])],
+          }
+        : r,
+    )
     .filter((_, i) => i !== index);
 }
 

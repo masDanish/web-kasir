@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Fact, Info } from "@/components/list-parts";
+import { Fact, Info, Serials } from "@/components/list-parts";
 import { rp, tanggal, waktu } from "@/lib/core/format";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -161,6 +161,7 @@ async function Isi({ params }: { params: Params }) {
                         <div>
                           {l.item.name}
                           <small className="ipos-muted block">{l.item.code}</small>
+                          <Serials list={l.serialNos} />
                         </div>
                       </div>
                     </td>

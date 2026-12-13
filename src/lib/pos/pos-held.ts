@@ -99,6 +99,7 @@ export async function holdSale(
       price: l.unitPrice,
       discount: input.cart.lines[i].discount,
       total: l.net,
+      serialNos: l.serials,
     })),
   });
   await tx.documentSales.createMany({
@@ -174,8 +175,10 @@ export async function loadHeld(db: Tx, branchId: number, userId: number, id: num
       code: l.item.code,
       name: l.item.name,
       imageVersion: l.item.image?.updatedAt.getTime() ?? null,
-      units: l.item.units.map((u) => ({ id: u.id, name: u.unit.name })),
+      units: l.item.units.map((u) => ({ id: u.id, name: u.unit.name, conversion: u.conversion.toString() })),
       qty: l.qty.toString(),
+      useSerial: l.item.useSerial,
+      serials: l.serialNos,
     })),
   };
 }

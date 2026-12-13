@@ -174,7 +174,6 @@ async function main() {
   };
   const A = await mk("A", "5000");
   const B = await mk("B", "10000", { discount: "10" });
-  const SN = await mk("SN", "1", { useSerial: true });
 
   const ctx: SalesCtx = {
     branch: { id: cab.id, code: cab.code, timezone: cab.timezone },
@@ -186,7 +185,7 @@ async function main() {
   const tx = <T>(fn: (t: Tx) => Promise<T>) => prisma.$transaction(fn, { timeout: 30_000, maxWait: 10_000 });
   const hariIni = localDate(new Date(), cab.timezone);
   const geser = (n: number) => localDate(new Date(Date.now() + n * 86_400_000), cab.timezone);
-  type Baris = { itemUnitId: number; qty: string; price?: string; discount?: string };
+  type Baris = { itemUnitId: number; qty: string; price?: string; discount?: string; serials?: string[] };
   const isi = (lines: Baris[], x: Record<string, unknown> = {}) =>
     parseSalesDraft({
       customerId: plg.id,
@@ -266,7 +265,11 @@ async function main() {
   await tolak("tanpa pelanggan", () => simpan([b1], { customerId: null }), "Pilih pelanggan");
   await tolak("gudang cabang lain", () => simpan([b1], { warehouseId: gdLain.id }), "bukan milik cabang");
   await tolak("tanggal besok", () => simpan([b1], { date: geser(1) }), "hari ini");
-  await tolak("barang berseri", () => simpan([{ itemUnitId: SN.unit, qty: "1" }]), "nomor seri");
+  await tolak(
+    "serial pada barang biasa",
+    () => simpan([{ itemUnitId: A.unit, qty: "1", serials: ["X1"] }]),
+    "tidak memakai nomor seri",
+  );
   await tolak(
     "cabang lain mengubah",
     () => simpan([b1], { warehouseId: gdLain.id }, { id: so.id, c: ctxLain }),

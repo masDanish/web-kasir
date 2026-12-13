@@ -141,6 +141,7 @@ async function Isi({ searchParams }: { searchParams: SP }) {
     qty: l.qty.toString(),
     left: l.qty.sub(l.returnedQty).toString(),
     conversion: l.conversion.toString(),
+    serials: l.useSerial ? l.serials.map((no) => ({ no, warehouseId: sold.warehouseId })) : undefined,
     image: { itemId: l.itemId, version: images.get(l.itemId) ?? null },
   }));
   return (

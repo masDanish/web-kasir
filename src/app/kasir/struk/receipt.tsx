@@ -50,6 +50,7 @@ export function Receipt({
             label={`${num(l.qty)} ${l.unit} x ${rp(l.price)}${l.discount ? ` -${l.discount}%` : ""}`}
             value={rp(l.total)}
           />
+          {l.serials && l.serials.length > 0 && <div className="ipos-struk-text">SN: {l.serials.join(", ")}</div>}
         </div>
       ))}
       <hr />

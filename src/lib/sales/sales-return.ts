@@ -35,7 +35,7 @@ const SOURCE_TYPES: ("SALE" | "POS_SALE")[] = ["SALE", "POS_SALE"];
 export type SalesReturnInput = {
   clientKey: string;
   invoiceId: number;
-  lines: { sourceLineId: number; qty: string }[];
+  lines: { sourceLineId: number; qty: string; serials?: string[] }[];
   note: string | null;
 };
 
@@ -65,6 +65,8 @@ export type SoldLine = {
   goods: Dec; // nilai bersih: setelah semua diskon, tanpa pajak dan biaya lain
   tax: Dec;
   revenue: Dec; // nilai yang dulu dicatat sebagai pendapatan; revenue - goods = bagian diskon nota
+  useSerial: boolean;
+  serials: string[]; // nomor seri yang terjual di baris ini dan belum kembali
 };
 export type SoldDoc = {
   id: number;
@@ -154,6 +156,8 @@ export async function loadSold(db: Tx, branchId: number, id: number): Promise<So
         goods: values[i].goods,
         tax: values[i].tax,
         revenue: nets[i].sub(inside[i]),
+        useSerial: l.item.useSerial,
+        serials: l.serialNos.filter((n) => !mine.some((p) => p.serialNos.includes(n))),
       };
     }),
   };
@@ -166,6 +170,7 @@ export type SalesReturnLine = {
   goods: Dec;
   revenue: Dec;
   parts: { itemId: number; qty: Dec }[];
+  serials: string[];
 };
 export type SalesReturnQuote = {
   lines: SalesReturnLine[];
@@ -181,7 +186,7 @@ export type SalesReturnQuote = {
  * Hitung nilai retur. Semua nilai dihitung kumulatif lalu dikurangi retur sebelumnya,
  * sehingga meretur habis sedikit demi sedikit selalu berjumlah tepat sama dengan nilai penjualannya.
  */
-export function quoteSalesReturn(sold: SoldDoc, wanted: { sourceLineId: number; qty: string }[]): SalesReturnQuote {
+export function quoteSalesReturn(sold: SoldDoc, wanted: SalesReturnInput["lines"]): SalesReturnQuote {
   const lines = wanted.map((w): SalesReturnLine => {
     const source = sold.lines.find((l) => l.id === w.sourceLineId);
     if (!source) throw new SalesError(`Barang tidak ada di ${sold.number}.`);
@@ -192,12 +197,20 @@ export function quoteSalesReturn(sold: SoldDoc, wanted: { sourceLineId: number; 
     const baseQty = toBaseQty(qty, source.conversion);
     if (!baseQty.eq(round4(baseQty)))
       throw new SalesError(`Item ${source.code}: jumlah dalam satuan dasar lebih dari 4 angka desimal.`);
+    // kelengkapan serial diperiksa mesin stok; di sini hanya asalnya
+    const serials = w.serials ?? [];
+    const foreign = serials.find((n) => !source.serials.includes(n));
+    if (foreign)
+      throw new SalesError(
+        `Item ${source.code}: nomor seri ${foreign} bukan dari baris penjualan ini atau sudah diretur.`,
+      );
     const until = source.returnedQty.add(qty);
     const share = (v: Dec, n: Dec) => v.mul(n).div(source.qty);
     return {
       source,
       qty,
       baseQty,
+      serials,
       goods: D.max(round2(share(source.goods, until)).sub(source.returnedGoods), zero),
       revenue: round2(share(source.revenue, until)).sub(round2(share(source.revenue, source.returnedQty))),
       parts: source.parts.map((p) => ({
@@ -282,7 +295,15 @@ export async function postSalesReturn(
   const leaves = q.lines.flatMap((l, line): Leaf[] =>
     l.source.type === "ASSEMBLY"
       ? l.parts.map((p) => ({ line, itemId: p.itemId, qty: p.qty, stocked: goodsItems.has(p.itemId) }))
-      : [{ line, itemId: l.source.itemId, qty: l.baseQty, stocked: l.source.type === "GOODS" }],
+      : [
+          {
+            line,
+            itemId: l.source.itemId,
+            qty: l.baseQty,
+            stocked: l.source.type === "GOODS",
+            serials: l.serials,
+          },
+        ],
   );
   const back = leaves.filter((l) => l.stocked && l.qty.gt(0));
   await lockStock(
@@ -333,6 +354,7 @@ export async function postSalesReturn(
       price: round2(l.goods.div(l.qty)),
       total: l.goods,
       sourceLineId: l.source.id,
+      serialNos: l.serials,
     })),
     select: { id: true, lineNo: true },
   });
@@ -352,6 +374,7 @@ export async function postSalesReturn(
               warehouseId: sold.warehouseId,
               qty: l.qty,
               docLineId: lineIds[l.line],
+              serials: l.serials,
               sourceRefType: sold.type,
               sourceRefNo: sold.number,
               sourceDocLineId: q.lines[l.line].source.id,

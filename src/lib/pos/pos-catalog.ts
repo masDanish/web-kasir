@@ -5,6 +5,7 @@ import { pricesOfUnit, priceCart, type Cart, type PricedCart } from "./pos-prici
 import { stockNeeds } from "../sales/sale-goods";
 import { pickUnitPrice, type TaxMode } from "../catalog/pricing";
 import { prisma } from "../core/prisma";
+import { SERIAL_STATUS } from "../stock/serial";
 
 const D = Prisma.Decimal;
 
@@ -19,6 +20,8 @@ export type PosItem = {
   stock: string | null; // satuan dasar; null = bukan barang berstok
   exact: boolean; // barcode atau kode persis: langsung masuk keranjang
   blocked: string | null; // alasan item tidak bisa dijual
+  useSerial: boolean;
+  serial: string | null; // nomor seri yang dipindai; langsung dipakai untuk baris itu
 };
 
 const CATALOG = 24;
@@ -39,7 +42,28 @@ export async function posSearch(q: string, warehouseId: number): Promise<PosItem
           take: CATALOG,
         })
       ).map((i) => ({ id: i.id, scanned: null, exact: false }));
-  return posItems(hits, warehouseId);
+  if (!q.trim() || hits.some((h) => h.exact)) return posItems(hits, warehouseId);
+  // yang dipindai bisa nomor seri; nomor yang sama bisa dimiliki dua item, maka semuanya ditampilkan
+  const serials = await prisma.itemSerial.findMany({
+    where: { serialNo: q.trim().toUpperCase(), item: { active: true, forSale: true } },
+    select: { itemId: true, serialNo: true, status: true, warehouseId: true },
+    take: 5,
+  });
+  if (serials.length === 0) return posItems(hits, warehouseId);
+  const found = await posItems(
+    serials.map((s) => ({ id: s.itemId, scanned: null, exact: serials.length === 1 })),
+    warehouseId,
+  );
+  return found.map((i) => {
+    const s = serials.find((x) => x.itemId === i.itemId)!;
+    const gone =
+      s.status !== "IN_STOCK"
+        ? `nomor seri ${s.serialNo} sudah ${SERIAL_STATUS[s.status].toLowerCase()}`
+        : s.warehouseId !== warehouseId
+          ? `nomor seri ${s.serialNo} ada di gudang lain`
+          : null;
+    return { ...i, serial: s.serialNo, blocked: i.blocked ?? gone };
+  });
 }
 
 /** Data item untuk layar jual, urut sesuai hits. Item nonaktif tetap dikembalikan, dengan alasannya di `blocked`. */
@@ -78,13 +102,9 @@ export async function posItems(
         unitId: h.scanned ?? (item.units.find((u) => u.conversion.eq(1)) ?? item.units[0]).id,
         stock: item.type === "GOODS" ? (item.balances[0]?.qty ?? new D(0)).toString() : null,
         exact: h.exact,
-        blocked: !item.active
-          ? "nonaktif"
-          : !item.forSale
-            ? "tidak untuk dijual"
-            : item.useSerial
-              ? "bernomor seri, belum bisa dijual"
-              : null,
+        blocked: !item.active ? "nonaktif" : !item.forSale ? "tidak untuk dijual" : null,
+        useSerial: item.useSerial,
+        serial: null,
       },
     ];
   });

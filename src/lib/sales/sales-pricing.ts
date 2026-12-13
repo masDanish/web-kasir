@@ -19,6 +19,7 @@ export type SalesLine = {
   price: string | null; // harga manual; null = dari pesanan atau master
   discount: string | null; // diskon manual; null = dari pesanan atau otomatis, "0" = sengaja tanpa diskon
   sourceLineId: number | null; // faktur: baris pesanan asal
+  serials?: string[]; // faktur: boleh belum lengkap selama draf
 };
 export type SalesPricingInput = {
   customerId: number | null;
@@ -57,7 +58,14 @@ export function parseSalesPricing(raw: unknown): SalesPricingInput {
       (typeof source !== "number" || !Number.isSafeInteger(source) || source <= 0 || source > 2147483647)
     )
       throw new SalesError(`Baris ${i + 1}: baris pesanan tidak valid.`);
-    return { itemUnitId: l.itemUnitId, qty: l.qty, price, discount: l.discount, sourceLineId: source };
+    return {
+      itemUnitId: l.itemUnitId,
+      qty: l.qty,
+      price,
+      discount: l.discount,
+      sourceLineId: source,
+      serials: l.serials,
+    };
   });
   return { customerId: cart.customerId, lines, discount: cart.discount, otherCost, taxMode, taxRate };
 }
@@ -103,13 +111,15 @@ export async function priceSale(
   const lines = input.lines.map((l, i) => {
     const order = l.sourceLineId === null ? null : ctx.orderLines?.get(l.sourceLineId);
     if (order === undefined) throw new SalesError(`Baris ${i + 1}: baris pesanan tidak ditemukan.`);
-    if (order === null) return { itemUnitId: l.itemUnitId, qty: l.qty, price: l.price, discount: l.discount };
+    if (order === null)
+      return { itemUnitId: l.itemUnitId, qty: l.qty, price: l.price, discount: l.discount, serials: l.serials };
     if (order.itemUnitId !== l.itemUnitId)
       throw new SalesError(`Baris ${i + 1}: item atau satuan berbeda dengan pesanan.`);
     // pesanan tanpa diskon tetap tanpa diskon, walau sekarang ada promo
     return {
       itemUnitId: l.itemUnitId,
       qty: l.qty,
+      serials: l.serials,
       price: l.price ?? order.price.toFixed(2),
       discount: l.discount ?? order.discount ?? "0",
     };

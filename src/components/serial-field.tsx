@@ -121,7 +121,7 @@ export function SerialDialog({
     onChange([...value, ...fresh]);
   };
   const enter = async () => {
-    if (!q) return need !== null && value.length === need ? onClose() : undefined;
+    if (!q) return value.length > 0 && (need === null || value.length === need) ? onClose() : undefined;
     if (source.kind === "type") return add([q]);
     // pemindai mengetik lebih cepat daripada daftarnya dimuat, jadi ditanyakan langsung
     let known = source.kind === "list" ? source.options : found.q === q ? found.serials : [];

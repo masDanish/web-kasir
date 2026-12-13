@@ -83,6 +83,7 @@ export function storedSalesDraft(doc: SalesDoc, timezone: string): SalesDraftInp
       price: l.priceManual ? l.price.toFixed(2) : null,
       discount: l.discount,
       sourceLineId: l.sourceLineId,
+      serials: l.serialNos,
     })),
   };
 }
@@ -177,6 +178,7 @@ export async function saveSalesDraft(
         priceManual: input.lines[i].price !== null,
         discount: input.lines[i].discount,
         sourceLineId: input.lines[i].sourceLineId,
+        serialNos: kind.type === "SALE" ? l.serials : [], // pesanan belum memegang barangnya
       })),
     },
     // komisi baru dihitung saat faktur diposting

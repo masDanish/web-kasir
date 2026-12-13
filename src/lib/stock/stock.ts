@@ -213,8 +213,9 @@ export async function postStockIn(
     return { alreadyPosted: true, done: [], totalValue: new D(0), totalAdjustment: new D(0) };
   }
   const done: StockInDone[] = [];
-  for (const l of input.lines) done.push(await stockIn(tx, input, l));
+  // kunci serial diambil sebelum nomor jurnal penyesuaian, sama seperti pada barang keluar
   await serialsIn(tx, input, input.lines);
+  for (const l of input.lines) done.push(await stockIn(tx, input, l));
   const totalAdjustment = done.reduce((s, d) => s.add(d.adjustment), new D(0));
   if (input.adjustmentJournal !== false) {
     await postAdjustmentJournal(tx, {

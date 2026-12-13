@@ -232,6 +232,7 @@ export async function postSale(
       price: l.unitPrice,
       discount: l.discountTiers.join("+") || null,
       total: l.net,
+      serialNos: l.serials,
     })),
     select: { id: true, lineNo: true },
   });

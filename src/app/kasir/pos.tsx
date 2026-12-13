@@ -7,6 +7,7 @@ import {
   AlertCircle,
   AlertTriangle,
   ArrowLeft,
+  Barcode,
   Monitor,
   Pause,
   ScanBarcode,
@@ -17,16 +18,20 @@ import {
 } from "lucide-react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ItemImage } from "@/components/item-image";
+import { SerialDialog } from "@/components/serial-field";
 import type { PosItem, Quote } from "@/lib/pos/pos-catalog";
 import { hold, pay } from "./actions";
 import {
   addItem,
   changeUnit,
   emptyCart,
+  hasSerial,
   isQty,
   loadCart,
   MAX_SALES,
   saveCart,
+  serialNeedOf,
+  withSerials,
   type CartRow,
   type CartState,
 } from "./cart-store";
@@ -91,7 +96,9 @@ export function Pos({
     quote: null,
     error: null,
   });
-  const [dialog, setDialog] = useState<"clear" | "customer" | "sales" | "hold" | "held" | "pay" | "paid" | null>(null);
+  const [dialog, setDialog] = useState<
+    "clear" | "customer" | "sales" | "hold" | "held" | "pay" | "paid" | "serial" | null
+  >(null);
   const [held, setHeld] = useState(heldCount);
   const [paying, setPaying] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
   const [paid, setPaid] = useState<Paid | null>(null);
@@ -135,14 +142,22 @@ export function Pos({
     };
   }, [query, warehouseId, tick]);
 
+  const rowsRef = useRef(rows); // pemindaian beruntun perlu isi keranjang terbaru, bukan isi saat tombol ditekan
+  useEffect(() => {
+    rowsRef.current = rows;
+  }, [rows]);
   const add = useCallback((item: PosItem, qty: string) => {
     setMessage(null);
+    if (item.blocked) return setMessage(`${item.name}: ${item.blocked}.`);
+    if (item.serial && hasSerial(rowsRef.current, item.itemId, item.serial))
+      return setMessage(`Nomor seri ${item.serial} sudah ada di keranjang.`);
     if (!item.units.find((u) => u.id === item.unitId)?.price) {
       setMessage(`Harga jual ${item.name} belum diatur.`);
       return;
     }
     setCart((c) => ({ ...c, rows: addItem(c.rows, item, qty) }));
     setActiveId(item.unitId);
+    if (item.useSerial && !item.serial) setDialog("serial"); // barang dipindai lewat barcode: serialnya langsung ditanyakan
   }, []);
 
   const lookup = async (text: string, word: string, qty: string) => {
@@ -287,15 +302,26 @@ export function Pos({
       return setMessage(
         problem ?? (rows.length === 0 ? "Keranjang masih kosong." : "Total sedang dihitung, coba lagi."),
       );
+    const short = rows.findIndex((r) => r.useSerial && r.serials?.length !== serialNeedOf(r));
+    if (short >= 0) {
+      setActive(short);
+      setMessage(`${rows[short].name}: nomor seri belum lengkap.`);
+      return setDialog("serial");
+    }
     setPaying({ busy: false, error: null });
     setDialog("pay");
+  };
+  /** Nomor seri tidak mempengaruhi harga, jadi baru ikut dikirim saat membayar atau menahan. */
+  const payload = () => {
+    const body = JSON.parse(request) as { lines: object[] };
+    return { ...body, lines: body.lines.map((l, i) => ({ ...l, serials: rows[i].serials ?? [] })) };
   };
   const doPay = async (payments: PaymentOut[]) => {
     if (!quote) return;
     setPaying({ busy: true, error: null });
     try {
       const r = await pay({
-        ...JSON.parse(request),
+        ...payload(),
         clientKey: cart.clientKey,
         sales: cart.sales.map((s) => s.id),
         note: cart.note,
@@ -330,7 +356,7 @@ export function Pos({
     setHolding({ busy: true, error: null });
     try {
       const r = await hold({
-        ...JSON.parse(request),
+        ...payload(),
         clientKey: cart.clientKey,
         sales: cart.sales.map((s) => s.id),
         note,
@@ -375,6 +401,7 @@ export function Pos({
     else if (e.key === "F4" && row) focus(qtyRef.current);
     else if (e.key === "F6" && row && row.units.length > 1)
       unit(at, row.units[(row.units.findIndex((u) => u.id === row.itemUnitId) + 1) % row.units.length].id);
+    else if (e.key === "F8" && row?.useSerial) setDialog("serial");
     else if (e.key === "PageDown" && rows.length) setActive((at + 1) % rows.length);
     else if (e.key === "PageUp" && rows.length) setActive((at - 1 + rows.length) % rows.length);
     else if (e.key === "Delete" && e.ctrlKey && e.shiftKey && rows.length) setDialog("clear");
@@ -423,7 +450,14 @@ export function Pos({
             <select
               className="ipos-input"
               value={warehouseId}
-              onChange={(e) => setCart((c) => ({ ...c, warehouseId: Number(e.target.value) }))}
+              onChange={(e) =>
+                // serial milik gudang yang lama tidak berlaku di gudang baru
+                setCart((c) => ({
+                  ...c,
+                  warehouseId: Number(e.target.value),
+                  rows: c.rows.map((r) => ({ ...r, serials: [] })),
+                }))
+              }
             >
               {warehouses.map((w) => (
                 <option key={w.id} value={w.id}>
@@ -622,6 +656,20 @@ export function Pos({
                           {r.code}
                           {l?.short && <span className="ipos-pos-short"> · stok kurang</span>}
                         </small>
+                        {r.useSerial && (
+                          <button
+                            type="button"
+                            className="ipos-serial-btn"
+                            data-full={r.serials?.length === serialNeedOf(r)}
+                            aria-label={`Nomor seri ${r.name}`}
+                            onClick={() => {
+                              setActive(i);
+                              setDialog("serial");
+                            }}
+                          >
+                            <Barcode size={13} /> Nomor seri {r.serials?.length ?? 0}/{serialNeedOf(r) ?? "?"}
+                          </button>
+                        )}
                       </td>
                       <td>
                         <input
@@ -752,6 +800,9 @@ export function Pos({
           <kbd className="ipos-kbd">F6</kbd> satuan
         </span>
         <span>
+          <kbd className="ipos-kbd">F8</kbd> nomor seri
+        </span>
+        <span>
           <kbd className="ipos-kbd">F10</kbd> bayar
         </span>
         <span>
@@ -800,6 +851,22 @@ export function Pos({
             );
             close();
           }}
+        />
+      )}
+      {dialog === "serial" && shown?.useSerial && (
+        <SerialDialog
+          name={shown.name}
+          need={
+            Number(shown.units.find((u) => u.id === shown.itemUnitId)?.conversion ?? 1) === 1
+              ? null
+              : serialNeedOf(shown)
+          }
+          value={shown.serials ?? []}
+          source={{ kind: "stock", itemId: shown.itemId, warehouseId }}
+          onChange={(list) =>
+            setCart((c) => ({ ...c, rows: c.rows.map((r, x) => (x === at ? withSerials(r, list) : r)) }))
+          }
+          onClose={close}
         />
       )}
       {dialog === "pay" && quote && (

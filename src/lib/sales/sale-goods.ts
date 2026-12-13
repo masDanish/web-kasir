@@ -11,7 +11,7 @@ const D = Prisma.Decimal;
 type Dec = Prisma.Decimal;
 type Tx = Prisma.TransactionClient;
 
-export type Leaf = { line: number; itemId: number; qty: Dec; stocked: boolean };
+export type Leaf = { line: number; itemId: number; qty: Dec; stocked: boolean; serials?: string[] };
 
 /** Susunan rakitan yang dibutuhkan, dimuat bertingkat. */
 async function loadParts(tx: Tx, rootIds: number[]): Promise<Parts> {
@@ -38,8 +38,8 @@ export async function stockNeeds(tx: Tx, cart: Pick<PricedCart, "lines">): Promi
     tx,
     cart.lines.filter((l) => l.type === "ASSEMBLY").map((l) => l.itemId),
   );
-  const raw = cart.lines.flatMap((l, line): { line: number; itemId: number; qty: Dec }[] => {
-    if (l.type !== "ASSEMBLY") return [{ line, itemId: l.itemId, qty: l.baseQty }];
+  const raw = cart.lines.flatMap((l, line): { line: number; itemId: number; qty: Dec; serials?: string[] }[] => {
+    if (l.type !== "ASSEMBLY") return [{ line, itemId: l.itemId, qty: l.baseQty, serials: l.serials }];
     if ((parts.get(l.itemId) ?? []).length === 0) throw new PosError(`Rakitan ${l.code} belum punya komponen.`);
     return [...explodeAssembly(parts, l.itemId, l.baseQty.toString())].map(([itemId, qty]) => ({ line, itemId, qty }));
   });
@@ -51,7 +51,8 @@ export async function stockNeeds(tx: Tx, cart: Pick<PricedCart, "lines">): Promi
   return raw.map((r) => {
     const item = byId.get(r.itemId)!;
     if (item.type === "ASSEMBLY") throw new PosError(`Rakitan ${item.code} belum punya komponen.`);
-    if (item.useSerial) throw new PosError(`Item ${item.code} memakai nomor seri, belum bisa dijual.`);
+    if (item.useSerial && !r.serials)
+      throw new PosError(`Komponen ${item.code} memakai nomor seri, rakitannya belum bisa dijual.`);
     return { ...r, qty: r.qty.toDecimalPlaces(4, D.ROUND_HALF_UP), stocked: item.type === "GOODS" };
   });
 }
@@ -119,7 +120,13 @@ export async function issueGoods(
       : (
           await postStockOut(tx, {
             ...doc,
-            lines: out.map((l) => ({ itemId: l.itemId, warehouseId, qty: l.qty, docLineId: lineIds[l.line] })),
+            lines: out.map((l) => ({
+              itemId: l.itemId,
+              warehouseId,
+              qty: l.qty,
+              docLineId: lineIds[l.line],
+              serials: l.serials,
+            })),
           })
         ).done;
   const costOf = new Map(out.map((l, i) => [l, done[i].totalCost]));
