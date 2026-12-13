@@ -1,4 +1,4 @@
-// Data contoh untuk mencoba kasir, pembelian, dan penjualan. Aman diulang: yang sudah ada tidak diubah dan stok tidak ditambah lagi.
+// Data contoh untuk mencoba kasir, pembelian, penjualan, dan persediaan. Aman diulang: yang sudah ada tidak diubah dan stok tidak ditambah lagi.
 //   npx tsx prisma/data-contoh.ts
 // Semua kode berawalan "CTH" (akun memakai kode angka). Hanya untuk database lokal.
 import "dotenv/config";
@@ -73,11 +73,16 @@ async function main() {
   const cab = { id: branch.id, code: branch.code, timezone: branch.timezone };
   const gudang = branch.warehouses[0];
 
+  // gudang kedua dan cabang kedua, untuk mencoba transfer; cabang kedua yang sudah ada dipakai apa adanya
+  const kedua = (await prisma.branch.findFirst({ where: { active: true, id: { not: branch.id } }, orderBy: { id: "asc" } })) ?? (await prisma.branch.create({ data: { code: "CTH2", name: "Cabang Contoh" } }));
+  await prisma.warehouse.upsert({ where: { code: "CTHG2" }, update: {}, create: { code: "CTHG2", name: "Gudang Toko Contoh", branchId: branch.id } });
+  await prisma.warehouse.upsert({ where: { code: "CTHG3" }, update: {}, create: { code: "CTHG3", name: "Gudang Cabang Contoh", branchId: kedua.id } });
+
   const akun: Record<string, number> = {};
   for (const [code, name, type, keys] of AKUN) {
     akun[code] = (await prisma.account.upsert({ where: { code }, update: {}, create: { code, name, type, isCashBank: ["1100", "1101", "1102"].includes(code) } })).id;
-    for (const key of keys) {
-      await prisma.accountMapping.upsert({ where: { branchId_key: { branchId: branch.id, key } }, update: {}, create: { branchId: branch.id, key, accountId: akun[code] } });
+    for (const key of keys) for (const branchId of [branch.id, kedua.id]) {
+      await prisma.accountMapping.upsert({ where: { branchId_key: { branchId, key } }, update: {}, create: { branchId, key, accountId: akun[code] } });
     }
   }
   await prisma.bank.upsert({ where: { name: "Bank Contoh" }, update: {}, create: { name: "Bank Contoh", debitAccountId: akun["1102"], creditAccountId: akun["1103"] } });
@@ -149,7 +154,7 @@ async function main() {
     });
     return `Saldo awal ${number} diposting ke gudang ${gudang.code}, nilai ${r.totalValue.toFixed(0)}.`;
   }, { timeout: 60_000 });
-  console.log(`Cabang ${branch.name}: ${BARANG.length} item contoh siap. ${pesan}`);
+  console.log(`Cabang ${branch.name}: ${BARANG.length} item contoh siap. ${pesan} Cabang kedua untuk transfer: ${kedua.name}.`);
 }
 
 main().catch((e) => { console.error(e); process.exitCode = 1; }).finally(() => prisma.$disconnect());

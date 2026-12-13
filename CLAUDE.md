@@ -25,6 +25,7 @@ Terakhir diperbarui: 2026-12-13. Tanda **[perlu dicek]** berarti belum terverifi
 - Modul 5: `kasir/` (layar POS: `pos.tsx`, `cart-store.ts`, `pay-dialog.tsx`, `held.tsx`, `picker.tsx`), `kasir/{shift,nota,struk,display,pengaturan}`, `api/kasir/{cari,hitung,pilihan,tahan}`.
 - Modul 6: `pembelian/{pesanan,faktur,retur,harga}`, dipakai bersama: `editor.tsx` (formulir pesanan dan faktur), `item-search.tsx`, `money-fields.tsx`, `run.ts` (hak akses, transaksi, dan pesan galat tiap aksi), `editor-data.ts`, `doc-totals.tsx`; `api/pembelian/{item,supplier,hitung,retur}`.
 - Modul 7: `penjualan/{pesanan,faktur,retur,harga}` (`pesanan/[id]/cetak`, `?jenis=penawaran` untuk penawaran harga), dipakai bersama: `editor.tsx` (`SalesEditor`), `editor-data.ts`, `run.ts` (`runSales`); `api/penjualan/{item,pilihan,hitung,retur}`. Formulir retur beli dan jual sama: `pembelian/retur/return-form.tsx` (prop `side`).
+- Modul 8: `persediaan/{masuk,keluar,transfer,opname,minimum,mutasi}`, dipakai bersama: `pages.tsx` (daftar, rincian, formulir), `editor.tsx` (`StockEditor`), `actions.ts`, `run.ts` (`runStock`), `kinds.ts`, `report.tsx` (kerangka laporan dan cetakannya, `?cetak=1`); opname punya `opname/{sheet,detail,new-form,actions}`; `api/persediaan/{item,hitung}`.
 - `src/components/`: app-shell (menu samping, sudah direstyle pengguna), action-form, data-table, field, print-button, item-image, dan komponen gaya baru pengguna (page-intro, row-actions, status-badge, skeleton). Kelas CSS `ipos-*` (card, table, btn, form-grid, field).
 - `src/lib/` inti: `auth.ts` (`requirePermission`, `can`), `session.ts`, `permissions.ts` (MENUS x ACTIONS), `prisma.ts`, `numbering.ts` (`nextNumber`), `paging.ts`, `account-keys.ts` (kunci Setting Perkiraan).
 - `src/lib/` harga dan item (Modul 3): `pricing.ts` (`computeLine`), `discount.ts`, `promo.ts`, `assembly.ts`, `item*.ts`.
@@ -34,13 +35,14 @@ Terakhir diperbarui: 2026-12-13. Tanda **[perlu dicek]** berarti belum terverifi
 - `src/lib/` kasir (Modul 5): `pos-pricing.ts` dan `pos-catalog.ts` (hitung keranjang), `pos-sale.ts` (`postSale`), `pos-void.ts` (`voidSale`), `pos-held.ts`, `pos-settings.ts` (Setting `pos:<branchId>`), `receipt.ts`, `display-types.ts` (Setting `display-types`), `display-layout.ts`.
 - `src/lib/` pembelian (Modul 6): `purchase-pricing.ts` (`computePurchase`), `purchase.ts` (isian, draf, uang), `purchase-order.ts` (PO dan DP), `purchase-invoice.ts` (`postInvoice`, `voidInvoice`, `payableOf`), `purchase-return.ts`, `purchase-catalog.ts` (harga beli terakhir per cabang).
 - `src/lib/` penjualan (Modul 7): `sales-pricing.ts` (`priceSale`), `sales.ts` (draf), `sales-order.ts`, `sales-invoice.ts` (`postSalesInvoice`, `voidSalesInvoice`), `sales-return.ts` (`postSalesReturn`, `voidSalesReturn`), `receivable.ts` (`receivableOf`, `customerReceivable`, `checkCredit`), `commission.ts`, `sale-goods.ts`, `orders.ts` (status pesanan dan DP, dipakai juga pembelian).
-- `prisma/schema.prisma` (schema v3 + blok Modul 3 sampai 7), `prisma/test-*.ts` (skrip uji ke database).
+- `src/lib/` persediaan (Modul 8): `stock-doc.ts` (draf, `postItemIn`, `postItemOut`, `voidStockDoc`), `stock-send.ts` (`postTransfer`, `receiveTransfer`, `rejectTransfer`, `voidTransfer`), `stock-opname.ts` (`countOpnameLine`, `postOpname`), `stock-catalog.ts` (pencarian dan pratinjau), `stock-report.ts` (stok minimum dan mutasi, dipakai juga dashboard).
+- `prisma/schema.prisma` (schema v3 + blok Modul 3 sampai 8), `prisma/test-*.ts` (skrip uji ke database).
 
 ## 4. Perintah penting
 - Jalankan: `npm run dev`. Build: `npm run build`. Lint: `npm run lint`. Tipe: `npx tsc --noEmit`.
 - Prisma (selalu dengan config): `npx prisma validate --config prisma7.config.ts`, `npx prisma migrate dev --name <nama> --config prisma7.config.ts`, `npx prisma generate --config prisma7.config.ts`.
-- Uji: `npx tsx prisma/<berkas>.ts`. Murni: test-harga, test-promo, test-rakitan, test-gambar, test-beli-hitung, test-jual-hitung. Database: test-cari, test-jurnal, test-stok, test-fifo, test-tutup, test-void, test-transfer, test-kartu, test-jurnal-balik, test-modul4, test-shift, test-kasir-harga, test-kasir, test-display, test-beli, test-jual, test-beli-acak dan test-jual-acak (campuran acak semua transaksi, menerima jumlah langkah dan benih; di bawah 240 langkah test-beli-acak bisa gagal karena ada langkah yang belum pernah berhasil). Data uji berawalan `UJI3`/`UJI4` dihapus otomatis. Sisa data `DMY` dibersihkan dengan `test-cari.ts hapus`.
-- Data contoh kasir: `npx tsx prisma/data-contoh.ts` (kode `CTH...`, hanya database lokal, aman diulang). Naskah peragaan: `docs/peragaan-kasir.md`, `docs/peragaan-pembelian.md`, `docs/peragaan-penjualan.md`.
+- Uji: `npx tsx prisma/<berkas>.ts`. Murni: test-harga, test-promo, test-rakitan, test-gambar, test-beli-hitung, test-jual-hitung. Database: test-cari, test-jurnal, test-stok, test-fifo, test-tutup, test-void, test-transfer, test-kartu, test-jurnal-balik, test-modul4, test-shift, test-kasir-harga, test-kasir, test-display, test-beli, test-jual, test-persediaan, test-beli-acak, test-jual-acak, dan test-persediaan-acak (campuran acak semua transaksi, menerima jumlah langkah dan benih; di bawah 240 langkah test-beli-acak bisa gagal karena ada langkah yang belum pernah berhasil). Data uji berawalan `UJI` dihapus otomatis. Sisa data `DMY` dibersihkan dengan `test-cari.ts hapus`.
+- Data contoh: `npx tsx prisma/data-contoh.ts` (kode `CTH...`, hanya database lokal, aman diulang; juga menyiapkan gudang kedua serta gudang dan akun di cabang kedua). Naskah peragaan: `docs/peragaan-kasir.md`, `docs/peragaan-pembelian.md`, `docs/peragaan-penjualan.md`, `docs/peragaan-persediaan.md`.
 - Setelah `prisma generate` atau galat tipe aneh: hentikan dev, hapus `.next`, jalankan ulang, restart TS Server.
 
 ## 5. Konvensi
@@ -63,7 +65,7 @@ Terakhir diperbarui: 2026-12-13. Tanda **[perlu dicek]** berarti belum terverifi
 - Posting ganda dicegah `StockPosting` (kunci per dokumen) dan `Journal @@unique([refType, refNo])`. Satu dokumen satu jurnal; void memakai `refType` berakhiran `_VOID`; penyesuaian HPP `_SELISIH`.
 - Penutupan stok minus saat barang masuk (default A, **[perlu dicek di iPOS]**): lapisan baru dikurangi sebesar kekurangan, selisih biaya dijurnal Dr/Kr HPP dan Persediaan.
 - Void dan retur mengembalikan barang dengan biaya asal, ke lapisan asal bila tidak ada stok minus yang menunggu. Void barang masuk yang sudah terpakai ditolak. Retur beli dan retur jual bisa dibatalkan, kecuali barang retur jual sudah terpakai atau menutup stok minus **[perlu dicek di iPOS]**.
-- Transfer gudang membawa biaya dan tanggal lapisan asal; tanpa jurnal (akun persediaan melekat pada item); hanya dalam satu cabang **[perlu dicek di iPOS]**.
+- Transfer gudang membawa biaya dan tanggal lapisan asal; dalam satu cabang langsung selesai dan tanpa jurnal.
 - Saldo Awal Item: dokumen `OPENING`, jurnal Dr Persediaan, Kr kunci `SA_HPP`. Item berseri belum didukung.
 - Akun per item (5 FK opsional); kosong berarti Setting Perkiraan (`ITEM_PERS`, `ITEM_HPP`, `ITEM_JUAL`, `ITEM_JASA`, `ITEM_NONINVENTORY`).
 - Harga dan diskon (Modul 3), semuanya sementara **[perlu dicek di iPOS]**: batas jumlah bertingkat memakai `minQty` tertinggi yang ≤ jumlah; hanya satu sumber diskon, urutan Promo > Grup-item > Grup > Item; maksimal 4 tingkat; level harga maksimal 10; pembulatan half-up hanya di akhir; promo global (bukan per cabang) dan hanya per item.
@@ -85,6 +87,11 @@ Terakhir diperbarui: 2026-12-13. Tanda **[perlu dicek]** berarti belum terverifi
 - Retur jual wajib dari faktur atau nota kasir, tanpa draf, ke gudang asal, memotong piutang dulu lalu kembali tunai atau transfer. Tunai dari akun `RJ_TUNAI`, tidak mengurangi laci shift. Biaya lain tidak dikembalikan. Penjualan yang punya retur berlaku tidak bisa dibatalkan.
 - Komisi penjualan: (total - pajak - biaya lain) dibagi rata x `commissionRate`; retur mengurangi komisi.
 - Urutan kunci penjualan back office: kunci klien (`jual:<clientKey>`), faktur, pesanan (`doc:<id>`), limit (`kredit:<customerId>`), stok, nomor. Kode nomor: `OJ` pesanan, `JL` faktur, `RJ` retur.
+- Persediaan (Modul 8), semuanya **[perlu dicek di iPOS]**: item keluar dan transfer tidak boleh membuat stok minus; lawan jurnal memakai `IM_HPP`, `IK_HPP`, `OP_HPP`; dokumen disimpan sebagai draf dulu, lalu diposting.
+- Transfer antar cabang: barang menunggu di gudang transit (`Warehouse.isTransit`, nonaktif, milik cabang pengirim) sampai penerima menerima atau menolak seluruhnya. Jurnal kedua cabang dibuat saat diterima lewat `TR_ANTAR` (kunci buatan sendiri, akunnya harus sama di kedua cabang). Sesudah diterima tidak bisa dibatalkan; penerima membuat transfer balik.
+- Opname: satu lembar satu gudang, maksimal 500 barang, satu item satu baris. Stok sistem dicatat server saat jumlah fisik disimpan dan posting hanya menambahkan selisih, jadi penjualan boleh berjalan. Barang yang belum dihitung dikeluarkan dari lembar. Selisih lebih memakai harga pokok master. Mengisi lembar memakai `opname.create`.
+- Stok minimum: stok cabang (tanpa transit) < `Item.minStock`. Mutasi stok memakai semua gudang termasuk transit, supaya nilai akhirnya sama dengan akun persediaan; transfer dan pembatalan terhitung masuk dan keluar.
+- Kunci persediaan: kunci klien (`stok:<clientKey>`), dokumen (`stockdoc:<id>`), `terima-antar-cabang`, stok, nomor. Kode nomor: `IM` item masuk, `IK` item keluar, `TR` transfer, `OP` opname.
 - Gambar item disimpan di database (JPEG/PNG/WebP, maks. 300 KB). Satu satuan dasar (konversi 1) per item, dijaga kode server.
 - Desain mengikuti gaya halaman `nomor` milik pemilik (kelas `ipos-*`); pemilik sudah merestyle sebagian UI sendiri.
 
@@ -93,12 +100,15 @@ Terakhir diperbarui: 2026-12-13. Tanda **[perlu dicek]** berarti belum terverifi
 - Modul 5 (Kasir) selesai, 12 tugas: schema, harga, shift, simpan nota, layar POS, tahan, pembayaran, struk, layar pelanggan, pembatalan, uji akhir.
 - Modul 6 (Pembelian) selesai, 10 tugas: schema, hitungan, pesanan dan DP, faktur, retur, uji acak, layar pesanan, faktur, retur, history harga beli, uji akhir.
 - Modul 7 (Penjualan) selesai, 10 tugas: schema, hitungan, pesanan dan DP, faktur dan limit kredit, retur, uji acak, layar pesanan dan penawaran, faktur, retur dan history harga jual, uji akhir.
-- Per 2026-12-13: `tsc`, lint, build, dan semua skrip uji lulus; 118 halaman dibuka di Chrome tanpa galat; naskah peragaan pembelian dan penjualan dijalankan di Chrome dan angkanya cocok; hak akses dan batas cabang kasir, pembelian, dan penjualan diuji dengan lima akun.
+- Modul 8 (Persediaan) selesai, 10 tugas: schema, item masuk dan keluar, opname, transfer, uji acak, layar item masuk dan keluar, layar transfer, layar opname, laporan stok minimum dan mutasi, uji akhir.
+- Per 2026-12-13: `tsc`, lint, build, dan semua skrip uji lulus; naskah peragaan pembelian, penjualan, dan persediaan dijalankan di Chrome dan angkanya cocok (penjualan kasir di naskah persediaan dijalankan lewat layanan, bukan layar); hak akses dan batas cabang kasir sampai persediaan diuji.
 
 ## 8. Masalah terbuka
 - Kasir: printer, scanner, dan monitor kedua sungguhan belum dicoba. Selisih shift dan kas laci belum dijurnal (Modul 9). Supervisor belum bisa menutup shift kasir lain. Uang retur nota kasir tidak mengurangi hitungan laci (kasir mencatat kas keluar sendiri). Biaya MDR QRIS/kartu belum dicatat.
 - Pembelian: pelunasan hutang belum ada (Modul 9); pesanan belum bisa dicetak; barang berseri dan rakitan tidak bisa dibeli; barang konsinyasi belum dibedakan. Bila satu-satunya faktur sebuah item dibatalkan, harga pokok masternya tetap dari faktur itu.
 - Penjualan: pelunasan piutang belum ada (Modul 9); faktur belum bisa dicetak; penawaran memakai nomor pesanan, tanpa masa berlaku, dan dari draf belum mengikat harga; promo otomatis tetap memotong harga yang diketik manual (isi diskon 0 untuk menolaknya); `Salesperson.commissionAmount` dan `ItemUnit.salesCommission` belum dipakai. Belum dicoba di browser: DP transfer, bayar kartu.
+- Persediaan: kiriman antar cabang belum bisa diterima sebagian; dokumen persediaan dan lembar hitung opname belum bisa dicetak; barang berseri belum didukung; stok minimum berlaku sama untuk semua cabang. Lembar opname 500 barang lambat di `npm run dev`, tetapi cepat di hasil build.
+- Pindah cabang belum ada di menu; buka `/pilih-cabang` atau masuk ulang.
 - Nama "iPos Web" di menu, login, judul tab, dan footer melanggar aturan merek di bagian 1; menunggu nama pengganti dari pemilik.
 - Hosting harus mengizinkan ekstensi PostgreSQL `pg_trgm`.
 - **Hitung ulang FIFO untuk tanggal mundur belum ada (Modul 4 Tugas 11).** Sementara, transaksi stok yang tanggalnya lebih awal dari transaksi stok lain pada item dan gudang yang sama ditolak dengan pesan jelas. Penutupan stok minus tidak memperbarui `DocumentLine.cost` penjualan lama (hanya jurnal penyesuaian).
@@ -109,8 +119,8 @@ Terakhir diperbarui: 2026-12-13. Tanda **[perlu dicek]** berarti belum terverifi
 
 ## 9. Tugas berikutnya (urut prioritas)
 1. Pemilik memeriksa aturan bertanda **[perlu dicek di iPOS]** dan mencoba printer bila ada.
-2. Modul 8, Persediaan. Pemilik mengirim prompt modul; balasan pertama tanpa kode.
-3. Jadwal berikutnya: Modul 8 Persediaan (19 Des), 9 Keuangan (20), 10 Fitur khusus (21), 11 Laporan (22), 12 Utilitas (23), 13 Final (24).
-4. Modul 8 memakai mesin Modul 4 (`postStockIn`, `postStockOut`, `stock-transfer.ts`) dan pola layar Modul 6 dan 7. Modul 9 memakai `payableOf`, `receivableOf`, dan `PaymentAllocation`. Tanggal mundur tetap ditolak sampai Modul 4 Tugas 11 selesai.
+2. Modul 9, Keuangan. Pemilik mengirim prompt modul; balasan pertama tanpa kode.
+3. Jadwal berikutnya: Modul 9 Keuangan (20 Des), 10 Fitur khusus (21), 11 Laporan (22), 12 Utilitas (23), 13 Final (24).
+4. Modul 9 memakai `payableOf`, `receivableOf`, dan `PaymentAllocation`, serta pola layar Modul 6 sampai 8. Laporan Modul 11 bisa memakai kerangka `persediaan/report.tsx`. Tanggal mundur tetap ditolak sampai Modul 4 Tugas 11 selesai.
 5. Penyangga 25 sampai 31 Des: Modul 4 Tugas 11, verifikasi aturan terhadap iPOS, rapikan tampilan, promo per jenis atau merek dan nominal bila waktu ada.
 6. Peringatan jujur: kesamaan penuh dengan iPOS kecil kemungkinannya; prioritaskan alur inti (kasir, pembelian, penjualan, stok, laporan).

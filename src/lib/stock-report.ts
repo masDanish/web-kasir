@@ -22,12 +22,12 @@ export type LowStockRow = { id: number; code: string; name: string; category: st
  */
 function lowStockSql(f: StockFilter) {
   return sql`
-    SELECT i.*, b."stock" FROM "Item" i
-    CROSS JOIN LATERAL (
-      SELECT COALESCE(SUM(s."qty"), 0) AS "stock" FROM "StockBalance" s JOIN "Warehouse" w ON w."id" = s."warehouseId"
-      WHERE s."itemId" = i."id" AND NOT w."isTransit" AND ${warehouseWhere(f)}
-    ) b
-    WHERE i."active" AND i."type" = 'GOODS' AND b."stock" < i."minStock" ${itemWhere(f)}`;
+    SELECT i.*, COALESCE(b."qty", 0) AS "stock" FROM "Item" i
+    LEFT JOIN (
+      SELECT s."itemId", SUM(s."qty") AS "qty" FROM "StockBalance" s JOIN "Warehouse" w ON w."id" = s."warehouseId"
+      WHERE NOT w."isTransit" AND ${warehouseWhere(f)} GROUP BY s."itemId"
+    ) b ON b."itemId" = i."id"
+    WHERE i."active" AND i."type" = 'GOODS' AND COALESCE(b."qty", 0) < i."minStock" ${itemWhere(f)}`;
 }
 export async function countLowStock(db: Db, f: StockFilter): Promise<number> {
   return (await db.$queryRaw<{ n: number }[]>`SELECT COUNT(*)::int AS n FROM (${lowStockSql(f)}) x`)[0].n;

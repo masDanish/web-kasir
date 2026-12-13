@@ -30,7 +30,6 @@ const pilih = <T,>(x: readonly T[]): T => x[Math.floor(acak() * x.length)];
 async function main() {
   const d = await siapkan(P);
   const cabang = [d.A, d.B];
-  const semuaGudang = [...d.A.gudang, ...d.B.gudang];
   const hariIni = localDate(new Date(), "Asia/Jakarta");
   for (const c of cabang) await tx((t) => openShift(t, { branchId: c.ctx.branch.id, userId: c.ctx.userId, openingCash: new D(0) }));
 
