@@ -140,7 +140,7 @@ export async function SettlementDetail({ side, params }: { side: Side; params: P
               <tbody>
                 {p.allocations.map(({ document: d, amount, discount: cut }) => (
                   <tr key={d.id}>
-                    <td>{d.externalNo ? <>{d.externalNo}<small className="ipos-muted block">Saldo awal {d.number}</small></> : allow(t.invoiceMenu) ? <Link href={`${t.invoicePath}/${d.id}`} className="ipos-link">{d.number}</Link> : d.number}</td>
+                    <td>{d.externalNo ? <>{allow(`saldo${side}.view`) ? <Link href={`/saldo-awal/${side}/${d.id}`} className="ipos-link">{d.externalNo}</Link> : d.externalNo}<small className="ipos-muted block">Saldo awal {d.number}</small></> : allow(t.invoiceMenu) ? <Link href={`${t.invoicePath}/${d.id}`} className="ipos-link">{d.number}</Link> : d.number}</td>
                     <td>{tanggal(d.date, branch.timezone)}</td><td className="num">{rp(amount)}</td><td className="num">{rp(cut)}</td>
                   </tr>
                 ))}

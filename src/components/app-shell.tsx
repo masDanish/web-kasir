@@ -65,6 +65,9 @@ const navigation: NavSection[] = [
     { label: "Kas Keluar", href: "/kas/keluar", icon: "cashOut", permission: "kaskeluar.view" },
     { label: "Transfer Kas", href: "/kas/transfer", icon: "transfer", permission: "kastransfer.view" },
     { label: "Jurnal", href: "/jurnal", icon: "≣", permission: "jurnal.view" },
+    { label: "Saldo Awal Perkiraan", href: "/saldo-awal/perkiraan", icon: "account", permission: "saldoakun.view" },
+    { label: "Saldo Awal Hutang", href: "/saldo-awal/hutang", icon: "supplier", permission: "saldohutang.view" },
+    { label: "Saldo Awal Piutang", href: "/saldo-awal/piutang", icon: "customer", permission: "saldopiutang.view" },
   ]},
   { title: "Pengaturan", links: [
     { label: "Pengguna", href: "/pengguna", icon: "user", permission: "user.view" },
