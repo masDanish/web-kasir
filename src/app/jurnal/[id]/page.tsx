@@ -60,6 +60,7 @@ async function Isi({ params }: { params: Promise<{ id: string }> }) {
                 </Link>
               </Fact>
             )}
+            {j.isAdjustment && <Fact label="Penyesuaian">Ya</Fact>}
             {j.note && <Fact label="Keterangan">{j.note}</Fact>}
           </Info>
           {canReverse && (

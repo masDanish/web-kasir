@@ -11,6 +11,7 @@ export type ManualInput = {
   clientKey: string;
   date: string;
   note: string | null;
+  isAdjustment: boolean;
   lines: { accountId: number; debit: Prisma.Decimal; credit: Prisma.Decimal }[];
 };
 
@@ -32,7 +33,13 @@ export function parseManual(raw: unknown): ManualInput {
       throw new FinanceError(`${where}isi debit atau kredit saja, dan harus lebih dari 0.`);
     return line;
   });
-  return { clientKey: readKey(r.clientKey), date: r.date, note: readNote(r.note), lines };
+  return {
+    clientKey: readKey(r.clientKey),
+    date: r.date,
+    note: readNote(r.note),
+    isAdjustment: r.isAdjustment === true,
+    lines,
+  };
 }
 
 /** Simpan jurnal manual. Keseimbangan dan periode diperiksa postJournal. Aman diulang dengan kunci klien yang sama. */
@@ -57,6 +64,7 @@ export async function postManual(tx: Tx, ctx: FinanceCtx, input: ManualInput): P
     date: documentDate(input.date, branch.timezone),
     refType: "MANUAL",
     note: input.note,
+    isAdjustment: input.isAdjustment,
     lines: input.lines,
     userId,
     clientKey: input.clientKey,

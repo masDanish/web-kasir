@@ -476,6 +476,7 @@ model SerialHistory {
 
   @@index([serialId])
   @@index([refType, refNo])
+  @@index([date])
 }
 
 // ---------- PEMBELIAN & PENJUALAN ----------
@@ -539,7 +540,8 @@ model Document {
   // --- Modul 9 ---
   externalNo String? // saldo awal hutang dan piutang: nomor faktur lama
 
-  @@index([type, date])
+  @@index([branchId, type, date])
+  @@index([branchId, voidedAt])
   @@index([shiftId, status])
   @@index([supplierId])
   @@index([customerId])
@@ -572,6 +574,11 @@ model DocumentLine {
 
   // --- Modul 7 ---
   priceManual Boolean @default(false) // true = harga diketik pengguna, tidak dihitung ulang dari master
+
+  // --- Modul 11 ---
+  // nilai baris setelah diskon nota, tanpa pajak dan biaya lain; diisi saat posting (draf = 0).
+  // `total` tidak bisa dipakai untuk ini: di faktur ia belum dipotong diskon nota dan bisa termasuk pajak, di retur sudah bersih.
+  netTotal Decimal @default(0) @db.Decimal(18, 2)
 
   @@index([documentId])
   @@index([itemId])
@@ -625,6 +632,7 @@ model Payment {
   reverses   Payment? @relation("PaymentReversal", fields: [reversesId], references: [id])
   reversedBy Payment? @relation("PaymentReversal")
 
+  @@index([branchId, date])
   @@index([shiftId])
   @@index([supplierId])
   @@index([customerId])
@@ -810,6 +818,8 @@ model StockMovement {
   stockLineId Int? // StockDocumentLine asal (tanpa relasi Prisma)
 
   @@index([itemId, warehouseId, date])
+  @@index([warehouseId, date])
+  @@index([refType, refNo])
 }
 
 // ---------- AKUNTANSI ----------
@@ -908,6 +918,9 @@ model Journal {
   clientKey String? @unique // jurnal manual dan saldo awal perkiraan: mencegah simpan ganda
   userId    Int? // kosong pada jurnal sebelum Modul 9 dan jurnal yang pembuatnya tercatat di dokumennya
   user      User?   @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  // --- Modul 11 ---
+  isAdjustment Boolean @default(false) // jurnal penyesuaian, kolom tersendiri di neraca lajur; hanya jurnal manual dan pembaliknya
 
   @@unique([refType, refNo]) // refNo null (jurnal manual) tidak bentrok
   @@index([branchId, date])

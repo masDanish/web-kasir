@@ -21,7 +21,7 @@ export function JournalForm({
   today: string;
   maxRows: number;
 }) {
-  const [doc, setDoc] = useState({ date: today, note: "" });
+  const [doc, setDoc] = useState({ date: today, note: "", isAdjustment: false });
   const [rows, setRows] = useState([empty(0), empty(1)]);
   const nextKey = useRef(2);
   const { busy, error: failed, submit, fail, clear } = useSave(simpanJurnal, (id) => `/jurnal/${id}`);
@@ -91,6 +91,14 @@ export function JournalForm({
               />
             </label>
           </div>
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={doc.isAdjustment}
+              onChange={(e) => setDoc({ ...doc, isAdjustment: e.target.checked })}
+            />
+            <span>Jurnal penyesuaian (tampil di kolom Penyesuaian pada Neraca Lajur)</span>
+          </label>
           <div className="ipos-table-wrap ipos-table-scroll">
             <table className="ipos-table ipos-buy-table" aria-label="Baris jurnal">
               <thead>

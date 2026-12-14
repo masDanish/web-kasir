@@ -81,6 +81,7 @@ export type PostJournalInput = {
   lines: JournalLineInput[];
   userId?: number; // diisi untuk jurnal yang pembuatnya tidak tercatat di dokumen lain
   clientKey?: string; // pemanggil sudah memeriksa kunci ini dan memegang kunci advisory-nya
+  isAdjustment?: boolean; // jurnal penyesuaian (hanya jurnal manual)
   allowInactive?: boolean; // tutup tahun harus bisa mengosongkan akun yang sudah dinonaktifkan
 };
 export type PostJournalResult = { journal: { id: number; number: string } | null; created: boolean };
@@ -157,6 +158,7 @@ export async function postJournal(tx: Tx, input: PostJournalInput): Promise<Post
       branchId: branch.id,
       userId: input.userId,
       clientKey: input.clientKey,
+      isAdjustment: input.isAdjustment,
       lines: { create: lines.map((l) => ({ accountId: l.accountId, debit: l.debit, credit: l.credit })) },
     },
     select: { id: true, number: true },
@@ -197,6 +199,7 @@ export async function reverseJournal(
       note: input.note ?? `Pembalik ${original.number}`,
       branchId: branch.id,
       reversesId: original.id,
+      isAdjustment: original.isAdjustment,
       lines: { create: original.lines.map((l) => ({ accountId: l.accountId, debit: l.credit, credit: l.debit })) },
     },
     select: { id: true, number: true },
@@ -237,6 +240,7 @@ export async function reverseJournalById(
       date: input.date,
       refType: `${original.refType}_VOID`,
       refNo: original.refNo,
+      isAdjustment: original.isAdjustment,
       note: input.note ?? `Pembalik ${original.number}`,
       branchId: branch.id,
       reversesId: original.id,

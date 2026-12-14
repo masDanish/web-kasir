@@ -15,6 +15,7 @@ import { prisma } from "../../src/lib/core/prisma";
 import { loadReceipt } from "../../src/lib/pos/receipt";
 import { closeShift, openShift, shiftSummary } from "../../src/lib/pos/shift";
 import { postStockIn, verifyBalances, verifyLayers } from "../../src/lib/stock/stock";
+import { netTidakCocok } from "./periksa-net";
 
 const D = Prisma.Decimal;
 let gagal = 0;
@@ -432,6 +433,7 @@ async function main() {
     `${set.paper} ${set.copies} ${set.autoPrint} ${set.showSales} ${set.taxMode} ${set.taxRate} ${set.header.length}`,
     "80 2 true false EXCLUDE 11 3",
   );
+  cek("netTotal semua nota = total - pajak", (await netTidakCocok(cab.id)).join("; "), "");
   cek("pengaturan per cabang", (await readPosSettings(prisma, lain.id)).taxMode, "NONE");
   await tolak("pajak tanpa akun pajak", () => savePosSettings(prisma, lain.id, parsePosSettings(isian)), "Akun pajak");
   for (const [k, v, pesan] of [

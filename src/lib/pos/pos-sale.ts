@@ -6,7 +6,7 @@ import { postJournal, type BranchRef, type JournalLineInput } from "../accountin
 import { advisoryLock } from "../core/lock";
 import { nextNumber } from "../core/numbering";
 import { parseCart, PosError, priceCart, type Cart } from "./pos-pricing";
-import type { TaxMode } from "../catalog/pricing";
+import { netTotals, type TaxMode } from "../catalog/pricing";
 import { issueGoods, paymentAccounts, saleJournalLines, stockNeeds } from "../sales/sale-goods";
 import { earnedPoints, lockPoints, postPoints, PointError, readPointRule, readPoints } from "../points/points";
 import { lockOpenShift, METHOD_LABEL, readMoney } from "./shift";
@@ -245,6 +245,7 @@ export async function postSale(
   } else {
     documentId = (await tx.document.create({ data: head, select: { id: true } })).id;
   }
+  const netTotal = netTotals(cart);
   const saved = await tx.documentLine.createManyAndReturn({
     data: cart.lines.map((l, i) => ({
       documentId,
@@ -256,6 +257,7 @@ export async function postSale(
       price: l.unitPrice,
       discount: l.discountTiers.join("+") || null,
       total: l.net,
+      netTotal: netTotal[i],
       serialNos: l.serials,
     })),
     select: { id: true, lineNo: true },

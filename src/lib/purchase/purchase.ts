@@ -342,6 +342,8 @@ export async function repriceDraft(
       );
   }
   if (!priced.total.eq(doc.total)) throw new PurchaseError("Total berubah sejak draf disimpan. Simpan ulang drafnya.");
+  for (const [i, l] of doc.lines.entries())
+    await tx.documentLine.update({ where: { id: l.id }, data: { netTotal: priced.lines[i].goods } });
   return priced;
 }
 

@@ -67,6 +67,13 @@ export const MENUS = [
   "tukarpoin",
   // label: view = cetak label barcode, create, update, dan delete = kelola ukuran dan isi label
   "label",
+  // laporan (Modul 11), hanya view yang dipakai: satu hak untuk layar, cetak, dan ekspor tiap kelompok
+  "lapmaster",
+  "lappembelian",
+  "lappenjualan",
+  "laphutangpiutang",
+  "lappersediaan",
+  "lapakuntansi",
 ];
 export const ACTIONS = ["view", "create", "update", "delete"];
 export const ALL = MENUS.flatMap((m) => ACTIONS.map((a) => `${m}.${a}`));

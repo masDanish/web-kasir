@@ -4,6 +4,7 @@
 import { Prisma } from "../../generated/prisma/client";
 import type { BranchRef } from "../accounting/journal";
 import { advisoryLock } from "../core/lock";
+import { netTotals } from "../catalog/pricing";
 import { nextNumber } from "../core/numbering";
 import { localDate } from "../core/dates";
 import { PosError } from "../pos/pos-pricing";
@@ -271,10 +272,11 @@ export async function settleSalesDraft(
       `Harga atau promo berubah sejak draf disimpan: total ${doc.total.toFixed(2)} menjadi ${priced.total.toFixed(2)}. Simpan ulang drafnya.`,
     );
   }
+  const netTotal = netTotals(priced);
   for (const [i, l] of priced.lines.entries()) {
     await tx.documentLine.update({
       where: { id: doc.lines[i].id },
-      data: { price: l.unitPrice, discount: discountText(l), total: l.net },
+      data: { price: l.unitPrice, discount: discountText(l), total: l.net, netTotal: netTotal[i] },
     });
   }
   return priced;

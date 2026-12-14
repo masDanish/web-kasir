@@ -165,6 +165,14 @@ export function splitTotals(nets: Dec[], totals: Totals, taxMode: TaxMode): { go
   return bases.map((b, i) => ({ goods: taxMode === "INCLUDE" ? b.sub(taxes[i]) : b, tax: taxes[i] }));
 }
 
+/** DocumentLine.netTotal tiap baris. Jumlahnya selalu = total - pajak - biaya lain. */
+export const netTotals = (priced: Totals & { taxMode: TaxMode; lines: { net: Dec }[] }): Dec[] =>
+  splitTotals(
+    priced.lines.map((l) => l.net),
+    priced,
+    priced.taxMode,
+  ).map((x) => x.goods);
+
 /**
  * Bagi nilai (2 desimal, >= 0) menurut bobot. Jumlah hasilnya selalu tepat sama dengan nilai,
  * dan tiap bagian meleset kurang dari satu sen: sen sisa dibagikan ke pecahan terbesar lebih dulu.

@@ -30,6 +30,7 @@ import {
 } from "../../src/lib/purchase/purchase-return";
 import { openShift } from "../../src/lib/pos/shift";
 import { StockError, verifyBalances, verifyLayers } from "../../src/lib/stock/stock";
+import { netTidakCocok } from "./periksa-net";
 
 const D = Prisma.Decimal;
 type Dec = Prisma.Decimal;
@@ -458,6 +459,7 @@ async function main() {
     );
     const rusak = (await verifyBalances(prisma, ids)).length + (await verifyLayers(prisma, ids)).length;
     if (rusak) beda.push(`${rusak} saldo atau lapisan stok tidak cocok`);
+    beda.push(...(await netTidakCocok(cab.id)));
     const jurnal = await prisma.journal.findMany({ where: { branchId: cab.id }, include: { lines: true } });
     const timpang = jurnal.filter((j) => !jumlah(j.lines.map((l) => l.debit.sub(l.credit))).isZero()).length;
     if (timpang) beda.push(`${timpang} jurnal tidak seimbang`);

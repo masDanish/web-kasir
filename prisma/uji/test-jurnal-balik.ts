@@ -168,6 +168,27 @@ async function main() {
     "true/false/true",
   );
 
+  // 6b. tanda penyesuaian ikut ke pembaliknya, supaya kolom penyesuaian neraca lajur kembali nol
+  const py = await prisma.$transaction((tx) =>
+    postJournal(tx, {
+      branch: cab,
+      date: now,
+      refType: "MANUAL",
+      note: "UJI4 penyesuaian",
+      isAdjustment: true,
+      lines: [
+        { accountId: a.id, debit: "5" },
+        { accountId: b.id, credit: "5" },
+      ],
+    }),
+  );
+  const pyb = await prisma.$transaction((tx) => reverseJournalById(tx, { branch: cab, id: py.journal!.id, date: now }));
+  const tanda = await prisma.journal.findMany({
+    where: { id: { in: [m1.journal!.id, py.journal!.id, pyb.journal!.id] } },
+    orderBy: { id: "asc" },
+  });
+  cek("tanda penyesuaian: biasa, asal, pembalik", tanda.map((j) => j.isAdjustment).join("/"), "false/true/true");
+
   // 7. label tampilan
   cek(
     "label jenis",

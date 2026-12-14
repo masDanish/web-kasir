@@ -373,6 +373,7 @@ export async function postSalesReturn(
       conversion: l.source.conversion,
       price: round2(l.goods.div(l.qty)),
       total: l.goods,
+      netTotal: l.goods,
       sourceLineId: l.source.id,
       serialNos: l.serials,
     })),
