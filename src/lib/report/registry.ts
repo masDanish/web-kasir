@@ -1,4 +1,5 @@
 // Semua laporan, dikelompokkan menurut hak aksesnya. Laporan baru cukup ditambah di kelompoknya.
+import { DEBT_REPORTS } from "./debt";
 import { PURCHASE_REPORTS, SALES_REPORTS } from "./documents";
 import { MASTER_REPORTS } from "./master";
 import { SALES_MONEY_REPORTS } from "./sales-money";
@@ -27,6 +28,13 @@ export const REPORT_GROUPS: ReportGroup[] = [
       "Pesanan, nota kasir, faktur, dan retur penjualan, rekap per item dan per supplier, komisi sales, serta pembayaran kartu.",
     permission: "lappenjualan.view",
     reports: [...SALES_REPORTS, ...SALES_SUMMARY_REPORTS, ...SALES_MONEY_REPORTS],
+  },
+  {
+    slug: "hutang-piutang",
+    title: "Laporan Hutang Piutang",
+    description: "Hutang dan piutang beredar beserta umurnya per tanggal.",
+    permission: "laphutangpiutang.view",
+    reports: DEBT_REPORTS,
   },
 ];
 

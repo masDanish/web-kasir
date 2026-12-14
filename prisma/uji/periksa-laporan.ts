@@ -201,6 +201,45 @@ export async function laporanJualTidakCocok(ctx: ReportCtx): Promise<string[]> {
   return beda;
 }
 
+/**
+ * Hutang dan piutang beredar per tanggal (ctx.to) dibanding saldo akunnya sampai hari itu. Umur dan beredar harus berjumlah sama.
+ * Hanya berlaku bila tidak ada jurnal manual ke akun hutang atau piutang.
+ */
+export async function tagihanTidakCocok(ctx: ReportCtx): Promise<string[]> {
+  const beda: string[] = [];
+  const awal = { ...ctx, branches: ctx.branches.map((b) => ({ ...b, from: new Date(0) })) };
+  const jenis = await prisma.journal.findMany({
+    where: { branchId: { in: ctx.branches.map((b) => b.id) } },
+    select: { refType: true },
+    distinct: ["refType"],
+  });
+  for (const [apa, key] of [
+    ["hutang", "BELI_KREDIT"],
+    ["piutang", "JUAL_KREDIT"],
+  ] as const) {
+    const akun = await besar(
+      awal,
+      jenis.map((j) => j.refType),
+      [key],
+    );
+    const saldo = apa === "hutang" ? akun.neg() : akun;
+    const beredar = await lapor("hutang-piutang", `${apa}-beredar`, ctx);
+    const umur = await lapor("hutang-piutang", `${apa}-umur`, ctx);
+    const total = umur.total[`Total ${apa}`];
+    for (const [nama, nilai] of [
+      [`${apa} beredar`, beredar.total[`Sisa ${apa}`]],
+      [`umur ${apa}`, total],
+      [
+        `kelompok umur ${apa}`,
+        Object.entries(umur.total).reduce((s, [k, v]) => (/hari|tempo/.test(k) ? s.add(v) : s), new D(0)),
+      ],
+    ] as const)
+      if (!nilai.eq(saldo)) beda.push(`laporan ${nama} per ${ctx.to}: ${nilai}, akun ${saldo}`);
+    if (!umur.total["Jumlah faktur"].eq(beredar.n)) beda.push(`umur ${apa}: jumlah faktur berbeda`);
+  }
+  return beda;
+}
+
 const STATUS: Record<string, RegExp> = {
   WAITING: /^Belum /,
   PARTIAL: / sebagian$/,

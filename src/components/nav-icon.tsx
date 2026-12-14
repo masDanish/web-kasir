@@ -23,6 +23,7 @@ import {
   FileText,
   FolderOpen,
   Gift,
+  HandCoins,
   Handshake,
   Hash,
   History,
@@ -130,6 +131,7 @@ const ICONS = {
   reportMaster: FolderOpen,
   reportPurchase: ShoppingBasket,
   reportSales: TrendingUp,
+  reportDebt: HandCoins,
   // pengaturan
   user: UserCog,
   role: ShieldCheck,

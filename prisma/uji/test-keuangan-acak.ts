@@ -32,6 +32,7 @@ import {
   type Side,
 } from "../../src/lib/accounting/settlement";
 import { StockError } from "../../src/lib/stock/stock";
+import { konteks, tagihanTidakCocok } from "./periksa-laporan";
 import { beli, jual, siapkanKeuangan } from "./uji-keuangan-data";
 import { bersihkan, cek, hitung, tx } from "./uji-stok-data";
 
@@ -344,6 +345,15 @@ async function main() {
       { n: number }[]
     >`SELECT COUNT(*)::int n FROM (SELECT l."journalId" FROM "JournalLine" l JOIN "Journal" j ON j."id" = l."journalId" JOIN "Branch" b ON b."id" = j."branchId" WHERE b."code" LIKE ${`${P}%`} GROUP BY 1 HAVING SUM(l."debit") <> SUM(l."credit")) x`;
     if (pincang[0].n) masalah.push(`${pincang[0].n} jurnal tidak seimbang`);
+    masalah.push(
+      ...(await tagihanTidakCocok(
+        await konteks(
+          cabang.map((c) => c.ctx.branch.id),
+          hariIni,
+          hariIni,
+        ),
+      )),
+    );
     return masalah;
   };
 

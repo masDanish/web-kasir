@@ -117,6 +117,12 @@ export const NAVIGATION: NavSection[] = [
         icon: "reportSales",
         permission: "lappenjualan.view",
       },
+      {
+        label: "Laporan Hutang Piutang",
+        href: "/laporan/hutang-piutang",
+        icon: "reportDebt",
+        permission: "laphutangpiutang.view",
+      },
     ],
   },
   {

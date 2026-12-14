@@ -364,7 +364,7 @@ export function orderLineReport(side: Side, t: Texts) {
 
 // ---------- PEMBELIAN ----------
 
-const BUY: Side = {
+export const BUY: Side = {
   party: "Supplier",
   partySql: { table: sql`"Supplier"`, id: sql`d."supplierId"` },
   order: "PURCHASE_ORDER",
@@ -377,6 +377,7 @@ const BUY: Side = {
     PURCHASE_ORDER: { path: "/pembelian/pesanan", permission: "pesananbeli.view" },
     PURCHASE: { path: "/pembelian/faktur", permission: "pembelian.view" },
     PURCHASE_RETURN: { path: "/pembelian/retur", permission: "returbeli.view" },
+    OPENING_PAYABLE: { path: "/saldo-awal/hutang", permission: "saldohutang.view" },
   },
 };
 export const PURCHASE_REPORTS: ReportDef[] = [
@@ -429,6 +430,7 @@ export const SELL: Side = {
     // tanpa hak membatalkan, halaman nota hanya membuka nota milik sendiri
     POS_SALE: { path: "/kasir/nota", permission: "kasir.delete" },
     SALES_RETURN: { path: "/penjualan/retur", permission: "returjual.view" },
+    OPENING_RECEIVABLE: { path: "/saldo-awal/piutang", permission: "saldopiutang.view" },
   },
 };
 export const saleKindFilter: Filter = {
