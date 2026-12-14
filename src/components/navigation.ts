@@ -155,6 +155,7 @@ export const NAVIGATION: NavSection[] = [
       { label: "Data Perusahaan", href: "/perusahaan", icon: "company", permission: "perusahaan.view" },
       { label: "Nomor Transaksi", href: "/nomor", icon: "transactionNumber", permission: "nomor.view" },
       { label: "Import Excel", href: "/import", icon: "importExcel", permission: "import.view" },
+      { label: "Import iPos 3.x", href: "/import/ipos3", icon: "importIpos", permission: "import.view" },
     ],
   },
 ];
