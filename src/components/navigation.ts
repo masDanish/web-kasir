@@ -157,6 +157,7 @@ export const NAVIGATION: NavSection[] = [
       { label: "Import Excel", href: "/import", icon: "importExcel", permission: "import.view" },
       { label: "Import iPos 3.x", href: "/import/ipos3", icon: "importIpos", permission: "import.view" },
       { label: "Backup & Restore", href: "/backup", icon: "backup", permission: "backup.view" },
+      { label: "Pengaturan Database", href: "/database", icon: "database", permission: "database.view" },
     ],
   },
 ];

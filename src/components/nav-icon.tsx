@@ -25,6 +25,7 @@ import {
   FileSpreadsheet,
   MonitorDown,
   DatabaseBackup,
+  Server,
   FileText,
   FolderOpen,
   Gift,
@@ -151,6 +152,7 @@ const ICONS = {
   importExcel: FileSpreadsheet,
   importIpos: MonitorDown,
   backup: DatabaseBackup,
+  database: Server,
 } satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof ICONS;
