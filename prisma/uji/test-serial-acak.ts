@@ -39,6 +39,7 @@ import {
 } from "../../src/lib/stock/stock-doc";
 import { countOpnameLine, createOpname, loadOpnameItems, postOpname } from "../../src/lib/stock/stock-opname";
 import { postTransfer, receiveTransfer, rejectTransfer, voidTransfer } from "../../src/lib/stock/stock-send";
+import { konteks, lapor, stokTidakCocok } from "./periksa-laporan";
 import { siapkanKeuangan } from "./uji-keuangan-data";
 import { barangBerseri, bersihkan, cek, hitung, nilaiStok, saldo, tx } from "./uji-stok-data";
 
@@ -296,6 +297,25 @@ async function main() {
       const [nilai, buku] = [await nilaiStok(c.ctx.branch.id), await saldo(c.ctx.branch.id, c.akun.ITEM_PERS)];
       if (nilai !== buku) masalah.push(`persediaan ${c.ctx.branch.code}: stok ${nilai}, buku ${buku}`);
     }
+    const h = localDate(new Date(), d.A.ctx.branch.timezone);
+    const ctx = await konteks(
+      cabang.map((c) => c.ctx.branch.id),
+      h,
+      h,
+    );
+    masalah.push(...(await stokTidakCocok(ctx)));
+    const riwayat = await lapor("persediaan", "serial-riwayat", ctx);
+    const catatan = await prisma.serialHistory.count({ where: { serial: { itemId: { in: ids } } } });
+    if (riwayat.n !== catatan) masalah.push(`laporan history serial ${riwayat.n} baris, seharusnya ${catatan}`);
+    const daftar = await lapor("persediaan", "serial", ctx);
+    if (daftar.n !== (await prisma.itemSerial.count({ where: { itemId: { in: ids } } })))
+      masalah.push("laporan nomor seri tidak memuat semua nomor");
+    const kosong = [...riwayat.baris, ...daftar.baris].filter((r) =>
+      Object.entries(r).some(([k, x]) => x === null && k !== "Pelanggan / supplier"),
+    );
+    if (riwayat.baris.some((r) => /pembelian|retur beli/i.test(r.Transaksi!) && !r["Pelanggan / supplier"]))
+      masalah.push("history serial pembelian tanpa supplier");
+    if (kosong.length) masalah.push(`${kosong.length} baris serial tanpa keterangan`);
     return masalah.join("; ");
   };
 

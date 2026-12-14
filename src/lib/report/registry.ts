@@ -5,6 +5,7 @@ import { MASTER_REPORTS } from "./master";
 import { SALES_MONEY_REPORTS } from "./sales-money";
 import { SALES_SUMMARY_REPORTS } from "./sales-summary";
 import { STOCK_DOC_REPORTS } from "./stock-docs";
+import { SERIAL_REPORTS } from "./stock-serials";
 import type { ReportGroup } from "./types";
 
 export const REPORT_GROUPS: ReportGroup[] = [
@@ -40,9 +41,9 @@ export const REPORT_GROUPS: ReportGroup[] = [
   {
     slug: "persediaan",
     title: "Laporan Persediaan",
-    description: "Item masuk, item keluar, dan transfer gudang.",
+    description: "Item masuk, item keluar, transfer gudang, mutasi stok, dan nomor seri.",
     permission: "lappersediaan.view",
-    reports: STOCK_DOC_REPORTS,
+    reports: [...STOCK_DOC_REPORTS, ...SERIAL_REPORTS],
   },
 ];
 

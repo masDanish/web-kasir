@@ -302,6 +302,38 @@ export async function persediaanTidakCocok(ctx: ReportCtx): Promise<string[]> {
   return beda;
 }
 
+/** Mutasi stok dibanding saldo akun persediaan, dan nomor seri "di stok" dibanding jumlah stok barang berseri pada tanggal akhir. */
+export async function stokTidakCocok(ctx: ReportCtx): Promise<string[]> {
+  const beda: string[] = [];
+  const mutasi = (await lapor("persediaan", "mutasi-stok", ctx)).total;
+  let [buku, serial, pindah] = [new D(0), new D(0), 0];
+  for (const b of ctx.branches) {
+    const akun = await prisma.accountMapping.findMany({ where: { branchId: b.id, key: "ITEM_PERS" } });
+    const g = await prisma.journalLine.aggregate({
+      _sum: { debit: true, credit: true },
+      where: { accountId: { in: akun.map((a) => a.accountId) }, journal: { branchId: b.id, date: { lt: b.until } } },
+    });
+    buku = buku.add(g._sum.debit ?? 0).sub(g._sum.credit ?? 0);
+    const milik = { warehouse: { branchId: b.id }, date: { lt: b.until } };
+    const q = await prisma.stockMovement.aggregate({
+      _sum: { qty: true },
+      where: { ...milik, item: { useSerial: true } },
+    });
+    serial = serial.add(q._sum.qty ?? 0);
+    pindah += await prisma.stockMovement.count({ where: { ...milik, qty: { gt: 0 } } });
+  }
+  // barang yang kembali atau pindah dibulatkan per lapisan, sedangkan jurnalnya per baris: paling banyak satu sen per gerakan
+  if (mutasi["Nilai akhir"].sub(buku).abs().gt(new D(pindah).div(100)))
+    beda.push(`laporan mutasi stok: ${mutasi["Nilai akhir"]}, akun persediaan ${buku}`);
+  const akhir = mutasi["Nilai awal"].add(mutasi["Nilai masuk"]).sub(mutasi["Nilai keluar"]);
+  if (!akhir.eq(mutasi["Nilai akhir"])) beda.push("laporan mutasi stok: awal + masuk - keluar tidak sama dengan akhir");
+  let ada = 0;
+  for (const keadaan of ["IN_STOCK", "TRANSIT"])
+    ada += (await lapor("persediaan", "serial", { ...ctx, values: { ...ctx.values, keadaan } })).n;
+  if (!serial.eq(ada)) beda.push(`laporan nomor seri: ${ada} di stok, menurut mutasi ${serial}`);
+  return beda;
+}
+
 const STATUS: Record<string, RegExp> = {
   WAITING: /^Belum /,
   PARTIAL: / sebagian$/,

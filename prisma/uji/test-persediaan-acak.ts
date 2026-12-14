@@ -24,7 +24,7 @@ import {
 } from "../../src/lib/stock/stock-doc";
 import { addOpnameItem, countOpnameLine, createOpname, opnameDiff, postOpname } from "../../src/lib/stock/stock-opname";
 import { postTransfer, receiveTransfer, rejectTransfer, voidTransfer } from "../../src/lib/stock/stock-send";
-import { konteks, persediaanTidakCocok } from "./periksa-laporan";
+import { konteks, persediaanTidakCocok, stokTidakCocok } from "./periksa-laporan";
 import { bersihkan, cek, hitung, saldo, siapkan, tx } from "./uji-stok-data";
 
 const P = "UJI9R";
@@ -313,6 +313,7 @@ async function main() {
     if (!antar.isZero()) masalah.push(`akun antar cabang ${antar}`);
     const semuaCabang = cabang.map((c) => c.ctx.branch.id);
     masalah.push(...(await persediaanTidakCocok(await konteks(semuaCabang, hariIni, hariIni))));
+    masalah.push(...(await stokTidakCocok(await konteks(semuaCabang, hariIni, hariIni))));
     return masalah.join("; ");
   };
 
