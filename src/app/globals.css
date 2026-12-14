@@ -666,6 +666,12 @@ button { transition: background .18s ease, border-color .18s ease, box-shadow .1
 .ipos-confirm-dialog .ipos-error-icon { width: 46px; height: 46px; margin-bottom: 12px; }
 .ipos-confirm-dialog h2 { margin: 0 0 6px; font-size: 16px; font-weight: 700; color: var(--text); }
 .ipos-confirm-dialog p { margin: 0; font-size: 13px; line-height: 1.6; color: var(--text-secondary); overflow-wrap: anywhere; }
+.ipos-danger-dialog { width: min(100%, 480px); max-height: calc(100vh - 32px); overflow-y: auto; }
+.ipos-danger-dialog .ipos-error-icon, .ipos-danger-dialog h2 { margin-bottom: 0; }
+.ipos-danger-text { display: grid; gap: 8px; }
+.ipos-danger-dialog .ipos-confirm-actions { margin-top: 4px; }
+.ipos-chip-danger { color: var(--danger); }
+.ipos-chip-danger:hover { color: var(--danger); background: var(--danger-soft); border-color: var(--border-danger); }
 .ipos-confirm-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 22px; }
 .ipos-btn-danger { color: #fff; background: var(--destructive); border-color: var(--destructive); }
 .ipos-btn-danger:hover { background: var(--destructive); border-color: var(--destructive); filter: brightness(.92); }
