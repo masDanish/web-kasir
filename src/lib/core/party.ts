@@ -15,7 +15,7 @@ export type Party = {
   bankAccountName: string | null;
 };
 
-const LIMITS: Record<keyof Party, [string, number]> = {
+export const PARTY_LIMITS: Record<keyof Party, [string, number]> = {
   name: ["Nama", 100],
   phone: ["Telepon", 30],
   address: ["Alamat", 300],
@@ -36,7 +36,7 @@ export function readParty(form: FormData): { ok: true; data: Party } | { ok: fal
   const get = (k: string) => String(form.get(k) ?? "").trim();
 
   if (!get("name")) return { ok: false, message: "Nama wajib diisi." };
-  for (const [key, [label, max]] of Object.entries(LIMITS)) {
+  for (const [key, [label, max]] of Object.entries(PARTY_LIMITS)) {
     if (get(key).length > max) return { ok: false, message: `${label} maksimal ${max} karakter.` };
   }
   const email = get("email");
