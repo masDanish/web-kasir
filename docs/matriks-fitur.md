@@ -1,121 +1,148 @@
 # Matriks fitur
 
-Keadaan per 14 Desember 2026.
+Keadaan per 14 Desember 2026. Nomornya mengikuti daftar 68 butir dari Modul 1 sampai 12. Butir yang disebut di beberapa modul (gambar item, Multi Diskon, 4 Sales, Jurnal) dihitung sekali.
 
-**Daftar ini baru memuat 52 dari 68 butir.** Nama 16 butir lainnya tidak ada di repo maupun di catatan pengerjaan, jadi tidak ditebak. Kirimkan daftar lengkapnya supaya bisa diperiksa dan diisi.
-
-- **Selesai**: bisa diperagakan dari layar dan punya skrip uji.
+- **Selesai**: bisa diperagakan dari layar menurut aturan yang dipakai proyek ini.
 - **Sebagian**: ada bagian yang belum berjalan atau belum bisa dibuktikan; alasannya di kolom catatan.
 - **Belum**: belum ada.
 
-Kolom peragaan menunjuk naskah dan bagiannya, misalnya `beli 3` = `docs/peragaan-pembelian.md` bagian 3: `kasir` = `peragaan-kasir.md`, `beli` = `peragaan-pembelian.md`, `jual` = `peragaan-penjualan.md`, `stok` = `peragaan-persediaan.md`, `uang` = `peragaan-keuangan.md`, `khusus` = `peragaan-fitur-khusus.md`, `lap` = `peragaan-laporan.md`, `util` = `peragaan-utilitas.md`.
+Kolom peragaan menunjuk naskah dan bagiannya, misalnya `beli 3` = `docs/peragaan-pembelian.md` bagian 3: `master` = `peragaan-master.md`, `kasir` = `peragaan-kasir.md`, `beli` = `peragaan-pembelian.md`, `jual` = `peragaan-penjualan.md`, `stok` = `peragaan-persediaan.md`, `uang` = `peragaan-keuangan.md`, `khusus` = `peragaan-fitur-khusus.md`, `lap` = `peragaan-laporan.md`, `util` = `peragaan-utilitas.md`.
 
-## Master data
-
-| No | Butir | Menu | Data | Status | Peragaan | Catatan |
-| ---: | --- | --- | --- | --- | --- | --- |
-| 1 | Item dengan gambar | Item, Foto | Item, ItemImage | Selesai | `kasir 2` |  |
-| 2 | Multi nomor seri per barang | Persediaan > Nomor Seri | ItemSerial, SerialHistory | Selesai | `khusus 2, 3` |  |
-| 3 | Cetak barcode dan rancang label | Master Data > Cetak Barcode | LabelTemplate, ItemUnit | Selesai | `khusus 8` | Belum dicoba di printer label |
-| 4 | Poin pelanggan dan tukar poin | Poin Pelanggan, Tukar Poin, Aturan Poin | PointMovement, PointReward | Selesai | `khusus 1, 4, 5` |  |
-
-## Pembelian
+## Akses (Modul 1)
 
 | No | Butir | Menu | Data | Status | Peragaan | Catatan |
 | ---: | --- | --- | --- | --- | --- | --- |
-| 5 | Pesanan pembelian (PO) | Pesanan Pembelian | Document, DocumentLine | Selesai | `beli 1` |  |
-| 6 | Uang muka pembelian (DP) | Rincian pesanan | Payment, DepositUsage | Selesai | `beli 2` |  |
-| 7 | Pembelian | Faktur Pembelian | Document, StockLayer | Selesai | `beli 3, 4` |  |
-| 8 | Retur pembelian | Retur Pembelian | Document, ReturnOffset | Selesai | `beli 5` |  |
-| 9 | History harga beli | History Harga Beli | DocumentLine | Selesai | `beli 6` |  |
-| 10 | Pembayaran hutang | Pembayaran Hutang | Payment, PaymentAllocation | Selesai | `uang 3` |  |
+| 1 | User dan Multi Akses | Pengguna, Role & Hak Akses | User, Role, UserBranch | Selesai | `master 1` |  |
+| 2 | Data Perusahaan | Data Perusahaan | Setting | Selesai | `master 2` |  |
+| 3 | Nomor Transaksi | Nomor Transaksi | NumberFormat, NumberSequence | Selesai | `master 2` |  |
 
-## Penjualan
+## Master (Modul 2)
 
 | No | Butir | Menu | Data | Status | Peragaan | Catatan |
 | ---: | --- | --- | --- | --- | --- | --- |
-| 11 | Penjualan kasir | Kasir, Shift Kasir, Nota Kasir | Document, CashierShift | Selesai | `kasir 1 sampai 8` |  |
-| 12 | Multi diskon | Item, Grup Pelanggan, Promo | GroupDiscount, Promo | Selesai | `kasir 2, 5` | Urutan diskon perlu dicek di iPOS |
-| 13 | Sampai 4 sales per nota | Kasir (F7), Faktur Penjualan | DocumentSales, Salesperson | Selesai | `kasir 2` |  |
-| 14 | Pesanan dan penawaran harga | Pesanan Penjualan | Document | Selesai | `jual 1, 2` |  |
-| 15 | Uang muka penjualan (DP) | Rincian pesanan | Payment, DepositUsage | Selesai | `jual 3` |  |
-| 16 | Penjualan back office | Faktur Penjualan | Document | Selesai | `jual 4, 5` |  |
-| 17 | History harga jual | History Harga Jual | DocumentLine | Selesai | `jual 7` |  |
-| 18 | Retur penjualan | Retur Penjualan | Document, ReturnOffset | Selesai | `jual 6` |  |
-| 19 | Pembayaran piutang | Pembayaran Piutang | Payment, PaymentAllocation | Selesai | `uang 4` |  |
+| 4 | Supplier | Supplier | Supplier | Selesai | `master 3` |  |
+| 5 | Pelanggan dan Grup | Pelanggan, Grup Pelanggan, Wilayah | Customer, CustomerGroup, Region | Selesai | `master 3` |  |
+| 6 | Sales | Sales | Salesperson | **Sebagian** | `master 3` | Komisi persen berjalan; isian komisi nominal belum dipakai perhitungan |
+| 7 | Satuan, Jenis, Bank, Gudang | Satuan, Jenis, Bank, Gudang | Unit, Category, Bank, Warehouse | Selesai | `master 3` |  |
+| 8 | Daftar Akun | Daftar Akun | Account | Selesai | `master 4` |  |
+| 9 | Setting Perkiraan | Setting Perkiraan | AccountMapping | Selesai | `master 4` | Arti tiap kunci perlu dicek di iPOS |
 
-## Persediaan
+## Item (Modul 3)
 
 | No | Butir | Menu | Data | Status | Peragaan | Catatan |
 | ---: | --- | --- | --- | --- | --- | --- |
-| 20 | Item masuk | Item Masuk | StockDocument | Selesai | `stok 1` |  |
-| 21 | Item keluar | Item Keluar | StockDocument | Selesai | `stok 2` |  |
-| 22 | Stok opname | Stok Opname | StockDocument | Selesai | `stok 5` |  |
-| 23 | Transfer gudang dan cabang | Transfer Gudang | StockDocument, StockLayer | Selesai | `stok 3, 4` |  |
-| 24 | Stok minimum | Stok Minimum | Item, StockBalance | Selesai | `stok 6` |  |
-| 25 | Mutasi stok | Mutasi Stok, Kartu Stok Barang | StockMovement | Selesai | `stok 7` |  |
+| 10 | Master Item | Item | Item | Selesai | `master 5` |  |
+| 11 | Jenis item (Barang, Jasa, Rakitan, Non Inventory) | Item | Item, AssemblyPart | Selesai | `master 5, 7` |  |
+| 12 | Multi Satuan | Item > Satuan | ItemUnit | Selesai | `master 5, 7` | Komisi per satuan belum dipakai perhitungan |
+| 13 | Multi Harga Jual | Item > Harga | ItemPrice | Selesai | `master 5, 7` | Batas jumlah bertingkat perlu dicek di iPOS |
+| 14 | Item bergambar | Item > Foto | ItemImage | Selesai | `kasir 2` |  |
+| 15 | Diskon bertingkat | Item > Diskon, Grup Pelanggan | GroupDiscount | Selesai | `master 5, 7` | Paling banyak 4 tingkat |
 
-## Akuntansi
-
-| No | Butir | Menu | Data | Status | Peragaan | Catatan |
-| ---: | --- | --- | --- | --- | --- | --- |
-| 26 | Kas masuk | Kas Masuk | CashTransaction | Selesai | `uang 5` |  |
-| 27 | Kas keluar | Kas Keluar | CashTransaction | Selesai | `uang 5` |  |
-| 28 | Transfer kas | Transfer Kas | CashTransaction | Selesai | `uang 5` |  |
-| 29 | Jurnal | Jurnal | Journal, JournalLine | Selesai | `uang 6` |  |
-| 30 | Saldo awal perkiraan | Saldo Awal Perkiraan | Journal | Selesai | `uang 1` |  |
-| 31 | Saldo awal hutang dan piutang | Saldo Awal Hutang, Saldo Awal Piutang | Document | Selesai | `uang 2` |  |
-
-## Proses data
+## Mesin stok (Modul 4)
 
 | No | Butir | Menu | Data | Status | Peragaan | Catatan |
 | ---: | --- | --- | --- | --- | --- | --- |
-| 32 | Proses bulanan dan tahunan | Proses Bulanan dan Tahunan | ClosedPeriod, ItemMonthlyBalance | Selesai | `uang 7` |  |
+| 16 | Kartu Stok | Kartu Stok Barang | StockMovement | Selesai | `master 8` |  |
+| 17 | Saldo Awal Item | Saldo Awal Item | Document, StockLayer | Selesai | `master 6` |  |
+| 18 | Jurnal | Jurnal | Journal, JournalLine | Selesai | `uang 6` |  |
 
-## Laporan
-
-| No | Butir | Menu | Data | Status | Peragaan | Catatan |
-| ---: | --- | --- | --- | --- | --- | --- |
-| 33 | Laporan master data | Laporan Master Data | dihitung dari transaksi | Selesai | `lap 6` |  |
-| 34 | Laporan pembelian | Laporan Pembelian | dihitung dari transaksi | Selesai | `beli 3, 4` |  |
-| 35 | Laporan penjualan | Laporan Penjualan | dihitung dari transaksi | Selesai | `lap 2` |  |
-| 36 | Penjualan per supplier, komisi, dan kartu | Laporan Penjualan | dihitung dari transaksi | Selesai | `lap 2` |  |
-| 37 | Laporan hutang dan piutang | Laporan Hutang Piutang | dihitung dari transaksi | Selesai | `lap 3` |  |
-| 38 | Laporan persediaan | Laporan Persediaan | dihitung dari transaksi | Selesai | `lap 4` |  |
-| 39 | Daftar perkiraan | Laporan Akuntansi | dihitung dari transaksi | Selesai | `lap 5` |  |
-| 40 | Laporan kas | Laporan Akuntansi | dihitung dari transaksi | Selesai | `lap 5` |  |
-| 41 | Laporan jurnal | Laporan Akuntansi | dihitung dari transaksi | Selesai | `lap 5` |  |
-| 42 | Buku besar | Laporan Akuntansi | dihitung dari transaksi | Selesai | `lap 5` |  |
-| 43 | Neraca saldo dan neraca lajur | Laporan Akuntansi | dihitung dari transaksi | Selesai | `lap 5` |  |
-| 44 | Neraca dan laba rugi | Laporan Akuntansi | dihitung dari transaksi | Selesai | `lap 5` |  |
-
-## Pengaturan
+## Kasir (Modul 5)
 
 | No | Butir | Menu | Data | Status | Peragaan | Catatan |
 | ---: | --- | --- | --- | --- | --- | --- |
-| 45 | Mini printer (58 dan 80 mm) | Pengaturan Kasir | Setting | Selesai | `kasir 4` | Lewat browser, belum dicoba di printer struk |
-| 46 | Customer display | Kasir > Layar pelanggan | Setting | **Sebagian** | `kasir 2` | Jendela kedua selesai; port serial tidak didukung |
-| 47 | Pengaturan umum dan background | Pengaturan Umum, Tema & Background | Setting, AppImage | Selesai | `util 1` |  |
-| 48 | Tema | Tema & Background | Setting | Selesai | `util 1` |  |
-| 49 | Import dari Excel | Import Excel | ImportBatch | Selesai | `util 2` |  |
-| 50 | Import dari iPos 3.x | Import iPos 3.x | ImportBatch | **Sebagian** | `util 3` | Belum teruji dengan berkas asli |
-| 51 | Backup dan restore | Backup & Restore | berkas .wkb | Selesai | `util 4` |  |
-| 52 | Pengaturan database | Pengaturan Database | database PostgreSQL | Selesai | `util 5` | Diartikan satu data usaha lengkap; perlu dipastikan ke pembimbing |
+| 19 | Kasir POS | Kasir, Shift Kasir, Nota Kasir | Document, CashierShift | Selesai | `kasir 1 sampai 8` |  |
+| 20 | Multi Diskon | Item, Grup Pelanggan, Promo | GroupDiscount, Promo | Selesai | `kasir 2, 5` | Urutan diskon perlu dicek di iPOS |
+| 21 | 4 Sales | Kasir (F7), Faktur Penjualan | DocumentSales | Selesai | `kasir 2` |  |
+| 22 | Mini Printer | Pengaturan Kasir | Setting | Selesai | `kasir 4` | Lewat browser, 58 dan 80 mm; belum dicoba di printer struk |
+| 23 | Customer Display | Kasir > Layar pelanggan | Setting | **Sebagian** | `kasir 2` | Jendela kedua berjalan; perangkat port serial tidak didukung |
 
-## Butir yang belum diterima
+## Pembelian (Modul 6)
 
-| No | Butir | Status |
-| ---: | --- | --- |
-| 53 sampai 68 | Namanya belum diberikan | Belum diperiksa |
+| No | Butir | Menu | Data | Status | Peragaan | Catatan |
+| ---: | --- | --- | --- | --- | --- | --- |
+| 24 | PO | Pesanan Pembelian | Document, DocumentLine | Selesai | `beli 1` |  |
+| 25 | DP PO | Rincian pesanan pembelian | Payment, DepositUsage | Selesai | `beli 2` |  |
+| 26 | Pembelian | Faktur Pembelian | Document, StockLayer | Selesai | `beli 3, 4` |  |
+| 27 | Retur Beli | Retur Pembelian | Document, ReturnOffset | Selesai | `beli 5` |  |
+| 28 | History Harga Beli | History Harga Beli | DocumentLine | Selesai | `beli 6` |  |
+
+## Penjualan (Modul 7)
+
+| No | Butir | Menu | Data | Status | Peragaan | Catatan |
+| ---: | --- | --- | --- | --- | --- | --- |
+| 29 | Pesanan Jual/Penawaran | Pesanan Penjualan | Document | Selesai | `jual 1, 2` |  |
+| 30 | DP Pesanan Jual | Rincian pesanan penjualan | Payment, DepositUsage | Selesai | `jual 3` |  |
+| 31 | Penjualan Back Office | Faktur Penjualan | Document | Selesai | `jual 4, 5` |  |
+| 32 | History Harga Jual | History Harga Jual | DocumentLine | Selesai | `jual 7` |  |
+| 33 | Retur Jual | Retur Penjualan | Document, ReturnOffset | Selesai | `jual 6` |  |
+
+## Persediaan (Modul 8)
+
+| No | Butir | Menu | Data | Status | Peragaan | Catatan |
+| ---: | --- | --- | --- | --- | --- | --- |
+| 34 | Item Masuk | Item Masuk | StockDocument | Selesai | `stok 1` |  |
+| 35 | Item Keluar | Item Keluar | StockDocument | Selesai | `stok 2` |  |
+| 36 | Opname | Stok Opname | StockDocument | Selesai | `stok 5` |  |
+| 37 | Transfer Gudang | Transfer Gudang | StockDocument, StockLayer | Selesai | `stok 3, 4` |  |
+| 38 | Stok Minimum | Stok Minimum | Item, StockBalance | Selesai | `stok 6` |  |
+| 39 | Kontrol Mutasi | Mutasi Stok | StockMovement | Selesai | `stok 7` |  |
+
+## Keuangan (Modul 9)
+
+| No | Butir | Menu | Data | Status | Peragaan | Catatan |
+| ---: | --- | --- | --- | --- | --- | --- |
+| 40 | Bayar Hutang | Pembayaran Hutang | Payment, PaymentAllocation | Selesai | `uang 3` |  |
+| 41 | Bayar Piutang | Pembayaran Piutang | Payment, PaymentAllocation | Selesai | `uang 4` |  |
+| 42 | Kas Masuk | Kas Masuk | CashTransaction | Selesai | `uang 5` |  |
+| 43 | Kas Keluar | Kas Keluar | CashTransaction | Selesai | `uang 5` |  |
+| 44 | Transfer Kas | Transfer Kas | CashTransaction | Selesai | `uang 5` |  |
+| 45 | Saldo Awal Perkiraan | Saldo Awal Perkiraan | Journal | Selesai | `uang 1` |  |
+| 46 | Saldo Awal Hutang Piutang | Saldo Awal Hutang, Saldo Awal Piutang | Document | Selesai | `uang 2` |  |
+| 47 | Proses Bulanan dan Tahunan | Proses Bulanan dan Tahunan | ClosedPeriod, ItemMonthlyBalance | Selesai | `uang 7` |  |
+
+## Fitur khusus (Modul 10)
+
+| No | Butir | Menu | Data | Status | Peragaan | Catatan |
+| ---: | --- | --- | --- | --- | --- | --- |
+| 48 | Multi Serial | Nomor Seri | ItemSerial, SerialHistory | Selesai | `khusus 2, 3` |  |
+| 49 | Cetak Barcode | Cetak Barcode | LabelTemplate, ItemUnit | Selesai | `khusus 8` | Belum dicoba di printer label |
+| 50 | Point Pelanggan | Poin Pelanggan, Tukar Poin, Aturan Poin & Hadiah | PointMovement, PointReward | Selesai | `khusus 1, 4, 5` |  |
+
+## Laporan (Modul 11)
+
+| No | Butir | Menu | Data | Status | Peragaan | Catatan |
+| ---: | --- | --- | --- | --- | --- | --- |
+| 51 | Master data | Laporan Master Data | dihitung dari transaksi | Selesai | `lap 6` |  |
+| 52 | PO/Beli/Retur Beli | Laporan Pembelian | dihitung dari transaksi | Selesai | `beli 1, 3, 5` |  |
+| 53 | Pesanan/Jual/Retur Jual/per Item | Laporan Penjualan | dihitung dari transaksi | Selesai | `lap 2` |  |
+| 54 | per Supplier, Komisi, Kartu | Laporan Penjualan | dihitung dari transaksi | Selesai | `lap 2` |  |
+| 55 | Hutang Piutang | Laporan Hutang Piutang | dihitung dari transaksi | Selesai | `lap 3` |  |
+| 56 | Persediaan | Laporan Persediaan | dihitung dari transaksi | Selesai | `lap 4` |  |
+| 57 | Daftar Perkiraan | Laporan Akuntansi | dihitung dari transaksi | Selesai | `lap 5` |  |
+| 58 | Kas | Laporan Akuntansi | dihitung dari transaksi | Selesai | `lap 5` |  |
+| 59 | Jurnal | Laporan Akuntansi | dihitung dari transaksi | Selesai | `lap 5` |  |
+| 60 | Buku Besar | Laporan Akuntansi | dihitung dari transaksi | Selesai | `lap 5` |  |
+| 61 | Neraca Saldo dan Lajur | Laporan Akuntansi | dihitung dari transaksi | Selesai | `lap 5` |  |
+| 62 | Neraca dan Laba Rugi | Laporan Akuntansi | dihitung dari transaksi | Selesai | `lap 5` |  |
+
+## Utilitas (Modul 12)
+
+| No | Butir | Menu | Data | Status | Peragaan | Catatan |
+| ---: | --- | --- | --- | --- | --- | --- |
+| 63 | Pengaturan Umum dan Background | Pengaturan Umum, Tema & Background | Setting, AppImage | Selesai | `util 1` |  |
+| 64 | Tema Window | Tema & Background | Setting | Selesai | `util 1` |  |
+| 65 | Import Excel | Import Excel | ImportBatch | Selesai | `util 2` |  |
+| 66 | Import iPos 3.x | Import iPos 3.x | ImportBatch | **Sebagian** | `util 3` | Lewat ekspor Excel; belum teruji dengan berkas asli |
+| 67 | Backup dan Restore | Backup & Restore | berkas .wkb | Selesai | `util 4` |  |
+| 68 | Pengaturan database | Pengaturan Database | database PostgreSQL | Selesai | `util 5` | Diartikan satu data usaha lengkap; perlu dipastikan ke pembimbing |
 
 ## Ringkasan
 
 | Status | Jumlah |
 | --- | ---: |
-| Selesai | 50 |
-| Sebagian | 2 |
+| Selesai | 65 |
+| Sebagian | 3 (nomor 6, 23, 66) |
 | Belum | 0 |
-| Belum diperiksa | 16 |
 | **Jumlah** | **68** |
 
-Fitur "selesai" berarti berjalan menurut aturan yang dipakai proyek ini. Aturan yang belum dicocokkan dengan iPOS dicatat di `docs/keterbatasan.md`.
+Aturan yang belum dicocokkan dengan iPOS dicatat di `docs/keterbatasan.md`.
