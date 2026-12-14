@@ -2,13 +2,14 @@
 import { Prisma } from "../../generated/prisma/client";
 import { prisma } from "../core/prisma";
 import { readReport, type RawParams, type ReadReport } from "./context";
-import type { ReportDef, Row, Summary } from "./types";
+import type { Column, ReportDef, Row, Summary } from "./types";
 
 export const SCREEN_ROWS = 50;
 export const PRINT_ROWS = 5000;
 export const CSV_ROWS = 50_000;
 
 export type ReportResult = ReadReport & {
+  columns: Column[]; // kolom cabang sudah dibuang bila hanya satu cabang; isi baris dan total searah dengan ini
   summary: Summary;
   rows: Row[];
   current: number;
@@ -33,7 +34,16 @@ export function runReport(
       // CSV yang melebihi batas ditolak pemanggil, jadi isinya tidak perlu dibaca
       const skip = mode === "csv" && summary.n > CSV_ROWS;
       const rows = skip ? [] : await def.rows(tx, read.ctx, { skip: (current - 1) * size, take: size });
-      return { ...read, summary, rows, current, pages };
+      const shown = def.columns.flatMap((c, i) => (c.multi && read.ctx.branches.length < 2 ? [] : [i]));
+      const pick = <T>(cells: T[]) => shown.map((i) => cells[i]);
+      return {
+        ...read,
+        columns: pick(def.columns),
+        summary: { n: summary.n, totals: summary.totals && pick(summary.totals) },
+        rows: rows.map((r) => ({ ...r, cells: pick(r.cells) })),
+        current,
+        pages,
+      };
     },
     { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 60_000, maxWait: 10_000 },
   );

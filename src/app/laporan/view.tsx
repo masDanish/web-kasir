@@ -18,11 +18,11 @@ function ReportTable({
   result,
   print,
 }: {
-  def: Pick<ReportDef, "title" | "columns">;
-  result: Pick<ReportResult, "rows" | "summary">;
+  def: Pick<ReportDef, "title">;
+  result: Pick<ReportResult, "columns" | "rows" | "summary">;
   print: boolean;
 }) {
-  const { columns } = def;
+  const { columns } = result;
   const cls = (c: Column) => (isNumber(c.kind) ? "num" : undefined);
   const content = (r: Row, i: number) => {
     const text = cellText(r.cells[i], columns[i].kind);
@@ -55,7 +55,10 @@ function ReportTable({
               {columns.map((c, i) => (
                 <td
                   key={c.header}
-                  className={cls(c)}
+                  className={
+                    cls(c) ??
+                    (i > 0 && (r.cells[i]?.length ?? 0) > 10 && c.kind !== "date" ? "ipos-cell-long" : undefined)
+                  }
                   style={r.level && i === 0 ? { paddingLeft: 12 + r.level * 18 } : undefined}
                 >
                   {content(r, i)}
@@ -115,7 +118,7 @@ export async function ReportView({
         : def.time === "date" && `Per tanggal: ${dayText(ctx.to)}`;
     return (
       <div className="report">
-        <style>{reportCss + (def.columns.length > 8 ? "@media print { @page { size: A4 landscape; } }" : "")}</style>
+        <style>{reportCss + (result.columns.length > 8 ? "@media print { @page { size: A4 landscape; } }" : "")}</style>
         <div className="no-print mb-4 flex flex-wrap items-center gap-3">
           <PrintButton />
           <Link href={link(path)} className="ipos-link">

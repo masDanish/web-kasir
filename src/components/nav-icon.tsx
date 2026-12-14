@@ -49,6 +49,7 @@ import {
   Shapes,
   ShieldCheck,
   ShoppingBag,
+  ShoppingBasket,
   ShoppingCart,
   SlidersHorizontal,
   Sparkles,
@@ -126,6 +127,7 @@ const ICONS = {
   // laporan
   report: ChartColumn,
   reportMaster: FolderOpen,
+  reportPurchase: ShoppingBasket,
   // pengaturan
   user: UserCog,
   role: ShieldCheck,

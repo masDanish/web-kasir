@@ -21,7 +21,7 @@ export type Filter =
 /** Isi sel selalu teks mentah: angka "1250000.50", tanggal "2026-12-14" atau "2026-12-14 23:30" menurut zona waktu cabang. */
 export type Cell = string | null;
 export type Kind = "text" | "money" | "qty" | "date";
-export type Column = { header: string; kind?: Kind };
+export type Column = { header: string; kind?: Kind; multi?: boolean }; // multi = hanya tampil bila lebih dari satu cabang
 export type Row = {
   id: string;
   cells: Cell[];

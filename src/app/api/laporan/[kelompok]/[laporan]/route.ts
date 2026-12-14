@@ -28,7 +28,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ kelompok
     .replace(/[^\w-]/g, "");
   return new Response(
     toCsv(
-      def.columns,
+      r.columns,
       r.rows.map((x) => x.cells),
       r.summary.totals,
     ),

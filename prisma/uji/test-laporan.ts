@@ -190,8 +190,8 @@ async function main() {
     const jauh = await runReport(admin, A, def, raw, "screen", 99999);
     const ok =
       csv.rows.length === csv.summary.n &&
-      csv.rows.every((b) => b.cells.length === def.columns.length) &&
-      (csv.summary.totals?.length ?? def.columns.length) === def.columns.length &&
+      csv.rows.every((b) => b.cells.length === csv.columns.length) &&
+      (csv.summary.totals?.length ?? csv.columns.length) === csv.columns.length &&
       new Set(csv.rows.map((b) => b.id)).size === csv.rows.length &&
       lihat.join() ===
         csv.rows

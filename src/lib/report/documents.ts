@@ -1,0 +1,400 @@
+// Laporan pesanan, faktur, dan retur, dipakai pembelian dan penjualan.
+// Dokumen yang dibatalkan tetap ada di tanggal aslinya, lalu muncul lagi sebagai baris minus di tanggal pembatalannya.
+// Itu sama dengan jurnalnya (jurnal pembalik bertanggal pembatalan), jadi laporan periode apa pun cocok dengan buku besar.
+import { Prisma, type DocType } from "../../generated/prisma/client";
+import { branchTable, likeText, localText } from "./context";
+import { categoryFilter } from "./master";
+import { sqlReport, type SqlColumn } from "./sql-report";
+import type { Filter, ReportCtx, ReportDef, Row } from "./types";
+
+const sql = Prisma.sql;
+const none = Prisma.empty;
+type Sql = Prisma.Sql;
+
+/**
+ * Kejadian dokumen di periode laporan: "docId", "sign" (1 berlaku, -1 dibatalkan), "at", "tz", "branch".
+ * Dua SELECT terpisah supaya masing-masing memakai index tanggalnya. Draf tidak pernah ikut.
+ */
+export function docEvents(ctx: ReportCtx, types: DocType[]): Sql {
+  const one = (sign: number, column: Sql) => sql`
+    SELECT d."id" AS "docId", ${sign}::int AS "sign", ${column} AS "at", b."tz", b."name" AS "branch"
+    FROM ${branchTable(ctx)} JOIN "Document" d ON d."branchId" = b."id"
+    WHERE d."type" = ANY(${types}::"DocType"[]) AND d."status" <> 'DRAFT' AND ${column} >= b."from" AND ${column} < b."until"`;
+  return sql`(${one(1, sql`d."date"`)} UNION ALL ${one(-1, sql`d."voidedAt"`)})`;
+}
+
+export type Side = {
+  party: string; // "Supplier" | "Pelanggan"
+  partySql: { table: Sql; id: Sql };
+  order: DocType;
+  invoices: DocType[];
+  back: DocType;
+  forward: "IN" | "OUT"; // arah uang saat faktur dibayar
+  moved: string; // "diterima" | "dikirim"
+  debt: string; // "Hutang" | "Piutang"
+  /** Halaman rincian dokumen dan hak melihatnya. */
+  pages: Partial<Record<DocType, { path: string; permission: string }>>;
+};
+
+/** Tautan ke rincian hanya untuk dokumen cabang yang sedang aktif, karena halaman rincian dibatasi cabang aktif. */
+function docRow(side: Side) {
+  return (r: Record<string, string | number | null>, ctx: ReportCtx): Partial<Row> => {
+    const page = side.pages[r.type as DocType];
+    return {
+      href:
+        page && Number(r.branchId) === ctx.active.id && ctx.can(page.permission)
+          ? `${page.path}/${r.docId}`
+          : undefined,
+      tone: r.sign === "-1" ? "minus" : undefined,
+    };
+  };
+}
+const EXTRA = ["docId", "branchId", "type", "sign"];
+const NOTE_VOID =
+  "Dokumen yang dibatalkan tetap tampil di tanggal aslinya, lalu dikurangkan di tanggal pembatalannya (baris minus).";
+
+export const warehouseFilter: Filter = {
+  type: "select",
+  name: "gudang",
+  label: "Gudang",
+  all: "Semua gudang",
+  options: async (db, branches) =>
+    (
+      await db.warehouse.findMany({
+        where: { branchId: { in: branches.map((b) => b.id) }, isTransit: false },
+        select: { id: true, name: true },
+        orderBy: [{ branchId: "asc" }, { id: "asc" }],
+      })
+    ).map((w) => ({ value: String(w.id), label: w.name })),
+};
+const numberFilter: Filter = { type: "text", name: "nomor", label: "Nomor" };
+const itemFilter: Filter = { type: "text", name: "barang", label: "Barang", placeholder: "Kode atau nama barang" };
+const partyFilter = (side: Side): Filter => ({
+  type: "text",
+  name: "pihak",
+  label: side.party,
+  placeholder: `Kode atau nama ${side.party.toLowerCase()}`,
+});
+
+export const contains = (v: string, ...columns: Sql[]) =>
+  v
+    ? sql`AND (${Prisma.join(
+        columns.map((c) => sql`${c} ILIKE ${likeText(v)}`),
+        " OR ",
+      )})`
+    : none;
+const docWhere = (v: Record<string, string>) => sql`
+  ${contains(v.nomor, sql`d."number"`)} ${contains(v.pihak, sql`p."code"`, sql`p."name"`)}
+  ${v.gudang ? sql`AND d."warehouseId" = ${Number(v.gudang)}` : none}`;
+const itemWhere = (v: Record<string, string>) => sql`
+  ${contains(v.barang, sql`i."code"`, sql`i."name"`)} ${v.jenis ? sql`AND i."categoryId" = ${Number(v.jenis)}` : none}`;
+const partyJoin = (side: Side) => sql`LEFT JOIN ${side.partySql.table} p ON p."id" = ${side.partySql.id}`;
+
+/** Nilai barang setelah semua diskon, tanpa pajak dan biaya lain; sama dengan jumlah netTotal barisnya. */
+const NET = sql`(d."total" - d."tax" - d."otherCost")`;
+/** Uang yang ikut jurnal dokumen ini (bernomor "<nomor dokumen>-n"), bukan pelunasan sesudahnya. */
+const docMoney = (direction: "IN" | "OUT", method: Sql = sql`y."method" <> 'POINT'`) => sql`
+  COALESCE((SELECT SUM(a."amount") FROM "PaymentAllocation" a JOIN "Payment" y ON y."id" = a."paymentId"
+    WHERE a."documentId" = d."id" AND y."direction" = ${direction}::"PayDirection" AND starts_with(y."number", d."number" || '-') AND ${method}), 0)`;
+const DEPOSIT = sql`COALESCE((SELECT SUM(u."amount") FROM "DepositUsage" u WHERE u."invoiceDocumentId" = d."id"), 0)`;
+const REMARK = sql`CASE WHEN e."sign" = -1 THEN 'Batal: ' || COALESCE(d."voidReason", '-') ELSE d."note" END AS "note"`;
+
+const col = (field: string, header: string, kind?: SqlColumn["kind"], sum = false): SqlColumn => ({
+  field,
+  header,
+  kind,
+  sum,
+});
+const BRANCH: SqlColumn = { field: "branch", header: "Cabang", multi: true };
+const money = (field: string, header: string) => col(field, `${header} (Rp)`, "money", true);
+const EVENT_ORDER = sql`t."at", t."docId", t."sign" DESC`;
+
+// ---------- FAKTUR ----------
+
+type Texts = { slug: string; title: string; description: string };
+
+export function invoiceReport(
+  side: Side,
+  t: Texts,
+  more: { points?: boolean; filters?: Filter[]; time?: boolean } = {},
+) {
+  const paid = docMoney(side.forward);
+  const points = more.points ? docMoney(side.forward, sql`y."method" = 'POINT'`) : sql`0::numeric`;
+  return sqlReport({
+    ...t,
+    time: "period",
+    branch: true,
+    unit: "baris",
+    filters: [numberFilter, partyFilter(side), warehouseFilter, ...(more.filters ?? [])],
+    columns: [
+      col("number", "Nomor"),
+      col("day", "Tanggal", "date"),
+      BRANCH,
+      ...(more.points ? [col("kind", "Jenis")] : []),
+      col("party", side.party),
+      money("cut", "Potongan nota"),
+      money("net", "Nilai barang"),
+      money("tax", "Pajak"),
+      money("other", "Biaya lain"),
+      money("total", "Total"),
+      money("paid", "Dibayar"),
+      ...(more.points ? [money("points", "Poin")] : []),
+      money("deposit", "DP"),
+      money("debt", side.debt),
+      col("note", "Keterangan"),
+    ],
+    note: `${NOTE_VOID} Nilai barang sudah dikurangi semua diskon. Dibayar dan ${side.debt} adalah keadaan saat faktur diposting; pelunasan sesudahnya ada di laporan ${side.debt}.`,
+    extra: EXTRA,
+    order: EVENT_ORDER,
+    row: docRow(side),
+    query: ({ values, ...ctx }) => sql`
+      SELECT x.*, x."total" - x."paid" - x."points" - x."deposit" AS "debt" FROM (
+        SELECT d."id" || ':' || e."sign" AS "id", d."id" AS "docId", d."branchId", d."type", e."sign", e."at", e."branch",
+          d."number", ${localText(sql`e."at"`, more.time, sql`e."tz"`)} AS "day", COALESCE(p."name", 'Umum') AS "party",
+          CASE d."type" WHEN 'POS_SALE' THEN 'Kasir' ELSE 'Faktur' END AS "kind",
+          e."sign" * (d."subtotal" - ${NET} - CASE WHEN d."taxMode" = 'INCLUDE' THEN d."tax" ELSE 0 END) AS "cut",
+          e."sign" * ${NET} AS "net", e."sign" * d."tax" AS "tax", e."sign" * d."otherCost" AS "other", e."sign" * d."total" AS "total",
+          e."sign" * ${paid} AS "paid", e."sign" * ${points} AS "points", e."sign" * ${DEPOSIT} AS "deposit", ${REMARK}
+        FROM ${docEvents({ ...ctx, values }, side.invoices)} e JOIN "Document" d ON d."id" = e."docId" ${partyJoin(side)}
+        WHERE TRUE ${docWhere(values)} ${values.macam ? sql`AND d."type" = ${values.macam}::"DocType"` : none}
+      ) x`,
+  });
+}
+
+// ---------- RETUR ----------
+
+export function returnReport(side: Side, t: Texts, more: { points?: boolean } = {}) {
+  const back = side.forward === "IN" ? "OUT" : "IN";
+  return sqlReport({
+    ...t,
+    time: "period",
+    branch: true,
+    filters: [numberFilter, partyFilter(side), warehouseFilter],
+    columns: [
+      col("number", "Nomor"),
+      col("day", "Tanggal", "date"),
+      BRANCH,
+      col("party", side.party),
+      col("source", "Dari"),
+      money("net", "Nilai barang"),
+      money("tax", "Pajak"),
+      money("total", "Total"),
+      money("offset", `Potong ${side.debt.toLowerCase()}`),
+      money("refund", "Uang kembali"),
+      ...(more.points ? [money("points", "Kembali poin")] : []),
+      col("note", "Keterangan"),
+    ],
+    note: `${NOTE_VOID} Biaya lain di faktur tidak ikut dikembalikan.`,
+    extra: EXTRA,
+    order: EVENT_ORDER,
+    row: docRow(side),
+    query: ({ values, ...ctx }) => sql`
+      SELECT d."id" || ':' || e."sign" AS "id", d."id" AS "docId", d."branchId", d."type", e."sign", e."at", e."branch",
+        d."number", ${localText(sql`e."at"`, false, sql`e."tz"`)} AS "day", COALESCE(p."name", 'Umum') AS "party", s."number" AS "source",
+        e."sign" * ${NET} AS "net", e."sign" * d."tax" AS "tax", e."sign" * d."total" AS "total",
+        e."sign" * COALESCE((SELECT SUM(o."amount") FROM "ReturnOffset" o WHERE o."returnDocumentId" = d."id"), 0) AS "offset",
+        e."sign" * ${docMoney(back)} AS "refund", e."sign" * ${docMoney(back, sql`y."method" = 'POINT'`)} AS "points", ${REMARK}
+      FROM ${docEvents({ ...ctx, values }, [side.back])} e JOIN "Document" d ON d."id" = e."docId" LEFT JOIN "Document" s ON s."id" = d."sourceId" ${partyJoin(side)}
+      WHERE TRUE ${docWhere(values)}`,
+  });
+}
+
+// ---------- RINCIAN PER BARANG ----------
+
+/** Satu baris per barang pada faktur atau retur. */
+export function lineReport(side: Side, types: DocType[], t: Texts, more: { time?: boolean; filters?: Filter[] } = {}) {
+  return sqlReport({
+    ...t,
+    time: "period",
+    branch: true,
+    filters: [numberFilter, partyFilter(side), itemFilter, categoryFilter, warehouseFilter, ...(more.filters ?? [])],
+    columns: [
+      col("number", "Nomor"),
+      col("day", "Tanggal", "date"),
+      BRANCH,
+      col("party", side.party),
+      col("code", "Kode barang"),
+      col("item", "Nama barang"),
+      col("qty", "Jumlah", "qty"),
+      col("unit", "Satuan"),
+      col("price", "Harga (Rp)", "money"),
+      col("discount", "Diskon (%)"),
+      money("net", "Nilai bersih"),
+      col("note", "Keterangan"),
+    ],
+    note: `${NOTE_VOID} Nilai bersih sudah dikurangi diskon baris dan diskon nota, tanpa pajak dan biaya lain, jadi jumlahnya sama dengan Nilai barang di laporan rekapnya.`,
+    extra: EXTRA,
+    order: sql`t."at", t."docId", t."sign" DESC, t."lineNo", t."id"`,
+    row: docRow(side),
+    query: ({ values, ...ctx }) => sql`
+      SELECT l."id" || ':' || e."sign" AS "id", d."id" AS "docId", d."branchId", d."type", e."sign", e."at", e."branch", l."lineNo",
+        d."number", ${localText(sql`e."at"`, more.time, sql`e."tz"`)} AS "day", COALESCE(p."name", 'Umum') AS "party",
+        i."code", i."name" AS "item", e."sign" * l."qty" AS "qty", u."name" AS "unit", l."price", l."discount",
+        e."sign" * l."netTotal" AS "net", ${REMARK}
+      FROM ${docEvents({ ...ctx, values }, types)} e JOIN "Document" d ON d."id" = e."docId"
+        JOIN "DocumentLine" l ON l."documentId" = d."id" JOIN "Item" i ON i."id" = l."itemId"
+        JOIN "ItemUnit" iu ON iu."id" = l."itemUnitId" JOIN "Unit" u ON u."id" = iu."unitId" ${partyJoin(side)}
+      WHERE TRUE ${docWhere(values)} ${itemWhere(values)} ${values.macam ? sql`AND d."type" = ${values.macam}::"DocType"` : none}`,
+  });
+}
+
+// ---------- PESANAN ----------
+
+const stateFilter = (side: Side): Filter => ({
+  type: "select",
+  name: "status",
+  label: "Status",
+  all: "Semua, kecuali dibatalkan",
+  options: [
+    { value: "WAITING", label: `Belum ${side.moved}` },
+    { value: "PARTIAL", label: `${side.moved[0].toUpperCase()}${side.moved.slice(1)} sebagian` },
+    { value: "DONE", label: "Selesai" },
+    { value: "CLOSED", label: "Ditutup" },
+    { value: "VOID", label: "Dibatalkan" },
+  ],
+});
+/** Sama dengan orderState di lib/purchase/orders.ts, dihitung di database. f = ringkasan baris pesanan. */
+const STATE = sql`CASE WHEN d."status" = 'VOID' THEN 'VOID' WHEN f."full" THEN 'DONE' WHEN d."closedAt" IS NOT NULL THEN 'CLOSED' WHEN f."some" THEN 'PARTIAL' ELSE 'WAITING' END`;
+const stateLabel = (side: Side) =>
+  sql`CASE x."state" ${Prisma.join(
+    (stateFilter(side) as { options: { value: string; label: string }[] }).options.map(
+      (o) => sql`WHEN ${o.value} THEN ${o.label}::text`,
+    ),
+    " ",
+  )} END`;
+const orderFrom = (side: Side, ctx: ReportCtx) => sql`
+  FROM ${branchTable(ctx)} JOIN "Document" d ON d."branchId" = b."id" AND d."type" = ${side.order}::"DocType" AND d."status" <> 'DRAFT'
+    AND d."date" >= b."from" AND d."date" < b."until"
+  JOIN LATERAL (SELECT bool_and(l."fulfilledQty" >= l."qty") AS "full", bool_or(l."fulfilledQty" > 0) AS "some",
+      COALESCE(SUM(ROUND(l."netTotal" * l."fulfilledQty" / l."qty", 2)), 0) AS "done"
+    FROM "DocumentLine" l WHERE l."documentId" = d."id") f ON TRUE ${partyJoin(side)}`;
+const stateWhere = (v: string) => (v ? sql`x."state" = ${v}` : sql`x."state" <> 'VOID'`);
+const NOTE_ORDER = (side: Side) =>
+  `Pesanan menurut tanggal pesannya, dengan jumlah ${side.moved}, DP, dan status keadaan sekarang. Pesanan belum mempengaruhi stok dan buku besar, jadi yang dibatalkan tidak ikut dihitung.`;
+
+export function orderReport(side: Side, t: Texts) {
+  return sqlReport({
+    ...t,
+    time: "period",
+    branch: true,
+    unit: "pesanan",
+    filters: [numberFilter, partyFilter(side), stateFilter(side), warehouseFilter],
+    columns: [
+      col("number", "Nomor"),
+      col("day", "Tanggal", "date"),
+      BRANCH,
+      col("party", side.party),
+      money("net", "Nilai barang"),
+      money("tax", "Pajak"),
+      money("other", "Biaya lain"),
+      money("total", "Total"),
+      money("done", `Nilai ${side.moved}`),
+      money("left", "Nilai sisa"),
+      money("deposit", "Sisa DP"),
+      col("status", "Status"),
+    ],
+    note: `${NOTE_ORDER(side)} Nilai ${side.moved} dan nilai sisa tanpa pajak dan biaya lain.`,
+    extra: EXTRA,
+    order: sql`t."at", t."docId"`,
+    row: docRow(side),
+    query: (ctx) => sql`
+      SELECT x.*, x."net" - x."done" AS "left", ${stateLabel(side)} AS "status" FROM (
+        SELECT d."id"::text AS "id", d."id" AS "docId", d."branchId", d."type", 1 AS "sign", d."date" AS "at", b."name" AS "branch",
+          d."number", ${localText(sql`d."date"`)} AS "day", p."name" AS "party",
+          ${NET} AS "net", d."tax", d."otherCost" AS "other", d."total", f."done", ${STATE} AS "state",
+          COALESCE((SELECT SUM(CASE WHEN y."direction" = ${side.forward}::"PayDirection" THEN a."amount" ELSE -a."amount" END)
+            FROM "PaymentAllocation" a JOIN "Payment" y ON y."id" = a."paymentId" WHERE a."documentId" = d."id"), 0)
+          - COALESCE((SELECT SUM(u."amount") FROM "DepositUsage" u JOIN "Document" v ON v."id" = u."invoiceDocumentId"
+            WHERE u."orderDocumentId" = d."id" AND v."status" = 'POSTED'), 0) AS "deposit"
+        ${orderFrom(side, ctx)} WHERE TRUE ${docWhere(ctx.values)}
+      ) x WHERE ${stateWhere(ctx.values.status)}`,
+  });
+}
+
+export function orderLineReport(side: Side, t: Texts) {
+  return sqlReport({
+    ...t,
+    time: "period",
+    branch: true,
+    filters: [numberFilter, partyFilter(side), itemFilter, categoryFilter, stateFilter(side)],
+    columns: [
+      col("number", "Nomor"),
+      col("day", "Tanggal", "date"),
+      BRANCH,
+      col("party", side.party),
+      col("code", "Kode barang"),
+      col("item", "Nama barang"),
+      col("unit", "Satuan"),
+      col("qty", "Dipesan", "qty"),
+      col("moved", side.moved[0].toUpperCase() + side.moved.slice(1), "qty"),
+      col("rest", "Sisa", "qty"),
+      money("net", "Nilai pesanan"),
+      money("left", "Nilai sisa"),
+      col("status", "Status pesanan"),
+    ],
+    note: `${NOTE_ORDER(side)} Nilai tanpa pajak dan biaya lain.`,
+    extra: EXTRA,
+    order: sql`t."at", t."docId", t."lineNo", t."id"`,
+    row: docRow(side),
+    query: (ctx) => sql`
+      SELECT x.*, ${stateLabel(side)} AS "status" FROM (
+        SELECT l."id"::text AS "id", d."id" AS "docId", d."branchId", d."type", 1 AS "sign", d."date" AS "at", b."name" AS "branch", l."lineNo",
+          d."number", ${localText(sql`d."date"`)} AS "day", p."name" AS "party", i."code", i."name" AS "item", u."name" AS "unit",
+          l."qty", l."fulfilledQty" AS "moved", l."qty" - l."fulfilledQty" AS "rest",
+          l."netTotal" AS "net", l."netTotal" - ROUND(l."netTotal" * l."fulfilledQty" / l."qty", 2) AS "left", ${STATE} AS "state"
+        ${orderFrom(side, ctx)} JOIN "DocumentLine" l ON l."documentId" = d."id" JOIN "Item" i ON i."id" = l."itemId"
+          JOIN "ItemUnit" iu ON iu."id" = l."itemUnitId" JOIN "Unit" u ON u."id" = iu."unitId"
+        WHERE TRUE ${docWhere(ctx.values)} ${itemWhere(ctx.values)}
+      ) x WHERE ${stateWhere(ctx.values.status)}`,
+  });
+}
+
+// ---------- PEMBELIAN ----------
+
+const BUY: Side = {
+  party: "Supplier",
+  partySql: { table: sql`"Supplier"`, id: sql`d."supplierId"` },
+  order: "PURCHASE_ORDER",
+  invoices: ["PURCHASE"],
+  back: "PURCHASE_RETURN",
+  forward: "OUT",
+  moved: "diterima",
+  debt: "Hutang",
+  pages: {
+    PURCHASE_ORDER: { path: "/pembelian/pesanan", permission: "pesananbeli.view" },
+    PURCHASE: { path: "/pembelian/faktur", permission: "pembelian.view" },
+    PURCHASE_RETURN: { path: "/pembelian/retur", permission: "returbeli.view" },
+  },
+};
+export const PURCHASE_REPORTS: ReportDef[] = [
+  orderReport(BUY, {
+    slug: "pesanan",
+    title: "Laporan Pesanan Pembelian",
+    description: "Pesanan ke supplier beserta nilai yang sudah diterima, sisanya, dan sisa DP.",
+  }),
+  orderLineReport(BUY, {
+    slug: "pesanan-rincian",
+    title: "Laporan Pesanan Pembelian per Barang",
+    description: "Jumlah dipesan, diterima, dan sisa untuk tiap barang pesanan.",
+  }),
+  invoiceReport(BUY, {
+    slug: "pembelian",
+    title: "Laporan Pembelian",
+    description: "Faktur pembelian: nilai barang, pajak, biaya, pembayaran, dan hutangnya.",
+  }),
+  lineReport(BUY, ["PURCHASE"], {
+    slug: "pembelian-rincian",
+    title: "Laporan Pembelian per Barang",
+    description: "Setiap barang yang dibeli beserta jumlah, harga, diskon, dan nilai bersihnya.",
+  }),
+  returnReport(BUY, {
+    slug: "retur",
+    title: "Laporan Retur Pembelian",
+    description: "Barang yang dikembalikan ke supplier: nilai, potongan hutang, dan uang yang kembali.",
+  }),
+  lineReport(BUY, ["PURCHASE_RETURN"], {
+    slug: "retur-rincian",
+    title: "Laporan Retur Pembelian per Barang",
+    description: "Setiap barang yang diretur ke supplier beserta jumlah dan nilai bersihnya.",
+  }),
+];

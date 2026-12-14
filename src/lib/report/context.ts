@@ -101,9 +101,9 @@ export const branchTable = (ctx: Pick<ReportCtx, "branches">) =>
     ctx.branches.map((b) => sql`(${b.id}::int, ${b.name}::text, ${b.timezone}::text, ${at(b.from)}, ${at(b.until)})`),
   )}) AS b("id", "name", "tz", "from", "until")`;
 
-/** Waktu UTC menjadi teks menurut zona waktu cabang; time = sertakan jam. */
-export const localText = (column: Prisma.Sql, time = false) =>
-  sql`to_char(${column} AT TIME ZONE 'UTC' AT TIME ZONE b."tz", ${time ? "YYYY-MM-DD HH24:MI" : "YYYY-MM-DD"}::text)`;
+/** Waktu UTC menjadi teks menurut zona waktu cabang; time = sertakan jam. tz = kolom zona waktunya. */
+export const localText = (column: Prisma.Sql, time = false, tz = sql`b."tz"`) =>
+  sql`to_char(${column} AT TIME ZONE 'UTC' AT TIME ZONE ${tz}, ${time ? "YYYY-MM-DD HH24:MI" : "YYYY-MM-DD"}::text)`;
 
 /** Pola ILIKE "mengandung teks ini"; tanda % dan _ dari pengguna dicari apa adanya. */
 export const likeText = (q: string) => `%${q.replace(/[\\%_]/g, "\\$&")}%`;

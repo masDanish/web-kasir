@@ -955,4 +955,4 @@ tr.report-row-minus td { font-style: italic; }
 /* saringan dan tabel laporan lebih rapat daripada formulir, karena kolomnya banyak */
 .ipos-report-filter { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px 15px; }
 .ipos-report-table td { padding: 9px 14px; }
-.ipos-report-table td:nth-child(2):not(.num) { min-width: 170px; }
+.ipos-report-table td.ipos-cell-long { min-width: 150px; }
