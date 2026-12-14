@@ -1,3 +1,4 @@
+import { rp } from "@/lib/core/format";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -103,7 +104,7 @@ async function Isi({ params, searchParams }: { params: P; searchParams: Promise<
           className: "num",
           cell: (p) => (
             <>
-              {Number(p.price.toString()).toFixed(2)}
+              {rp(Number(p.price))}
               {derived && <span className="ipos-muted"> (otomatis)</span>}
             </>
           ),

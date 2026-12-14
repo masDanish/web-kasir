@@ -1,3 +1,4 @@
+import { rp } from "@/lib/core/format";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -52,7 +53,7 @@ async function Isi({ params, searchParams }: { params: P; searchParams: Promise<
           { header: "Jenis", cell: (p) => TYPE_LABEL[p.component.type] ?? p.component.type },
           { header: "Jumlah", className: "num", cell: (p) => String(Number(p.qty.toString())) },
           { header: "Satuan dasar", cell: (p) => baseUnitOf(p.component.units)?.unit.name ?? "—" },
-          { header: "Harga pokok", className: "num", cell: (p) => p.component.costPrice.toFixed(2) },
+          { header: "Harga pokok", className: "num", cell: (p) => rp(p.component.costPrice) },
           {
             header: "Aksi",
             className: "text-right",
@@ -71,7 +72,7 @@ async function Isi({ params, searchParams }: { params: P; searchParams: Promise<
         ]}
       />
       <p className="ipos-muted text-xs">
-        Perkiraan harga pokok dari harga pokok master komponen: Rp{total.toFixed(2)} per rakitan. Harga pokok sebenarnya
+        Perkiraan harga pokok dari harga pokok master komponen: Rp{rp(total)} per rakitan. Harga pokok sebenarnya
         diambil dari lapisan stok komponen saat transaksi. Menjual rakitan mengurangi stok komponennya, bukan stok
         rakitan.
       </p>

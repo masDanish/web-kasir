@@ -1,3 +1,4 @@
+import { rp } from "@/lib/core/format";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -55,8 +56,8 @@ async function Isi({
             cell: (u) => (base?.id === u.id ? "1" : `1 ${u.unit.name} = ${num(u.conversion)} ${base?.unit.name ?? ""}`),
           },
           { header: "Barcode", cell: (u) => <span className="font-mono">{u.barcode ?? "—"}</span> },
-          { header: "Harga pokok", className: "num", cell: (u) => u.cost.toFixed(2) },
-          { header: "Komisi", className: "num", cell: (u) => u.salesCommission.toFixed(2) },
+          { header: "Harga pokok", className: "num", cell: (u) => rp(u.cost) },
+          { header: "Komisi", className: "num", cell: (u) => rp(u.salesCommission) },
           {
             header: "Aksi",
             className: "text-right",

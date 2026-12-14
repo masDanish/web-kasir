@@ -210,6 +210,13 @@ async function main() {
     create: { code: "CTHG3", name: "Gudang Cabang Contoh", branchId: kedua.id },
   });
 
+  // Admin tidak bisa mengubah akunnya sendiri lewat layar, jadi akses ke cabang kedua diberikan di sini
+  const admin = await prisma.user.findMany({ where: { role: { permissions: { has: "*" } } }, select: { id: true } });
+  await prisma.userBranch.createMany({
+    data: admin.map((u) => ({ userId: u.id, branchId: kedua.id })),
+    skipDuplicates: true,
+  });
+
   const akun: Record<string, number> = {};
   for (const { code, name, type, cash, keys } of STARTER_ACCOUNTS) {
     akun[code] = (
