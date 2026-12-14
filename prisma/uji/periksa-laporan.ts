@@ -173,6 +173,30 @@ export async function laporanJualTidakCocok(ctx: ReportCtx): Promise<string[]> {
     const laba = baris.reduce((s, b) => s.add(b["Laba kotor"]!), new D(0));
     sama(`${slug}: jumlah baris`, laba, t["Laba kotor"]);
   }
+  // semua uang nontunai penjualan sama dengan akun bank dan e-money
+  const UANG = [...J, ...["SO_DP", "SO_DP_RETURN", "BAYAR_PIUTANG"].flatMap(berpasangan)];
+  const nontunai = await lapor("penjualan", "pembayaran-kartu", { ...ctx, values: { cara: "NONTUNAI" } });
+  sama("pembayaran nontunai", nontunai.total.Bersih, await besar(ctx, UANG, "BANK"));
+  if (nontunai.baris.some((b) => !b.Asal || !b["Cara bayar"])) beda.push("pembayaran nontunai: asal tidak dikenal");
+  // komisi tidak dijurnal, jadi dibandingkan dengan dokumennya
+  const berkomisi = await prisma.document.findMany({
+    where: {
+      branchId: { in: ctx.branches.map((b) => b.id) },
+      sales: { some: {} },
+      status: { not: "DRAFT" },
+      type: { not: "SALES_ORDER" },
+    },
+    include: { sales: true },
+  });
+  let komisi = new D(0);
+  for (const x of berkomisi) {
+    const b = ctx.branches.find((y) => y.id === x.branchId)!;
+    const masuk = (t: Date | null) => t !== null && t >= b.from && t < b.until;
+    const isi = x.sales.reduce((s, y) => s.add(y.commission), new D(0));
+    komisi = komisi.add(isi.mul(Number(masuk(x.date)) - Number(masuk(x.voidedAt))));
+  }
+  sama("komisi", (await lapor("penjualan", "komisi", ctx)).total["Komisi bersih"], komisi);
+  sama("komisi: rincian = rekap", (await lapor("penjualan", "komisi-rincian", ctx)).total.Komisi, komisi);
   beda.push(...(await pesananTidakCocok("penjualan", ctx)));
   return beda;
 }

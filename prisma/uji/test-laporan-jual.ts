@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { Prisma } from "../../src/generated/prisma/client";
 import { prisma } from "../../src/lib/core/prisma";
 import { startOfLocalDay } from "../../src/lib/core/dates";
+import { parseSettlement, postSettlement, voidSettlement } from "../../src/lib/accounting/settlement";
 import { adjustPoints } from "../../src/lib/points/points";
 import { parseSale, postSale } from "../../src/lib/pos/pos-sale";
 import { voidSale } from "../../src/lib/pos/pos-void";
@@ -240,6 +241,80 @@ async function main() {
     "A/7/2/35000/10000",
   );
   cek("urut nama", (await rekap("per-item", awalLalu, akhirLalu, { urut: "nama" })).replace(/[/][^,]*/g, ""), "A, B");
+
+  // komisi 2% tanpa pembagian: 40.500 (810), 20.000 (400), 15.000 (300), retur 10.000 (200) dan 4.050 (81); nota batal nol
+  cek("komisi", await rekap("komisi", awalLalu, ini), "Sales uji/3/75500/14050/61450/1510/281/1229");
+  cek("komisi: bulan lalu", await rekap("komisi", awalLalu, akhirLalu), "Sales uji/1/40500/0/40500/810/0/810");
+  // faktur dua sales, 2% dan 3%: 10.001 dibagi dua = 5.000,50 -> 100,01 dan 150,02 (dibulatkan setengah ke atas)
+  const sales2 = (
+    await prisma.salesperson.create({ data: { code: `${P}-N2`, name: "Sales dua", commissionRate: "3" } })
+  ).id;
+  const f3 = await faktur(
+    {
+      taxMode: "NONE",
+      sales: [sales, sales2],
+      lines: [{ itemUnitId: d.barang[2].pcs, qty: "1", price: "10001", discount: "0" }],
+    },
+    null,
+  );
+  // persen di master diubah sesudahnya: komisi lama tidak ikut berubah
+  await prisma.salesperson.update({ where: { id: sales2 }, data: { commissionRate: "50" } });
+  const rinci = await lapor("penjualan", "komisi-rincian", { ...(await lalu()), values: { nomor: f3.number } });
+  cek(
+    "komisi dibagi dua sales",
+    rinci.baris.map((b) => [b.Sales, b["Nilai nota"], b.Dibagi, b["Bagian sales"], b.Komisi].join("/")).join(", "),
+    "Sales uji/10001.00/2/5000.50/100.01, Sales dua/10001.00/2/5000.50/150.02",
+  );
+
+  // kartu kredit di kasir, pelunasan piutang dengan kartu debit yang lalu dibatalkan; QRIS yang batal tidak ikut
+  const n4 = await nota(
+    "2",
+    [{ method: "CREDIT_CARD", bankId: d.bank, amount: "10000", reference: "EDC-77" }],
+    "10000",
+  );
+  const lunas = await tx((t) =>
+    postSettlement(
+      t,
+      d.A.ctx,
+      "piutang",
+      parseSettlement(
+        {
+          clientKey: randomUUID(),
+          partyId: d.pelanggan,
+          date: ini,
+          lines: [
+            { documentId: f1.id, amount: "1000", discount: "0" },
+            { documentId: f3.id, amount: "500", discount: "0" },
+          ],
+          money: { method: "DEBIT_CARD", bankId: d.bank, amount: "1500" },
+        },
+        "piutang",
+      ),
+    ),
+  );
+  const uang = async (values: Record<string, string>) =>
+    (await lapor("penjualan", "pembayaran-kartu", { ...(await kini()), values })).baris
+      .map((b) => [b.Asal, b.Dokumen, b["Cara bayar"], b.Referensi ?? "-", Number(b.Bersih)].join("|"))
+      .join(", ");
+  const BARIS_N4 = `Kasir|${n4.number}|Kartu kredit|EDC-77|10000`;
+  const BARIS_LUNAS = `Pelunasan piutang|${f1.number} dan 1 faktur lain|Kartu debit|-|1500`;
+  cek("pembayaran kartu", (await uang({})).split(", ").sort().join(", "), `${BARIS_N4}, ${BARIS_LUNAS}`);
+  await tx((t) => voidSettlement(t, d.A.ctx, "piutang", lunas.id, "kartu ditolak"));
+  cek(
+    "kartu debit: pelunasan dibatalkan",
+    (await uang({ cara: "DEBIT_CARD" })).replace(/.*, /, "").split("|")[0],
+    "Batal pelunasan",
+  );
+  cek("cari referensi", await uang({ nomor: "edc-77" }), BARIS_N4);
+  cek("cari faktur kedua pelunasan", (await uang({ nomor: f3.number })).split(", ").length, 2);
+  cek(
+    "QRIS dan pembatalannya",
+    (await uang({ cara: "QRIS" }))
+      .split(", ")
+      .map((x) => x.split("|")[0])
+      .join(),
+    "Kasir,Batal nota kasir",
+  );
 
   const { def } = findReport("penjualan", "penjualan")!;
   const pembuat = def.filters.find((f) => f.name === "pembuat")!;

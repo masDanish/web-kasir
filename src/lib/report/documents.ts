@@ -37,7 +37,7 @@ export type Side = {
 };
 
 /** Tautan ke rincian hanya untuk dokumen cabang yang sedang aktif, karena halaman rincian dibatasi cabang aktif. */
-function docRow(side: Side) {
+export function docRow(side: Side) {
   return (r: Record<string, string | number | null>, ctx: ReportCtx): Partial<Row> => {
     const page = side.pages[r.type as DocType];
     return {
@@ -49,8 +49,8 @@ function docRow(side: Side) {
     };
   };
 }
-const EXTRA = ["docId", "branchId", "type", "sign"];
-const NOTE_VOID =
+export const EXTRA = ["docId", "branchId", "type", "sign"];
+export const NOTE_VOID =
   "Dokumen yang dibatalkan tetap tampil di tanggal aslinya, lalu dikurangkan di tanggal pembatalannya (baris minus).";
 
 export const warehouseFilter: Filter = {
@@ -67,7 +67,7 @@ export const warehouseFilter: Filter = {
       })
     ).map((w) => ({ value: String(w.id), label: w.name })),
 };
-const numberFilter: Filter = { type: "text", name: "nomor", label: "Nomor" };
+export const numberFilter: Filter = { type: "text", name: "nomor", label: "Nomor" };
 export const itemFilter: Filter = {
   type: "text",
   name: "barang",
@@ -99,13 +99,13 @@ const itemWhere = (v: Record<string, string>) => sql`
 const partyJoin = (side: Side) => sql`LEFT JOIN ${side.partySql.table} p ON p."id" = ${side.partySql.id}`;
 
 /** Nilai barang setelah semua diskon, tanpa pajak dan biaya lain; sama dengan jumlah netTotal barisnya. */
-const NET = sql`(d."total" - d."tax" - d."otherCost")`;
+export const NET = sql`(d."total" - d."tax" - d."otherCost")`;
 /** Uang yang ikut jurnal dokumen ini (bernomor "<nomor dokumen>-n"), bukan pelunasan sesudahnya. */
 const docMoney = (direction: "IN" | "OUT", method: Sql = sql`y."method" <> 'POINT'`) => sql`
   COALESCE((SELECT SUM(a."amount") FROM "PaymentAllocation" a JOIN "Payment" y ON y."id" = a."paymentId"
     WHERE a."documentId" = d."id" AND y."direction" = ${direction}::"PayDirection" AND starts_with(y."number", d."number" || '-') AND ${method}), 0)`;
 const DEPOSIT = sql`COALESCE((SELECT SUM(u."amount") FROM "DepositUsage" u WHERE u."invoiceDocumentId" = d."id"), 0)`;
-const REMARK = sql`CASE WHEN e."sign" = -1 THEN 'Batal: ' || COALESCE(d."voidReason", '-') ELSE d."note" END AS "note"`;
+export const REMARK = sql`CASE WHEN e."sign" = -1 THEN 'Batal: ' || COALESCE(d."voidReason", '-') ELSE d."note" END AS "note"`;
 
 const col = (field: string, header: string, kind?: SqlColumn["kind"], sum = false): SqlColumn => ({
   field,
@@ -116,7 +116,7 @@ const col = (field: string, header: string, kind?: SqlColumn["kind"], sum = fals
 const BRANCH: SqlColumn = { field: "branch", header: "Cabang", multi: true };
 const money = (field: string, header: string) => col(field, `${header} (Rp)`, "money", true);
 /** Nota kasir ditampilkan dengan jamnya; dokumen lain hanya tanggal, karena tanggalnya dipilih pengguna. */
-const dayOf = (time?: boolean) => {
+export const dayOf = (time?: boolean) => {
   const text = (t: boolean) => localText(sql`e."at"`, t, sql`e."tz"`);
   return time ? sql`CASE d."type" WHEN 'POS_SALE' THEN ${text(true)} ELSE ${text(false)} END` : text(false);
 };
@@ -431,7 +431,7 @@ export const SELL: Side = {
     SALES_RETURN: { path: "/penjualan/retur", permission: "returjual.view" },
   },
 };
-const saleKindFilter: Filter = {
+export const saleKindFilter: Filter = {
   type: "select",
   name: "macam",
   label: "Asal penjualan",
