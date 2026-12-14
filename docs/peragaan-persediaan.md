@@ -5,11 +5,11 @@ Angka di bawah dihitung dari data contoh (`CTH...`) yang stoknya belum pernah di
 ## Persiapan
 
 1. `npx tsx prisma/data-contoh.ts` (aman diulang). Skrip ini juga menyiapkan Gudang Toko Contoh, dan Gudang Cabang Contoh di cabang kedua.
-2. **Pengaturan > Pengguna**: centang cabang kedua di akun Anda.
+2. Skrip itu juga memberi semua pengguna ber-role Admin akses ke cabang kedua. Pengguna lain dicentang cabangnya di **Pengaturan > Pengguna**.
 3. `npm run build`, lalu `npm run start`. Masuk dengan akun berhak penuh, pilih Cabang Utama.
 4. Buka shift di **Penjualan > Kasir**. Dipakai di bagian 5.
 
-Pindah cabang belum ada di menu. Buka alamat `/pilih-cabang`, atau keluar lalu masuk lagi.
+Pindah cabang: klik nama pengguna di kanan atas, **Pindah cabang**.
 
 ## 1. Item masuk
 
@@ -77,4 +77,4 @@ Pindah cabang belum ada di menu. Buka alamat `/pilih-cabang`, atau keluar lalu m
 - Kiriman antar cabang diterima atau ditolak seluruhnya, belum bisa sebagian.
 - Dokumen persediaan dan lembar hitung opname belum bisa dicetak; yang bisa dicetak laporan stok minimum, mutasi, dan kartu stok.
 - Transaksi bertanggal lebih awal dari transaksi lain pada barang dan gudang yang sama ditolak.
-- Barang bernomor seri belum didukung.
+- Isian nomor seri di dokumen persediaan diperagakan di `docs/peragaan-fitur-khusus.md`.

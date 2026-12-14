@@ -55,7 +55,7 @@ Angka di bawah dihitung dari data contoh (`CTH...`). Semua aturan yang bertanda 
 
 ## Yang perlu dikatakan jujur bila ditanya
 
-- Pelunasan hutang belum ada (menunggu Modul 9). Pembayaran baru bisa dicatat saat faktur diposting.
+- Pelunasan hutang diperagakan di `docs/peragaan-keuangan.md`.
 - Faktur bertanggal mundur ditolak bila barangnya sudah punya transaksi yang lebih baru.
-- Barang bernomor seri dan rakitan belum bisa dibeli.
+- Rakitan tidak bisa dibeli, hanya komponennya.
 - Pesanan belum bisa dicetak.

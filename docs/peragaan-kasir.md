@@ -65,5 +65,5 @@ Isi uang fisik `245000` untuk memperlihatkan selisih "Kurang 500".
 
 - Customer display berupa jendela browser di monitor kedua. Perangkat lewat port serial belum didukung.
 - Printer, scanner, dan monitor kedua sungguhan belum pernah dicoba.
-- Selisih kas saat tutup shift belum dijurnal (menunggu Modul 9).
-- Barang bernomor seri belum bisa dijual. Retur sebagian barang belum ada.
+- Selisih kas saat tutup shift tidak dijurnal otomatis; dicatat lewat Kas Masuk atau Kas Keluar.
+- Membatalkan nota berlaku untuk seluruh nota. Retur sebagian barang lewat Retur Penjualan.

@@ -102,14 +102,16 @@ Skrip lain: `npm run build`, `npm run start`, `npm run lint`, `npm run format`, 
 
 ### Data awal
 
-`prisma/seed.ts` aman dijalankan berulang. Skrip ini membuat cabang `UTM` (Cabang Utama), gudang `GD`, role `Admin` dengan permission `*`, dan pengguna `admin`.
+`prisma/seed.ts` aman dijalankan berulang. Skrip ini membuat cabang `UTM` (Cabang Utama), gudang `GD`, role `Admin` dengan permission `*`, pengguna `admin`, serta 28 akun awal dengan Setting Perkiraannya (hanya bila daftar akun masih kosong).
 
 ### Skrip uji
 
 ```bash
 npm run uji                  # semua skrip uji
 npm run uji -- kas jurnal    # sebagian
+npm run build && npm run uji:akses  # hak akses lewat HTTP: semua halaman, API, dan aksi server
 npx tsx prisma/data-contoh.ts  # isi data contoh (kode CTH...)
+npx tsx prisma/data-demo.ts    # pengguna demo-kasir, demo-gudang, demo-akuntansi (perlu DEMO_PASSWORD)
 ```
 
 Jalankan hanya pada database pengembangan. Data uji dihapus otomatis setelah selesai.
@@ -122,9 +124,11 @@ prisma/
   migrations/         riwayat migrasi
   seed.ts             data awal
   data-contoh.ts      data contoh untuk peragaan
+  data-demo.ts        pengguna contoh tiap peran
   uji/                skrip uji
   data-uji/           skrip pengisi data uji
-docs/                 naskah peragaan dan gambar
+deploy/               berkas untuk VPS: systemd, Caddy, backup terjadwal, pembaruan
+docs/                 panduan, naskah peragaan, dan gambar
 src/
   app/                halaman dan server actions per modul
   components/         kerangka halaman, menu, ikon, tabel, formulir
@@ -141,8 +145,19 @@ src/
 prisma7.config.ts     konfigurasi Prisma
 ```
 
+## Dokumen
+
+| Dokumen | Isi |
+| --- | --- |
+| [Panduan singkat](docs/panduan-singkat.md) | Cara memakai aplikasi |
+| [Skenario demo](docs/skenario-demo.md) | Satu alur dari barang baru sampai neraca, di dua cabang |
+| [Matriks fitur](docs/matriks-fitur.md) | Status tiap butir dan tempat memperagakannya |
+| [Keterbatasan](docs/keterbatasan.md) | Yang belum selesai atau belum teruji |
+| [Deploy](docs/deploy.md) | Pemasangan di VPS Ubuntu |
+| `docs/peragaan-*.md` | Naskah rinci tiap modul |
+
 ## Status
 
 ![Peta modul](docs/images/modules.png)
 
-Selesai: master data, pembelian, penjualan, kasir, persediaan, keuangan, fitur khusus (nomor seri, poin pelanggan, cetak barcode), laporan, dan utilitas. Import dari iPos 3.x belum teruji dengan berkas aslinya.
+Selesai: master data, pembelian, penjualan, kasir, persediaan, keuangan, fitur khusus (nomor seri, poin pelanggan, cetak barcode), laporan, dan utilitas. Yang belum selesai atau belum teruji ditulis di [Keterbatasan](docs/keterbatasan.md).

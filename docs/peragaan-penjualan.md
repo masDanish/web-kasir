@@ -66,8 +66,7 @@ Isi `200000`, klik **Terima DP**. Sisa DP: 200.000. Selama masih ada sisa DP, pe
 
 ## Yang perlu dikatakan jujur bila ditanya
 
-- Pelunasan piutang belum ada (menunggu Modul 9). Pembayaran baru bisa dicatat saat faktur diposting, satu cara bayar per faktur.
+- Saat posting, faktur hanya menerima satu cara bayar. Pelunasan berikutnya lewat Pembayaran Piutang, lihat `docs/peragaan-keuangan.md`.
 - Faktur penjualan belum bisa dicetak; yang bisa dicetak adalah pesanan, penawaran, dan struk kasir.
 - Penawaran dari draf belum mengikat harga. Harga terkunci setelah pesanan diposting.
 - Uang retur nota kasir tidak mengurangi hitungan laci shift.
-- Barang bernomor seri belum bisa dijual.
