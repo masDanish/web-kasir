@@ -38,7 +38,7 @@ async function Isi() {
                 </label>
                 <label className="ipos-field">
                   Reset nomor
-                  <select name="reset" defaultValue={f.reset}>
+                  <select name="resetPeriod" defaultValue={f.reset}>
                     <option value="MONTHLY">Bulanan</option>
                     <option value="YEARLY">Tahunan</option>
                     <option value="NEVER">Tidak diulang</option>

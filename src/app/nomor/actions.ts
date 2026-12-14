@@ -14,7 +14,7 @@ export async function saveFormat(_prev: Result, form: FormData): Promise<Result>
   const code = String(form.get("code"));
   const pattern = String(form.get("pattern") ?? "").trim();
   const digits = Number(form.get("digits"));
-  const reset = String(form.get("reset"));
+  const reset = String(form.get("resetPeriod"));
 
   if (!TYPES.some((t) => t[0] === code)) return fail("Jenis tidak dikenal.");
   if (!Number.isInteger(digits) || digits < 3 || digits > 10) return fail("Digit 3 sampai 10.");

@@ -82,5 +82,13 @@ cek(
   halaman.filter((f) => !UMUM.includes(f) && ![f, ...impor(f)].some((x) => GERBANG_HALAMAN.test(isi.get(x)!))),
 );
 
+// 5. isian bernama sama dengan fungsi formulir menutupi fungsinya; React memanggil form.reset() sesudah aksi selesai
+cek(
+  "tidak ada isian yang menutupi fungsi formulir",
+  [...isi].flatMap(([f, t]) =>
+    [...t.matchAll(/name="(reset|submit|requestSubmit|elements)"/g)].map((m) => `${f}: ${m[0]}`),
+  ),
+);
+
 console.log(gagal ? `${gagal} pemeriksaan gagal.` : "Semua lulus.");
 process.exitCode = gagal ? 1 : 0;
