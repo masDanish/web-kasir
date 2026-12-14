@@ -4,6 +4,7 @@ import { PURCHASE_REPORTS, SALES_REPORTS } from "./documents";
 import { MASTER_REPORTS } from "./master";
 import { SALES_MONEY_REPORTS } from "./sales-money";
 import { SALES_SUMMARY_REPORTS } from "./sales-summary";
+import { STOCK_DOC_REPORTS } from "./stock-docs";
 import type { ReportGroup } from "./types";
 
 export const REPORT_GROUPS: ReportGroup[] = [
@@ -35,6 +36,13 @@ export const REPORT_GROUPS: ReportGroup[] = [
     description: "Hutang dan piutang beredar, umur, mutasi, buku bantu, dan pembayarannya.",
     permission: "laphutangpiutang.view",
     reports: DEBT_REPORTS,
+  },
+  {
+    slug: "persediaan",
+    title: "Laporan Persediaan",
+    description: "Item masuk, item keluar, dan transfer gudang.",
+    permission: "lappersediaan.view",
+    reports: STOCK_DOC_REPORTS,
   },
 ];
 

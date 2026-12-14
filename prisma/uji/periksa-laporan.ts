@@ -276,6 +276,32 @@ export async function tagihanTidakCocok(ctx: ReportCtx): Promise<string[]> {
   return beda;
 }
 
+/** Item masuk, item keluar, dan transfer dibanding jurnal dan isi gudang transit. Periodenya harus memuat semua transfer. */
+export async function persediaanTidakCocok(ctx: ReportCtx): Promise<string[]> {
+  const beda: string[] = [];
+  const sama = (nama: string, a: Dec, b: Dec, toleransi: Dec | number = 0) => {
+    if (a.sub(b).abs().gt(toleransi)) beda.push(`laporan ${nama}: ${a}, seharusnya ${b}`);
+  };
+  const masuk = (await lapor("persediaan", "item-masuk", ctx)).total.Nilai;
+  sama("item masuk", masuk, (await besar(ctx, berpasangan("ITEM_IN"), ["IM_HPP"])).neg());
+  const keluar = (await lapor("persediaan", "item-keluar", ctx)).total.Nilai;
+  sama("item keluar", keluar, await besar(ctx, ["ITEM_OUT", "POINT_REDEEM"].flatMap(berpasangan), ["IK_HPP"]));
+  // barang antar cabang dinilai lagi saat diterima, jadi boleh berbeda satu sen per baris
+  const transfer = (values: Record<string, string>) =>
+    lapor("persediaan", "transfer", { ...ctx, values: { ...ctx.values, ...values } });
+  const kirim = await transfer({ arah: "kirim", status: "SELESAI" });
+  sama("transfer diterima", kirim.total.Nilai, await besar(ctx, ["TRANSFER"], ["TR_ANTAR"]), new D(kirim.n).div(100));
+  const jalan = await transfer({ status: "JALAN" });
+  const transit = await prisma.stockMovement.aggregate({
+    _sum: { value: true },
+    where: { warehouse: { isTransit: true, branchId: { in: ctx.branches.map((b) => b.id) } } },
+  });
+  const gerak = kirim.n + jalan.n + (await transfer({ status: "BATAL" })).n;
+  sama("transfer dalam perjalanan", jalan.total.Nilai, transit._sum.value ?? new D(0), new D(gerak).div(100));
+  sama("transfer batal saling meniadakan", (await transfer({ status: "BATAL" })).total.Nilai, new D(0));
+  return beda;
+}
+
 const STATUS: Record<string, RegExp> = {
   WAITING: /^Belum /,
   PARTIAL: / sebagian$/,

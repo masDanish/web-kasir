@@ -1,4 +1,5 @@
 import {
+  Archive,
   ArrowDownToLine,
   ArrowLeftRight,
   ArrowUpDown,
@@ -132,6 +133,7 @@ const ICONS = {
   reportPurchase: ShoppingBasket,
   reportSales: TrendingUp,
   reportDebt: HandCoins,
+  reportStock: Archive,
   // pengaturan
   user: UserCog,
   role: ShieldCheck,
