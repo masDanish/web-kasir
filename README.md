@@ -16,6 +16,8 @@ Aplikasi kasir (POS) dan manajemen toko berbasis web untuk usaha dengan beberapa
 - **Persediaan.** HPP FIFO, item masuk dan keluar, transfer antar gudang dan cabang, opname, kartu stok, mutasi, dan stok minimum.
 - **Akuntansi.** Daftar akun, Setting Perkiraan per cabang, kas, jurnal otomatis dan manual, saldo awal, serta proses bulanan dan tahunan.
 - **Nomor transaksi.** Format bisa diatur, misalnya `[CNT]/KSR/[DEPT]/[BLNTHN]`, dengan reset bulanan.
+- **Laporan.** 47 laporan dengan cetak dan ekspor CSV.
+- **Utilitas.** Nama aplikasi, tema dan background, import Excel, backup dan restore, serta beberapa database usaha.
 - **Cetak.** Daftar master bisa dicetak dari halamannya.
 
 ## Tampilan
@@ -72,7 +74,11 @@ Prasyarat: Node.js 20 atau lebih baru, npm, dan PostgreSQL.
    ```env
    DATABASE_URL="postgresql://USER:PASSWORD@localhost:5432/webkasir"
    SEED_ADMIN_PASSWORD="isi-password-admin"
+   BACKUP_SECRET="minimal-32-karakter-acak"
+   # boleh kosong: BACKUP_DIR (bawaan folder backup), PG_BIN (folder bin PostgreSQL)
    ```
+
+   `BACKUP_SECRET` menandatangani berkas backup. Tanpa nilai yang sama, berkasnya tidak bisa di-restore, jadi simpan salinannya. Backup memakai `pg_dump` dan `pg_restore`, dan akun database perlu hak `CREATEDB`.
 
 3. Siapkan database. Berkas konfigurasi Prisma di proyek ini bernama `prisma7.config.ts`, jadi perintah Prisma memakai opsi `--config`.
 
@@ -129,6 +135,9 @@ src/
     accounting/       jurnal, kas, pelunasan, saldo awal, tutup periode
     purchase/ sales/ pos/
     points/ label/    poin pelanggan dan label barcode
+    report/           laporan dan ekspor CSV
+    import/ xlsx/     import Excel
+    backup/           backup, restore, dan pengaturan database
 prisma7.config.ts     konfigurasi Prisma
 ```
 
@@ -136,4 +145,4 @@ prisma7.config.ts     konfigurasi Prisma
 
 ![Peta modul](docs/images/modules.png)
 
-Selesai: master data, pembelian, penjualan, kasir, persediaan, keuangan, dan fitur khusus (nomor seri, poin pelanggan, cetak barcode). Belum: laporan dan utilitas.
+Selesai: master data, pembelian, penjualan, kasir, persediaan, keuangan, fitur khusus (nomor seri, poin pelanggan, cetak barcode), laporan, dan utilitas. Import dari iPos 3.x belum teruji dengan berkas aslinya.
