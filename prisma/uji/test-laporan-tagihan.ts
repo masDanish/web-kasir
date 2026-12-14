@@ -168,6 +168,58 @@ async function main() {
     "8/0/8",
   );
 
+  // mutasi dan buku bantu hutang: 30 hari lalu sampai kemarin, dan hari ini
+  const ringkas = async (
+    slug: string,
+    dari: string,
+    sampai: string,
+    kolom: string[],
+    values: Record<string, string> = {},
+  ) =>
+    (await lapor("hutang-piutang", slug, { ...(await konteks([A.ctx.branch.id], dari, sampai)), values })).baris
+      .map((b) => kolom.map((k) => (/^-?[0-9.]+$/.test(b[k] ?? "") ? Number(b[k]) : (b[k] ?? "-"))).join("/"))
+      .join(", ");
+  const KOLOM = ["Saldo awal", "Faktur", "Pembayaran", "Potongan", "Retur", "Saldo akhir"];
+  cek(
+    "mutasi hutang 30 hari lalu sampai kemarin",
+    await ringkas("hutang-mutasi", h(30), h(1), KOLOM),
+    "50000/3900/25000/1000/0/27900",
+  );
+  cek(
+    "mutasi hutang hari ini",
+    await ringkas("hutang-mutasi", ini, ini, KOLOM),
+    "27900/-3900/-20000/-1000/10000/35000",
+  );
+  cek("mutasi sebelum ada hutang", await ringkas("hutang-mutasi", h(60), h(50), KOLOM), "");
+  cek(
+    "mutasi: pihak tanpa kejadian tetap tampil bila bersaldo",
+    await ringkas("hutang-mutasi", h(39), h(30), KOLOM),
+    "50000/0/0/0/0/50000",
+  );
+  cek(
+    "buku bantu 30 hari lalu sampai kemarin",
+    await ringkas("hutang-buku", h(30), h(1), ["Jenis", "Faktur", "Bertambah", "Berkurang", "Saldo"]),
+    `-/-/-/-/50000, Pembayaran/${f.number}/0/21000/29000, Pembayaran/${f.number}/0/5000/24000, Faktur/${batal.number}/3000/0/27000, Faktur lama/L-batal/900/0/27900`,
+  );
+  cek(
+    "pembayaran hutang",
+    await ringkas("hutang-pembayaran", h(30), ini, ["Nomor", "Uang", "Potongan", "Hutang lunas", "Keterangan"]),
+    `${b1.number}/20000/1000/21000/-, ${b2.number}/5000/0/5000/-, ${b1.number}-V/-20000/-1000/-21000/Batal: salah catat`,
+  );
+  cek("pembayaran: saringan cara", await ringkas("hutang-pembayaran", h(30), ini, ["Nomor"], { cara: "TRANSFER" }), "");
+  for (const [dari, sampai] of [
+    [h(121), ini],
+    [h(40), h(20)],
+    [h(19), h(3)],
+    [h(2), h(1)],
+    [ini, ini],
+  ])
+    cek(
+      `periode ${dari}..${sampai}: laporan = buku besar`,
+      (await tagihanTidakCocok(await konteks([A.ctx.branch.id, B.ctx.branch.id], dari, sampai))).join("; "),
+      "",
+    );
+
   for (const t of [h(121), h(40), h(21), h(20), h(10), h(5), h(3), h(1), ini])
     cek(
       `per ${t}: laporan = buku besar`,

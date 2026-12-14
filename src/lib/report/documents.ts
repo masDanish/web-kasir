@@ -101,10 +101,10 @@ const partyJoin = (side: Side) => sql`LEFT JOIN ${side.partySql.table} p ON p."i
 /** Nilai barang setelah semua diskon, tanpa pajak dan biaya lain; sama dengan jumlah netTotal barisnya. */
 export const NET = sql`(d."total" - d."tax" - d."otherCost")`;
 /** Uang yang ikut jurnal dokumen ini (bernomor "<nomor dokumen>-n"), bukan pelunasan sesudahnya. */
-const docMoney = (direction: "IN" | "OUT", method: Sql = sql`y."method" <> 'POINT'`) => sql`
+export const docMoney = (direction: "IN" | "OUT", method: Sql = sql`y."method" <> 'POINT'`) => sql`
   COALESCE((SELECT SUM(a."amount") FROM "PaymentAllocation" a JOIN "Payment" y ON y."id" = a."paymentId"
     WHERE a."documentId" = d."id" AND y."direction" = ${direction}::"PayDirection" AND starts_with(y."number", d."number" || '-') AND ${method}), 0)`;
-const DEPOSIT = sql`COALESCE((SELECT SUM(u."amount") FROM "DepositUsage" u WHERE u."invoiceDocumentId" = d."id"), 0)`;
+export const DEPOSIT = sql`COALESCE((SELECT SUM(u."amount") FROM "DepositUsage" u WHERE u."invoiceDocumentId" = d."id"), 0)`;
 export const REMARK = sql`CASE WHEN e."sign" = -1 THEN 'Batal: ' || COALESCE(d."voidReason", '-') ELSE d."note" END AS "note"`;
 
 const col = (field: string, header: string, kind?: SqlColumn["kind"], sum = false): SqlColumn => ({

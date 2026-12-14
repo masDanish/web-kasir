@@ -32,7 +32,7 @@ export const REPORT_GROUPS: ReportGroup[] = [
   {
     slug: "hutang-piutang",
     title: "Laporan Hutang Piutang",
-    description: "Hutang dan piutang beredar beserta umurnya per tanggal.",
+    description: "Hutang dan piutang beredar, umur, mutasi, buku bantu, dan pembayarannya.",
     permission: "laphutangpiutang.view",
     reports: DEBT_REPORTS,
   },

@@ -213,9 +213,9 @@ export async function tagihanTidakCocok(ctx: ReportCtx): Promise<string[]> {
     select: { refType: true },
     distinct: ["refType"],
   });
-  for (const [apa, key] of [
-    ["hutang", "BELI_KREDIT"],
-    ["piutang", "JUAL_KREDIT"],
+  for (const [apa, key, FAKTUR, BAYAR, RETUR, POTONGAN] of [
+    ["hutang", "BELI_KREDIT", ["PURCHASE", "SALDO_HUTANG"], "BAYAR_HUTANG", "PURCHASE_RETURN", "HU_POT"],
+    ["piutang", "JUAL_KREDIT", ["SALE", "SALDO_PIUTANG"], "BAYAR_PIUTANG", "SALES_RETURN", "PI_POT"],
   ] as const) {
     const akun = await besar(
       awal,
@@ -236,6 +236,42 @@ export async function tagihanTidakCocok(ctx: ReportCtx): Promise<string[]> {
     ] as const)
       if (!nilai.eq(saldo)) beda.push(`laporan ${nama} per ${ctx.to}: ${nilai}, akun ${saldo}`);
     if (!umur.total["Jumlah faktur"].eq(beredar.n)) beda.push(`umur ${apa}: jumlah faktur berbeda`);
+
+    // mutasi periode: tiap kolom dibanding jurnal jenisnya, saldo awal dibanding saldo akun sebelum periode
+    const arah = (v: Dec) => (apa === "hutang" ? v.neg() : v);
+    const sama = (nama: string, a: Dec, b: Dec) => {
+      if (!a.eq(b)) beda.push(`${nama} ${apa} ${ctx.from}..${ctx.to}: ${a}, seharusnya ${b}`);
+    };
+    const { total: m, baris } = await lapor("hutang-piutang", `${apa}-mutasi`, ctx);
+    const diPeriode = await besar(
+      ctx,
+      jenis.map((j) => j.refType),
+      [key],
+    );
+    sama("mutasi: saldo awal", m["Saldo awal"], saldo.sub(arah(diPeriode)));
+    sama("mutasi: faktur", m.Faktur, arah(await besar(ctx, FAKTUR.flatMap(berpasangan), [key])));
+    sama("mutasi: retur", m.Retur.neg(), arah(await besar(ctx, berpasangan(RETUR), [key])));
+    sama("mutasi: pembayaran", m.Pembayaran.add(m.Potongan).neg(), arah(await besar(ctx, berpasangan(BAYAR), [key])));
+    sama("mutasi: potongan", m.Potongan, arah(await besar(ctx, berpasangan(BAYAR), [POTONGAN])));
+    sama("mutasi: saldo akhir", m["Saldo akhir"], saldo);
+
+    const bayar = (await lapor("hutang-piutang", `${apa}-pembayaran`, ctx)).total;
+    sama("pembayaran: uang", bayar.Uang, m.Pembayaran);
+    sama("pembayaran: potongan", bayar.Potongan, m.Potongan);
+
+    // buku bantu: saldo berjalan ditelusuri ulang baris demi baris, dan baris terakhir tiap pihak = saldo akhir mutasinya
+    const buku = await lapor("hutang-piutang", `${apa}-buku`, ctx);
+    sama("buku bantu: saldo akhir", buku.total.Saldo, saldo);
+    const pihak = apa === "hutang" ? "Supplier" : "Pelanggan";
+    const akhir = new Map<string, Dec>();
+    for (const b of buku.baris) {
+      const nama = b[pihak]!;
+      const seharusnya =
+        b.Nomor === "Saldo awal" ? new D(b.Saldo!) : akhir.get(nama)!.add(b.Bertambah!).sub(b.Berkurang!);
+      sama(`buku bantu: ${nama} ${b.Nomor}`, new D(b.Saldo!), seharusnya);
+      akhir.set(nama, seharusnya);
+    }
+    for (const b of baris) sama(`buku bantu: ${b[pihak]}`, akhir.get(b[pihak]!) ?? new D(0), new D(b["Saldo akhir"]!));
   }
   return beda;
 }

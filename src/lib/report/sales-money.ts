@@ -146,8 +146,9 @@ const bankFilter: Filter = {
       label: b.name,
     })),
 };
-const methodLabel = sql`CASE y."method" ${Prisma.join(
-  NON_CASH.map((m) => sql`WHEN ${m}::"PayMethod" THEN ${METHOD_LABEL[m]}::text`),
+/** Nama cara bayar dari kolom y."method". */
+export const methodLabel = sql`CASE y."method" ${Prisma.join(
+  Object.entries(METHOD_LABEL).map(([m, label]) => sql`WHEN ${m}::"PayMethod" THEN ${label}::text`),
   " ",
 )} END`;
 
