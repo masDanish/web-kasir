@@ -148,6 +148,9 @@ model User {
 
   // --- Modul 10 ---
   pointMovements PointMovement[]
+
+  // --- Modul 12 ---
+  imports ImportBatch[]
 }
 
 model Setting {
@@ -1175,4 +1178,31 @@ model NumberFormat {
   branch   Branch @relation(fields: [branchId], references: [id])
 
   @@id([branchId, code])
+}
+
+// ---------- UTILITAS (Modul 12) ----------
+
+/// Gambar milik aplikasi, bukan milik data. Contoh key: "background".
+model AppImage {
+  key       String   @id
+  mime      String
+  data      Bytes
+  updatedAt DateTime @updatedAt
+}
+
+/// Satu import yang berhasil. Import yang gagal tidak menyimpan apa pun, jadi tidak dicatat.
+model ImportBatch {
+  id        Int      @id @default(autoincrement())
+  clientKey String   @unique // mencegah berkas yang sama tersimpan dua kali karena tombol ditekan ulang
+  kind      String // "item", "supplier", "pelanggan"
+  source    String   @default("EXCEL") // "EXCEL" atau "IPOS3"
+  fileName  String
+  created   Int
+  updated   Int
+  skipped   Int
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id])
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
 }

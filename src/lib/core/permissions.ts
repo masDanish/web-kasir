@@ -74,6 +74,15 @@ export const MENUS = [
   "laphutangpiutang",
   "lappersediaan",
   "lapakuntansi",
+  // utilitas (Modul 12). umum dan tampilan: view = lihat, update = simpan
+  "umum",
+  "tampilan",
+  // import: view = lihat riwayat dan templat, create = simpan hasil import (tetap butuh hak create atau update data yang diimpor)
+  "import",
+  // backup: view = lihat daftar, create = buat backup. Unduh, unggah, hapus, dan restore hanya untuk role Admin (*)
+  "backup",
+  // database: view = lihat daftar. Buat, ganti, dan hapus hanya untuk role Admin (*)
+  "database",
 ];
 export const ACTIONS = ["view", "create", "update", "delete"];
 export const ALL = MENUS.flatMap((m) => ACTIONS.map((a) => `${m}.${a}`));

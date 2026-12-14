@@ -32,6 +32,15 @@ export async function requirePermission(permission: string) {
   return context;
 }
 
+export const isAdmin = (permissions: string[]) => permissions.includes("*");
+
+/** Untuk tindakan yang menyentuh seluruh data. Hak per menu tidak cukup, hanya role Admin. */
+export async function requireAdmin() {
+  const context = await requireBranch();
+  if (!isAdmin(context.user.role.permissions)) redirect("/ditolak");
+  return context;
+}
+
 /** Untuk route API: sama ketatnya dengan requirePermission, tetapi mengembalikan null alih-alih mengalihkan halaman. */
 export async function apiContext(permission: string) {
   const session = await getSession();
