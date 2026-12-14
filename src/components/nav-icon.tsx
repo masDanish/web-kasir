@@ -12,6 +12,7 @@ import {
   Building2,
   Calculator,
   CalendarCheck,
+  ChartColumn,
   ClipboardCheck,
   ClipboardList,
   Clock,
@@ -20,6 +21,7 @@ import {
   FileInput,
   FileOutput,
   FileText,
+  FolderOpen,
   Gift,
   Handshake,
   Hash,
@@ -121,6 +123,9 @@ const ICONS = {
   openingPayable: FileOutput,
   openingReceivable: FileInput,
   closing: CalendarCheck,
+  // laporan
+  report: ChartColumn,
+  reportMaster: FolderOpen,
   // pengaturan
   user: UserCog,
   role: ShieldCheck,

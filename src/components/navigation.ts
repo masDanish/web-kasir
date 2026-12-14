@@ -101,6 +101,13 @@ export const NAVIGATION: NavSection[] = [
     ],
   },
   {
+    title: "Laporan",
+    icon: "report",
+    links: [
+      { label: "Laporan Master Data", href: "/laporan/master", icon: "reportMaster", permission: "lapmaster.view" },
+    ],
+  },
+  {
     title: "Proses Data",
     icon: "process",
     links: [

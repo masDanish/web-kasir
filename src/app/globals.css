@@ -946,3 +946,13 @@ button { transition: background .18s ease, border-color .18s ease, box-shadow .1
   .ipos-label-print .ipos-label-page { break-after: page; }
   .ipos-label-print .ipos-label-page:last-child { break-after: auto; }
 }
+
+/* Laporan: judul kelompok, jumlah kelompok, dan baris pembatalan; berlaku di layar dan cetakan */
+tr.report-row-head td, tr.report-row-total td { font-weight: 700; }
+.ipos-table tr.report-row-total td { border-top: 1px solid var(--border); color: var(--text-table); }
+tr.report-row-minus td { font-style: italic; }
+.ipos-table tr.report-row-minus td { color: var(--danger); }
+/* saringan dan tabel laporan lebih rapat daripada formulir, karena kolomnya banyak */
+.ipos-report-filter { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px 15px; }
+.ipos-report-table td { padding: 9px 14px; }
+.ipos-report-table td:nth-child(2):not(.num) { min-width: 170px; }
