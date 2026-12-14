@@ -480,6 +480,9 @@ async function main() {
     i += n;
     if (Math.floor(i / 60) > Math.floor(lama / 60)) await periksa(`setelah ${i} langkah`, false);
   }
+  // aksi yang kebetulan selalu ditolak dicoba lagi di antara langkah acak lain, supaya semuanya benar-benar teruji
+  for (const k of new Set(bobot))
+    for (let n = 0; n < 60 && !hitung[k]?.ok; n++) for (const x of [pilih(bobot), pilih(bobot), k]) await jalan(x);
   await periksa("akhir", true);
   console.log(
     Object.entries(hitung)

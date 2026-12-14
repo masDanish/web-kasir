@@ -327,6 +327,11 @@ async function main() {
       if (rusak) console.log(`langkah ${i}: ${rusak}`);
     }
   }
+  // aksi yang kebetulan selalu ditolak dicoba lagi di antara langkah acak lain, supaya semuanya benar-benar teruji
+  for (const k of new Set(bobot))
+    for (let n = 0; n < 60 && !berhasil[k] && !rusak; n++)
+      for (const x of [pilih(bobot), pilih(bobot), k]) await jalankan(x);
+  rusak ||= await periksa();
   cek("serial, stok, riwayat, lapisan, dan buku besar cocok di setiap pemeriksaan", rusak, "");
   console.log("berhasil:", JSON.stringify(berhasil));
   console.log(

@@ -380,6 +380,10 @@ async function main() {
         }
       }
     }
+    // aksi yang kebetulan selalu ditolak dicoba lagi di antara langkah acak lain, supaya semuanya benar-benar teruji
+    for (const k of new Set(bobot))
+      for (let i = 0; i < 60 && !berhasil[k] && !hitung.gagal; i++)
+        for (const x of [pilih(bobot), pilih(bobot), k]) await jalankan(x);
     cek(`dokumen = buku besar setelah ${n} langkah`, (await periksa()).join("; "), "");
     console.log("Berhasil:", JSON.stringify(berhasil));
     console.log(
