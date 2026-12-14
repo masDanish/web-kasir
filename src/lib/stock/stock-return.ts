@@ -414,7 +414,9 @@ export async function voidStockReturn(tx: Tx, input: DocInput): Promise<void> {
       select: { id: true },
     })
   ) {
-    throw new StockError(`Retur ${refNo} ikut mengubah HPP penjualan (stok minus atau transaksi bertanggal mundur), jadi tidak bisa dibatalkan.`);
+    throw new StockError(
+      `Retur ${refNo} ikut mengubah HPP penjualan (stok minus atau transaksi bertanggal mundur), jadi tidak bisa dibatalkan.`,
+    );
   }
   for (const m of movements) {
     const code = items.get(m.itemId);
