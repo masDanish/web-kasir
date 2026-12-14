@@ -32,7 +32,13 @@ import {
   type Side,
 } from "../../src/lib/accounting/settlement";
 import { StockError } from "../../src/lib/stock/stock";
-import { bukuTidakCocok, kasJurnalTidakCocok, konteks, tagihanTidakCocok } from "./periksa-laporan";
+import {
+  bukuTidakCocok,
+  kasJurnalTidakCocok,
+  konteks,
+  labaNeracaTidakCocok,
+  tagihanTidakCocok,
+} from "./periksa-laporan";
 import { beli, jual, siapkanKeuangan } from "./uji-keuangan-data";
 import { bersihkan, cek, hitung, tx } from "./uji-stok-data";
 
@@ -354,6 +360,7 @@ async function main() {
       ...(await tagihanTidakCocok(ctx)),
       ...(await kasJurnalTidakCocok(ctx)),
       ...(await bukuTidakCocok(ctx)),
+      ...(await labaNeracaTidakCocok(ctx)),
     );
     return masalah;
   };

@@ -422,6 +422,54 @@ export async function bukuTidakCocok(ctx: ReportCtx, db: Db = prisma): Promise<s
   return beda;
 }
 
+/** Laba rugi, neraca, dan neraca lajur dibanding jumlah jurnal menurut tipe akun. */
+export async function labaNeracaTidakCocok(ctx: ReportCtx, db: Db = prisma): Promise<string[]> {
+  const beda: string[] = [];
+  const sama = (nama: string, a: Dec, b: Dec) => {
+    if (!a.eq(b)) beda.push(`${nama}: ${a}, seharusnya ${b}`);
+  };
+  const LABA = ["REVENUE", "COGS", "EXPENSE"] as const;
+  const TUTUP = { refType: { in: ["TUTUP_TAHUN", "TUTUP_TAHUN_VOID"] } };
+  const nol = new D(0);
+  let [labaPeriode, labaSemua, aset] = [nol, nol, nol];
+  for (const b of ctx.branches) {
+    const jumlah = async (types: readonly (typeof LABA)[number][] | ["ASSET"], journal: Prisma.JournalWhereInput) => {
+      const r = await db.journalLine.aggregate({
+        _sum: { debit: true, credit: true },
+        where: { account: { type: { in: [...types] } }, journal: { branchId: b.id, ...journal } },
+      });
+      return new D(r._sum.debit ?? 0).sub(r._sum.credit ?? 0);
+    };
+    const periode = { gte: b.from, lt: b.until };
+    labaPeriode = labaPeriode.sub(await jumlah(LABA, { date: periode, NOT: TUTUP }));
+    labaSemua = labaSemua.sub(await jumlah(LABA, { date: { lt: b.until }, NOT: { ...TUTUP, date: periode } }));
+    aset = aset.add(await jumlah(["ASSET"], { date: { lt: b.until } }));
+  }
+  const baris = (r: Awaited<ReturnType<typeof lapor>>, nama: string) =>
+    new D(r.baris.find((x) => x.Perkiraan === nama)?.Jumlah ?? "NaN");
+  const jumlahRincian = (r: Awaited<ReturnType<typeof lapor>>) =>
+    r.rows.filter((x) => x.level === 1).reduce((s, x) => s.add(x.cells[2]!), nol);
+  const rugi = await lapor("akuntansi", "laba-rugi", ctx, db);
+  sama("laba rugi: laba bersih", baris(rugi, "Laba (rugi) bersih"), labaPeriode);
+  const bagian = ["Jumlah pendapatan", "Jumlah HPP", "Jumlah beban"].map((n) => baris(rugi, n));
+  sama("laba rugi: pendapatan - HPP - beban", bagian[0].sub(bagian[1]).sub(bagian[2]), labaPeriode);
+  sama("laba rugi: rincian = jumlah", jumlahRincian(rugi), bagian[0].add(bagian[1]).add(bagian[2]));
+  const neraca = await lapor("akuntansi", "neraca", ctx, db);
+  sama("neraca: aset", baris(neraca, "Jumlah aset"), aset);
+  sama("neraca: kewajiban dan ekuitas", baris(neraca, "Jumlah kewajiban dan ekuitas"), aset);
+  sama("neraca: rincian = jumlah", jumlahRincian(neraca), aset.mul(2));
+  for (const r of [rugi, neraca])
+    if (new Set(r.rows.map((x) => x.id)).size !== r.rows.length) beda.push("ada baris dengan pengenal kembar");
+  if (neraca.rows.some((r) => r.id === "SELISIH")) beda.push("neraca: ada baris selisih");
+  const lajur = await lapor("akuntansi", "neraca-lajur", ctx, db);
+  for (const k of ["Neraca saldo", "Penyesuaian", "Disesuaikan", "Laba rugi", "Neraca"])
+    sama(`neraca lajur: ${k} debit = kredit`, lajur.total[`${k} debit`], lajur.total[`${k} kredit`]);
+  const laba = lajur.baris.at(-1);
+  if (laba)
+    sama("neraca lajur: laba bersih", new D(laba["Laba rugi debit"]!).sub(laba["Laba rugi kredit"]!), labaSemua);
+  return beda;
+}
+
 const STATUS: Record<string, RegExp> = {
   WAITING: /^Belum /,
   PARTIAL: / sebagian$/,

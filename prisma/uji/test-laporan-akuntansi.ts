@@ -9,8 +9,8 @@ import { parseManual, postManual } from "../../src/lib/accounting/manual-journal
 import { localDate, startOfLocalDay } from "../../src/lib/core/dates";
 import { prisma } from "../../src/lib/core/prisma";
 import { addDays } from "../../src/lib/stock/stock-card";
-import { bukuTidakCocok, kasJurnalTidakCocok, konteks, lapor } from "./periksa-laporan";
-import { siapkanKeuangan } from "./uji-keuangan-data";
+import { bukuTidakCocok, kasJurnalTidakCocok, konteks, labaNeracaTidakCocok, lapor } from "./periksa-laporan";
+import { beli, jual, siapkanKeuangan } from "./uji-keuangan-data";
 import { bersihkan, cek, hitung, tx } from "./uji-stok-data";
 
 const P = "UJILA";
@@ -209,6 +209,33 @@ async function main() {
     "-BEBAN",
   );
 
+  console.log("\n== Laba rugi, neraca, neraca lajur ==");
+  await beli(d, A, "20000", null, h(2)); // 10 pcs @ 2.000, hutang
+  await jual(d, A, "50000", "50000", h(1)); // tunai, HPP 20.000
+  const LR = ["Perkiraan", "Jumlah"];
+  cek(
+    "laba rugi: 150.000,5 - 20.000 - 40.000",
+    await isi("laba-rugi", h(5), ini, LR),
+    "Pendapatan/-, Pendapatan lain/100000.5, ITEM_JUAL/50000, Jumlah pendapatan/150000.5, HPP/-, ITEM_HPP/20000, Jumlah HPP/20000, Laba (rugi) kotor/130000.5, Beban/-, Beban listrik/40000, Jumlah beban/40000, Laba (rugi) bersih/90000.5",
+  );
+  cek(
+    "neraca hari ini: 1.010.000,5 di kedua sisi",
+    await isi("neraca", ini, ini, LR),
+    "Aset/-, Rekening/460000, BELI_TUNAI/500000.5, JUAL_TUNAI/50000, Jumlah aset/1010000.5, Kewajiban/-, BELI_KREDIT/20000, Jumlah kewajiban/20000, Ekuitas/-, Modal/900000, Laba (rugi) tahun berjalan/90000.5, Jumlah ekuitas/990000.5, Jumlah kewajiban dan ekuitas/1010000.5",
+  );
+  const pasangan = (...k: string[]) => k.flatMap((x) => [`${x} debit`, `${x} kredit`]);
+  const lajur = (
+    await isi("neraca-lajur", h(5), h(1), [
+      "Perkiraan",
+      ...pasangan("Neraca saldo", "Penyesuaian", "Disesuaikan", "Laba rugi", "Neraca"),
+    ])
+  ).split(", ");
+  cek(
+    "neraca lajur sampai kemarin: penyesuaian beban 5.000, rugi 124.999,5",
+    lajur.filter((x) => /Beban|Modal|Rugi|JUAL_TUNAI/.test(x)).join(", "),
+    "Beban listrik/250000/0/5000/0/255000/0/255000/0/0/0, Modal/0/900000/0/5000/0/905000/0/0/0/905000, JUAL_TUNAI/50000/0/0/0/50000/0/0/0/50000/0, Rugi bersih/0/0/0/0/0/0/0/124999.5/124999.5/0",
+  );
+
   // tanggal dokumen yang tadi digeser langsung di database dikembalikan supaya sama dengan jurnalnya
   await prisma.cashTransaction.update({ where: { id: pindah.id }, data: { date: startOfLocalDay(h(1), TZ)! } });
   for (const [nama, c, dari, sampai] of [
@@ -241,6 +268,24 @@ async function main() {
             c.map((x) => x.ctx.branch.id),
             dari,
             ini,
+          ),
+        )
+      ).join("; "),
+      "",
+    );
+  for (const [nama, c, dari, sampai] of [
+    ["cabang A", [A], h(5), ini],
+    ["semua cabang", [A, B], h(1), ini],
+    ["sampai kemarin", [A, B], h(5), h(1)],
+  ] as const)
+    cek(
+      `${nama}: laba rugi, neraca, neraca lajur = jurnal`,
+      (
+        await labaNeracaTidakCocok(
+          await konteks(
+            c.map((x) => x.ctx.branch.id),
+            dari,
+            sampai,
           ),
         )
       ).join("; "),

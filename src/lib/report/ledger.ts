@@ -33,6 +33,15 @@ const accountWhere = (v: string) =>
     ? sql`${contains(v, sql`a."code"`, sql`a."name"`)} AND (a."code" = ${v} OR NOT EXISTS (SELECT 1 FROM "Account" q WHERE q."code" = ${v}))`
     : none;
 
+/** Buku besar satu akun dengan cabang dan tanggal yang sama. */
+export const ledgerLink = (ctx: ReportCtx, code: string, from = ctx.from) =>
+  `/laporan/akuntansi/buku-besar?${new URLSearchParams({
+    dari: from,
+    sampai: ctx.to,
+    cabang: ctx.branches.length > 1 ? "semua" : String(ctx.branches[0]?.id ?? ""),
+    akun: code,
+  })}`;
+
 const ledger = sqlReport({
   slug: "buku-besar",
   title: "Buku Besar",
@@ -125,12 +134,7 @@ const trial = sqlReport({
   note: "Perkiraan tanpa saldo dan tanpa mutasi tidak tampil. Jumlah debit dan kredit tiap pasang kolom harus sama.",
   order: sql`t."code", t."id"`,
   row: (r, ctx) => ({
-    href: `/laporan/akuntansi/buku-besar?${new URLSearchParams({
-      dari: ctx.from,
-      sampai: ctx.to,
-      cabang: ctx.branches.length > 1 ? "semua" : String(ctx.branches[0]?.id ?? ""),
-      akun: String(r.code),
-    })}`,
+    href: ledgerLink(ctx, String(r.code)),
   }),
   query: ({ values: v, ...ctx }) => sql`
     SELECT x.*, GREATEST(x."open", 0) AS "openDebit", GREATEST(-x."open", 0) AS "openCredit", GREATEST(x."end", 0) AS "endDebit", GREATEST(-x."end", 0) AS "endCredit"

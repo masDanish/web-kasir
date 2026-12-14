@@ -6,6 +6,7 @@ import { LEDGER_REPORTS } from "./ledger";
 import { MASTER_REPORTS } from "./master";
 import { SALES_MONEY_REPORTS } from "./sales-money";
 import { SALES_SUMMARY_REPORTS } from "./sales-summary";
+import { STATEMENT_REPORTS } from "./statements";
 import { STOCK_DOC_REPORTS } from "./stock-docs";
 import { SERIAL_REPORTS } from "./stock-serials";
 import type { ReportGroup } from "./types";
@@ -50,9 +51,10 @@ export const REPORT_GROUPS: ReportGroup[] = [
   {
     slug: "akuntansi",
     title: "Laporan Akuntansi",
-    description: "Daftar perkiraan, kas masuk, kas keluar, transfer kas, jurnal, buku besar, dan neraca saldo.",
+    description:
+      "Daftar perkiraan, kas masuk, kas keluar, transfer kas, jurnal, buku besar, neraca saldo, neraca lajur, laba rugi, dan neraca.",
     permission: "lapakuntansi.view",
-    reports: [...BOOK_REPORTS, ...LEDGER_REPORTS],
+    reports: [...BOOK_REPORTS, ...LEDGER_REPORTS, ...STATEMENT_REPORTS],
   },
 ];
 

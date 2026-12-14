@@ -8,7 +8,7 @@ import { checkPeriod, closeMonth, closeYear, closingPlan, reopenPeriod } from ".
 import { reverseJournal } from "../../src/lib/accounting/journal";
 import { prisma } from "../../src/lib/core/prisma";
 import { voidInvoice } from "../../src/lib/purchase/purchase-invoice";
-import { bukuTidakCocok, konteks, lapor } from "./periksa-laporan";
+import { bukuTidakCocok, konteks, labaNeracaTidakCocok, lapor } from "./periksa-laporan";
 import { beli, jual, siapkanKeuangan } from "./uji-keuangan-data";
 import { bersihkan, cek, hitung, tolak, tx } from "./uji-stok-data";
 
@@ -138,6 +138,30 @@ async function main() {
           };
           cek("neraca saldo sesudah tutup tahun", await laba({}), "0,0 0,0");
           cek("neraca saldo tanpa jurnal tutup tahun", await laba({ tutup: "sebelum" }), "0,50000 20000,0");
+          cek(
+            "laba rugi, neraca, dan neraca lajur setahun = jurnal",
+            (await labaNeracaTidakCocok(tahun, t)).join("; "),
+            "",
+          );
+          const isiNeraca = async (dari: string, sampai: string, slug: string, pola: RegExp) =>
+            (await lapor("akuntansi", slug, await konteks([A], dari, sampai), t)).baris
+              .filter((r) => pola.test(r.Perkiraan!))
+              .map((r) => `${r.Perkiraan} ${Number(r.Jumlah)}`)
+              .join(", ");
+          cek(
+            "laba rugi tetap terbaca sesudah tutup tahun",
+            await isiNeraca(`${Y}-01-01`, `${Y}-12-31`, "laba-rugi", /rugi/),
+            "Laba (rugi) kotor 30000, Laba (rugi) bersih 26000",
+          );
+          cek(
+            "neraca 30 Desember: laba berjalan; 31 Desember: laba ditahan; tahun berikutnya: keduanya",
+            [
+              await isiNeraca(`${Y}-12-30`, `${Y}-12-30`, "neraca", /rugi|LABATAHAN/),
+              await isiNeraca(`${Y}-12-31`, `${Y}-12-31`, "neraca", /rugi|LABATAHAN/),
+              await isiNeraca(`${Y + 1}-01-31`, `${Y + 1}-01-31`, "neraca", /rugi|LABATAHAN/),
+            ].join(" | "),
+            "Laba (rugi) tahun berjalan 30000 | LABATAHAN 26000 | LABATAHAN 26000, Laba (rugi) tahun berjalan -900",
+          );
           cek("neraca saldo dan buku besar setahun = jurnal", (await bukuTidakCocok(tahun, t)).join("; "), "");
           cek(
             "awal tahun berikutnya: laba rugi nol, laba ditahan 26.000",
@@ -174,6 +198,12 @@ async function main() {
 
           await tolak("buka bukan periode terakhir", () => reopenPeriod(t, u, `${Y}-11`), `(${Y}-12)`);
           await reopenPeriod(t, u, `${Y}-12`);
+          cek(
+            "tahun lalu belum ditutup: labanya baris tersendiri di neraca",
+            await isiNeraca(`${Y + 1}-01-31`, `${Y + 1}-01-31`, "neraca", /rugi|LABATAHAN/),
+            "Laba (rugi) belum ditutup dari tahun lalu 26000, Laba (rugi) tahun berjalan -900",
+          );
+          cek("laporan sesudah dibuka lagi = jurnal", (await labaNeracaTidakCocok(tahun, t)).join("; "), "");
           cek(
             "buka tahun: laba rugi kembali",
             `${await saldo(c.akun.LABATAHAN)} ${await saldo(c.akun.ITEM_JUAL)} ${baris(await stok(`${Y}-12`))}`,
