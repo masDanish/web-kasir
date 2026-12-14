@@ -22,13 +22,13 @@ Aplikasi kasir (POS) dan manajemen toko berbasis web untuk usaha dengan beberapa
 
 ## Tampilan
 
-Gambar di bawah adalah pratinjau ilustrasi yang mengikuti desain aplikasi, dengan data contoh. Bukan tangkapan layar asli.
+Tangkapan layar aplikasi dengan data contoh.
 
 ![Halaman login](docs/images/login.png)
 
 ![Dashboard](docs/images/dashboard.png)
 
-![Daftar supplier](docs/images/master.png)
+![Daftar item](docs/images/master.png)
 
 Setiap modul master memakai pola yang sama:
 
