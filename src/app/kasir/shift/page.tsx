@@ -1,4 +1,5 @@
-import { DetailLink, EmptyRow, Pager } from "@/components/list-parts";
+import { DetailLink, EmptyRow } from "@/components/list-parts";
+import { Pager } from "@/components/pager";
 import { rp, selisihText, waktu } from "@/lib/core/format";
 import { Suspense } from "react";
 import { ActionForm } from "@/components/action-form";
@@ -27,7 +28,7 @@ async function Isi({ searchParams }: { searchParams: SP }) {
 
   const where = { branchId: branch.id, ...(seeAll ? {} : { userId: user.id }) };
   const total = await prisma.cashierShift.count({ where });
-  const info = pageInfo(total, page);
+  const info = await pageInfo(total, page);
   const rows = await prisma.cashierShift.findMany({
     where,
     include: { user: { select: { username: true } } },

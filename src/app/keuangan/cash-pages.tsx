@@ -1,6 +1,7 @@
 // Isi halaman daftar, formulir, dan rincian yang sama untuk kas masuk, kas keluar, dan transfer kas.
 import Link from "next/link";
-import { DetailLink, EmptyRow, Fact, Info, Pager, SearchForm } from "@/components/list-parts";
+import { DetailLink, EmptyRow, Fact, Info, SearchForm } from "@/components/list-parts";
+import { Pager } from "@/components/pager";
 import { rp, tanggal, waktu } from "@/lib/core/format";
 import { notFound } from "next/navigation";
 import { ArrowLeft, NotebookPen } from "lucide-react";
@@ -43,7 +44,7 @@ export async function CashList({ type, searchParams }: { type: CashType; searchP
       : {}),
   };
   const total = await prisma.cashTransaction.count({ where });
-  const info = pageInfo(total, page);
+  const info = await pageInfo(total, page);
   const rows = await prisma.cashTransaction.findMany({
     where,
     orderBy: { id: "desc" },

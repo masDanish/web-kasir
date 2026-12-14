@@ -1,6 +1,7 @@
 // Isi halaman daftar, formulir, dan rincian yang sama untuk saldo awal hutang dan piutang.
 import Link from "next/link";
-import { DetailLink, EmptyRow, Fact, Info, Pager, SearchForm } from "@/components/list-parts";
+import { DetailLink, EmptyRow, Fact, Info, SearchForm } from "@/components/list-parts";
+import { Pager } from "@/components/pager";
 import { rp, tanggal, waktu } from "@/lib/core/format";
 import { notFound } from "next/navigation";
 import { ArrowLeft, NotebookPen, Wallet } from "lucide-react";
@@ -44,7 +45,7 @@ export async function DebtList({ side, searchParams }: { side: Side; searchParam
       : {}),
   };
   const total = await prisma.document.count({ where });
-  const info = pageInfo(total, page);
+  const info = await pageInfo(total, page);
   const rows = await prisma.document.findMany({
     where,
     orderBy: { id: "desc" },

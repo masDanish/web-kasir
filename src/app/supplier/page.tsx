@@ -30,7 +30,7 @@ export async function Isi({ searchParams, formOnly = false }: { searchParams: SP
     : {};
 
   const total = await prisma.supplier.count({ where });
-  const info = pageInfo(total, page);
+  const info = await pageInfo(total, page);
   const rows = await prisma.supplier.findMany({
     where,
     orderBy: [{ name: "asc" }, { id: "asc" }],

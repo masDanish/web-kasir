@@ -1,6 +1,7 @@
 // Isi halaman daftar, pembayaran baru, dan rincian yang sama untuk hutang dan piutang.
 import Link from "next/link";
-import { DetailLink, EmptyRow, Fact, Info, Pager, SearchForm } from "@/components/list-parts";
+import { DetailLink, EmptyRow, Fact, Info, SearchForm } from "@/components/list-parts";
+import { Pager } from "@/components/pager";
 import { rp, tanggal, waktu } from "@/lib/core/format";
 import { notFound } from "next/navigation";
 import { ArrowLeft, NotebookPen } from "lucide-react";
@@ -54,7 +55,7 @@ export async function SettlementList({ side, searchParams }: { side: Side; searc
       : {}),
   };
   const total = await prisma.payment.count({ where });
-  const info = pageInfo(total, page);
+  const info = await pageInfo(total, page);
   const rows = await prisma.payment.findMany({
     where,
     orderBy: { id: "desc" },

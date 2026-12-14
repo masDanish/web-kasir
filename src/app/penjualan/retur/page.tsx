@@ -1,4 +1,5 @@
-import { DetailLink, EmptyRow, Pager, SearchForm } from "@/components/list-parts";
+import { DetailLink, EmptyRow, SearchForm } from "@/components/list-parts";
+import { Pager } from "@/components/pager";
 import { rp, tanggal } from "@/lib/core/format";
 import { Suspense } from "react";
 import { AppShell } from "@/components/app-shell";
@@ -19,7 +20,7 @@ async function Isi({ searchParams }: { searchParams: SP }) {
     ...(q ? { OR: [{ number: like }, { customer: { name: like } }, { source: { number: like } }] } : {}),
   };
   const total = await prisma.document.count({ where });
-  const info = pageInfo(total, page);
+  const info = await pageInfo(total, page);
   const rows = await prisma.document.findMany({
     where,
     orderBy: { id: "desc" },

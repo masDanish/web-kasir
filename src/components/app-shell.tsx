@@ -4,6 +4,7 @@ import { iconOf, NAVIGATION } from "@/components/navigation";
 import { Suspense } from "react";
 import { Building2, LogOut } from "lucide-react";
 import { logout } from "@/app/login/actions";
+import { readGeneral } from "@/lib/core/app-settings";
 import { requireBranch } from "@/lib/core/auth";
 import { FreshPage } from "@/components/fresh-page";
 import { MobileNavButton } from "@/components/mobile-nav";
@@ -22,6 +23,7 @@ type ShellProps = {
 
 async function AppShellInner({ children, active = "/", title, description, actions }: ShellProps) {
   const { user, branch } = await requireBranch();
+  const { appName } = await readGeneral();
   const permissions = user.role.permissions;
   const icon = iconOf(active);
   const canSee = (permission?: string) => !permission || permissions.includes("*") || permissions.includes(permission);
@@ -38,14 +40,13 @@ async function AppShellInner({ children, active = "/", title, description, actio
 
   return (
     <div className="ipos-shell">
+      <title>{`${title ?? "Dashboard"} | ${appName}`}</title>
       <aside className="ipos-sidebar" id="ipos-sidebar">
         <Link href="/" className="ipos-brand">
           <span className="ipos-brand-mark">
             <Building2 size={18} strokeWidth={2.2} />
           </span>
-          <span>
-            iPos <b>Web</b>
-          </span>
+          <span className="ipos-brand-name">{appName}</span>
         </Link>
         <nav className="ipos-nav">
           <SidebarNav groups={groups} active={active} />
@@ -56,7 +57,7 @@ async function AppShellInner({ children, active = "/", title, description, actio
           <div className="ipos-topbar-left">
             <MobileNavButton />
             <div className="ipos-breadcrumb">
-              iPos Web <span>/</span> {title ?? "Dashboard"}
+              {appName} <span>/</span> {title ?? "Dashboard"}
             </div>
           </div>
           <div className="ipos-topbar-right">
@@ -93,7 +94,7 @@ async function AppShellInner({ children, active = "/", title, description, actio
           )}
           <FreshPage>{children}</FreshPage>
         </main>
-        <footer className="ipos-footer">iPos Web · Sistem Informasi Penjualan & Persediaan</footer>
+        <footer className="ipos-footer">{appName} · Sistem Informasi Penjualan & Persediaan</footer>
       </div>
     </div>
   );

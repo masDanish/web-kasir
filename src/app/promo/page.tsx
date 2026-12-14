@@ -28,7 +28,7 @@ async function Isi({ searchParams }: { searchParams: SP }) {
   const { q, page } = readParams(sp);
   const where = q ? { name: { contains: q, mode: "insensitive" as const } } : {};
   const total = await prisma.promo.count({ where });
-  const info = pageInfo(total, page);
+  const info = await pageInfo(total, page);
   const rows = await prisma.promo.findMany({
     where,
     include: { _count: { select: { items: true } } },

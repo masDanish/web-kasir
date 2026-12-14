@@ -29,7 +29,7 @@ export async function SimpleMaster({
   const canDelete = can(perms, `${cfg.permission}.delete`);
   const { q, page } = readParams(await searchParams);
   const total = await countSimple(model, q);
-  const info = pageInfo(total, page);
+  const info = await pageInfo(total, page);
   const rows = await listSimple(model, q, info.skip, info.take);
 
   return (

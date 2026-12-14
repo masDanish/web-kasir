@@ -1,7 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { ChevronLeft, ChevronRight, Eye, Inbox, RotateCcw, Search, SearchX } from "lucide-react";
-import { PAGE_SIZE } from "@/lib/core/paging";
+import { Eye, Inbox, RotateCcw, Search, SearchX } from "lucide-react";
 
 /** Kotak cari seragam di atas daftar. `children` = saringan tambahan, mis. pilihan status. */
 export function SearchForm({
@@ -77,55 +76,6 @@ export function DetailLink({ href, name }: { href: string; name?: string }) {
     <Link href={href} className="ipos-link-chip" aria-label={name ? `Rincian ${name}` : undefined}>
       <Eye size={14} /> Rincian
     </Link>
-  );
-}
-
-/** Kaki daftar: posisi data dan tombol pindah halaman. */
-export function Pager({
-  current,
-  pages,
-  total,
-  link,
-  pageSize = PAGE_SIZE,
-}: {
-  current: number;
-  pages: number;
-  total: number;
-  link: (page: number) => string;
-  pageSize?: number;
-}) {
-  if (total === 0) return null;
-  const from = (current - 1) * pageSize + 1;
-  const to = Math.min(current * pageSize, total);
-  const prev = (
-    <>
-      <ChevronLeft size={14} /> Sebelumnya
-    </>
-  );
-  const next = (
-    <>
-      Berikutnya <ChevronRight size={14} />
-    </>
-  );
-  return (
-    <nav className="ipos-table-pagination" aria-label="Halaman">
-      <span>
-        Menampilkan{" "}
-        <strong>
-          {from}–{to}
-        </strong>{" "}
-        dari <strong>{total.toLocaleString("id-ID")}</strong> data
-      </span>
-      {pages > 1 && (
-        <div className="flex flex-wrap items-center gap-2">
-          {current > 1 ? <Link href={link(current - 1)}>{prev}</Link> : <span aria-disabled="true">{prev}</span>}
-          <span>
-            Halaman <strong>{current}</strong> dari <strong>{pages}</strong>
-          </span>
-          {current < pages ? <Link href={link(current + 1)}>{next}</Link> : <span aria-disabled="true">{next}</span>}
-        </div>
-      )}
-    </nav>
   );
 }
 

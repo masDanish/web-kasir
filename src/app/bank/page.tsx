@@ -24,7 +24,7 @@ export async function Isi({ searchParams, formOnly = false }: { searchParams: SP
   if (formOnly) await requirePermission(edit ? "bank.update" : "bank.create");
   const where = q ? { name: { contains: q, mode: "insensitive" as const } } : {};
   const total = await prisma.bank.count({ where });
-  const info = pageInfo(total, page);
+  const info = await pageInfo(total, page);
   const rows = await prisma.bank.findMany({
     where,
     include: { debitAccount: true, creditAccount: true },

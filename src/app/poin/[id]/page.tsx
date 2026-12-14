@@ -6,7 +6,8 @@ import { ArrowLeft, Gift } from "lucide-react";
 import { ActionForm } from "@/components/action-form";
 import { AppShell } from "@/components/app-shell";
 import { Field, inputClass } from "@/components/field";
-import { EmptyRow, Fact, Info, Pager } from "@/components/list-parts";
+import { EmptyRow, Fact, Info } from "@/components/list-parts";
+import { Pager } from "@/components/pager";
 import { Skeleton } from "@/components/skeleton";
 import { can, requirePermission } from "@/lib/core/auth";
 import { waktu } from "@/lib/core/format";
@@ -38,7 +39,7 @@ async function Isi({ params, searchParams }: { params: Params; searchParams: SP 
   const where = { customerId: id };
   const balance = await pointBalance(prisma, id);
   const total = await prisma.pointMovement.count({ where });
-  const info = pageInfo(total, page);
+  const info = await pageInfo(total, page);
   const rows = await prisma.pointMovement.findMany({
     where,
     orderBy: { id: "desc" },

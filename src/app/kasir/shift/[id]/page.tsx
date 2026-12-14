@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { Fact, Info, Pager } from "@/components/list-parts";
+import { Fact, Info } from "@/components/list-parts";
+import { Pager } from "@/components/pager";
 import { rp, selisihText, waktu } from "@/lib/core/format";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -28,7 +29,7 @@ async function Isi({ params, searchParams }: { params: Params; searchParams: SP 
   const s = await shiftSummary(prisma, shift.id);
   const where = { shiftId: shift.id, type: "POS_SALE" as const, status: { not: "DRAFT" as const } };
   const count = await prisma.document.count({ where });
-  const info = pageInfo(count, readParams(await searchParams).page);
+  const info = await pageInfo(count, readParams(await searchParams).page);
   const notes = await prisma.document.findMany({
     where,
     include: noteInclude,

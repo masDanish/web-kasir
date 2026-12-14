@@ -27,7 +27,7 @@ export async function Isi({ searchParams, formOnly = false }: { searchParams: SP
   const where = q ? { OR: [{ code: like(q) }, { name: like(q) }] } : {};
 
   const total = await prisma.account.count({ where });
-  const info = pageInfo(total, page);
+  const info = await pageInfo(total, page);
   const rows = await prisma.account.findMany({
     where,
     include: { parent: true },

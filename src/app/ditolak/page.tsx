@@ -1,4 +1,7 @@
+import type { Metadata } from "next";
 import Link from "next/link";
+export const metadata: Metadata = { title: "Akses ditolak" };
+
 export default function Page() {
   return (
     <main className="min-h-screen flex items-center justify-center p-5" style={{ background: "var(--background)" }}>

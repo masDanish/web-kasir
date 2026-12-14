@@ -2,7 +2,8 @@ import Link from "next/link";
 import { RotateCcw, Search } from "lucide-react";
 import { AddLink } from "@/components/page-intro";
 import { rp, tanggal } from "@/lib/core/format";
-import { DetailLink, EmptyRow, Pager } from "@/components/list-parts";
+import { DetailLink, EmptyRow } from "@/components/list-parts";
+import { Pager } from "@/components/pager";
 import { Skeleton } from "@/components/skeleton";
 import { Suspense } from "react";
 import { AppShell } from "@/components/app-shell";
@@ -42,7 +43,7 @@ async function Isi({ searchParams }: { searchParams: SP }) {
     ...(q ? { OR: [{ number: like(q) }, { refNo: like(q) }, { note: like(q) }] } : {}),
   };
   const total = await prisma.journal.count({ where });
-  const info = pageInfo(total, page);
+  const info = await pageInfo(total, page);
   const rows = await prisma.journal.findMany({
     where,
     include: { lines: { select: { debit: true } } },

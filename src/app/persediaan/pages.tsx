@@ -1,6 +1,7 @@
 // Isi halaman daftar, rincian, dan formulir yang sama untuk item masuk, item keluar, dan transfer.
 import Link from "next/link";
-import { DetailLink, EmptyRow, Fact, Info, Pager, SearchForm, Serials } from "@/components/list-parts";
+import { DetailLink, EmptyRow, Fact, Info, SearchForm, Serials } from "@/components/list-parts";
+import { Pager } from "@/components/pager";
 import { rp, tanggal, waktu } from "@/lib/core/format";
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft, NotebookPen, Pencil } from "lucide-react";
@@ -84,7 +85,7 @@ export async function DocList({
     ],
   };
   const total = await prisma.stockDocument.count({ where });
-  const info = pageInfo(total, page);
+  const info = await pageInfo(total, page);
   const rows = await prisma.stockDocument.findMany({
     where,
     orderBy: { id: "desc" },

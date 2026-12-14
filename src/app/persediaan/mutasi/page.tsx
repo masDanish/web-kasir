@@ -39,7 +39,7 @@ async function Isi({ searchParams }: { searchParams: ReportSP }) {
   const period = { from: start(dari)!, toExclusive: next(sampai)! };
 
   const total = await totalMutation(prisma, read.filter, period);
-  const pages = pageOf(total.n, read);
+  const pages = await pageOf(total.n, read);
   const rows = await listMutation(prisma, read.filter, period, pages);
   const card = can(user.role.permissions, "item.view") && !read.print;
   const cardLink = (code: string) =>

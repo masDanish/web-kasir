@@ -15,7 +15,6 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "iPos Web | Sistem Penjualan & Persediaan",
   description: "Sistem informasi penjualan, persediaan, dan akuntansi.",
 };
 

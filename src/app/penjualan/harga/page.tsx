@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { RotateCcw, Search } from "lucide-react";
-import { EmptyRow, Pager } from "@/components/list-parts";
+import { EmptyRow } from "@/components/list-parts";
+import { Pager } from "@/components/pager";
 import { rp, tanggal } from "@/lib/core/format";
 import { Suspense } from "react";
 import { AppShell } from "@/components/app-shell";
@@ -49,7 +50,7 @@ async function Isi({ searchParams }: { searchParams: SP }) {
         : {}),
   };
   const total = await prisma.documentLine.count({ where });
-  const info = pageInfo(total, page);
+  const info = await pageInfo(total, page);
   const rows = await prisma.documentLine.findMany({
     where,
     orderBy: [{ document: { date: "desc" } }, { id: "desc" }],

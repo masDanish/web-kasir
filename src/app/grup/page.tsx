@@ -24,7 +24,7 @@ export async function Isi({ searchParams, formOnly = false }: { searchParams: SP
   if (formOnly) await requirePermission(edit ? "grup.update" : "grup.create");
   const where = q ? { name: { contains: q, mode: "insensitive" as const } } : {};
   const total = await prisma.customerGroup.count({ where });
-  const info = pageInfo(total, page);
+  const info = await pageInfo(total, page);
   const rows = await prisma.customerGroup.findMany({
     where,
     include: { _count: { select: { customers: true } } },

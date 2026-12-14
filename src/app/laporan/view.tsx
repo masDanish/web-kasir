@@ -1,7 +1,8 @@
 // Tampilan satu laporan: saringan, tabel layar, dan cetakan A4.
 import Link from "next/link";
 import { ArrowLeft, Download, Printer, RotateCcw, Search } from "lucide-react";
-import { EmptyRow, Pager } from "@/components/list-parts";
+import { EmptyRow } from "@/components/list-parts";
+import { Pager } from "@/components/pager";
 import { PrintButton } from "@/components/print-button";
 import { reportCss } from "@/components/report";
 import { waktu } from "@/lib/core/format";

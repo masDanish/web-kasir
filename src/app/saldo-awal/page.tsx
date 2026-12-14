@@ -1,4 +1,5 @@
-import { DetailLink, EmptyRow, Pager, SearchForm } from "@/components/list-parts";
+import { DetailLink, EmptyRow, SearchForm } from "@/components/list-parts";
+import { Pager } from "@/components/pager";
 import { StatusBadge } from "@/components/status-badge";
 import { AddLink } from "@/components/page-intro";
 import { rp, tanggal } from "@/lib/core/format";
@@ -22,7 +23,7 @@ async function Isi({ searchParams }: { searchParams: SP }) {
     ...(q ? { number: { contains: q, mode: "insensitive" as const } } : {}),
   };
   const total = await prisma.stockDocument.count({ where });
-  const info = pageInfo(total, page);
+  const info = await pageInfo(total, page);
   const rows = await prisma.stockDocument.findMany({
     where,
     include: { toWarehouse: true, lines: { select: { qty: true, cost: true } } },

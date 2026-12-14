@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { AppShell } from "@/components/app-shell";
-import { DetailLink, EmptyRow, Pager, SearchForm } from "@/components/list-parts";
+import { DetailLink, EmptyRow, SearchForm } from "@/components/list-parts";
+import { Pager } from "@/components/pager";
 import { AddLink } from "@/components/page-intro";
 import { Skeleton } from "@/components/skeleton";
 import type { Prisma } from "@/generated/prisma/client";
@@ -27,7 +28,7 @@ async function Isi({ searchParams }: { searchParams: SP }) {
     }),
   };
   const total = await prisma.stockDocument.count({ where });
-  const info = pageInfo(total, page);
+  const info = await pageInfo(total, page);
   const rows = await prisma.stockDocument.findMany({
     where,
     orderBy: { id: "desc" },

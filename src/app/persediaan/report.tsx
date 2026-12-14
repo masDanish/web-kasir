@@ -1,7 +1,8 @@
 // Kerangka laporan persediaan: saringan, tabel layar dan cetak, serta halaman. Dipakai stok minimum dan mutasi stok.
 import Link from "next/link";
 import { Printer, RotateCcw, Search } from "lucide-react";
-import { EmptyRow, Pager } from "@/components/list-parts";
+import { EmptyRow } from "@/components/list-parts";
+import { Pager } from "@/components/pager";
 import { waktu } from "@/lib/core/format";
 import { PrintButton } from "@/components/print-button";
 import { reportCss } from "@/components/report";
@@ -54,9 +55,9 @@ export async function readFilter(branchId: number, sp: Awaited<ReportSP>, transi
 }
 type Read = Awaited<ReturnType<typeof readFilter>>;
 
-/** Halaman layar 20 baris; cetakan memuat semuanya sampai batas. */
-export const pageOf = (total: number, r: Read) =>
-  r.print ? { current: 1, pages: 1, skip: 0, take: PRINT_LIMIT } : pageInfo(total, r.page);
+/** Halaman layar mengikuti Pengaturan Umum; cetakan memuat semuanya sampai batas. */
+export const pageOf = async (total: number, r: Read) =>
+  r.print ? { current: 1, pages: 1, skip: 0, take: PRINT_LIMIT } : await pageInfo(total, r.page);
 
 type Column = { header: string; num?: boolean };
 export async function ReportView({

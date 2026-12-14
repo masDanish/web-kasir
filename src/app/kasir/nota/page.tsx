@@ -1,4 +1,5 @@
-import { Pager, SearchForm } from "@/components/list-parts";
+import { SearchForm } from "@/components/list-parts";
+import { Pager } from "@/components/pager";
 import { Suspense } from "react";
 import { AppShell } from "@/components/app-shell";
 import { Skeleton } from "@/components/skeleton";
@@ -26,7 +27,7 @@ async function Isi({ searchParams }: { searchParams: SP }) {
       : {}),
   };
   const total = await prisma.document.count({ where });
-  const info = pageInfo(total, page);
+  const info = await pageInfo(total, page);
   const rows = await prisma.document.findMany({
     where,
     include: noteInclude,

@@ -32,7 +32,7 @@ async function Isi({ searchParams }: { searchParams: SP }) {
   const saved = sp.saved === "1";
 
   const total = await countItems(q);
-  const info = pageInfo(total, page);
+  const info = await pageInfo(total, page);
   const ids = await pageItemIds(q, info.skip, info.take);
   const found = await prisma.item.findMany({
     where: { id: { in: ids } },

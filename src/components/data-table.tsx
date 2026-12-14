@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { Pager, SearchForm } from "@/components/list-parts";
+import { SearchForm } from "@/components/list-parts";
+import { Pager } from "@/components/pager";
 import type { ReactNode } from "react";
 import { PageIntro } from "@/components/page-intro";
 import { ClipboardList, Printer } from "lucide-react";

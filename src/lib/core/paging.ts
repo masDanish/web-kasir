@@ -1,4 +1,4 @@
-export const PAGE_SIZE = 20;
+import { readGeneral } from "./app-settings";
 
 type Raw = string | string[] | undefined;
 export type SP = Promise<{ q?: Raw; page?: Raw; edit?: Raw }>;
@@ -16,9 +16,10 @@ export function readParams(sp: { q?: Raw; page?: Raw; edit?: Raw }) {
   return { q, page, edit };
 }
 
-// total dihitung dulu di database, lalu halaman dijepit agar tidak melewati batas
-export function pageInfo(total: number, page: number) {
-  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+// total dihitung dulu di database, lalu halaman dijepit agar tidak melewati batas. Baris per halaman dari Pengaturan Umum.
+export async function pageInfo(total: number, page: number) {
+  const { pageSize } = await readGeneral();
+  const pages = Math.max(1, Math.ceil(total / pageSize));
   const current = Math.min(page, pages);
-  return { pages, current, skip: (current - 1) * PAGE_SIZE, take: PAGE_SIZE };
+  return { pages, current, skip: (current - 1) * pageSize, take: pageSize };
 }

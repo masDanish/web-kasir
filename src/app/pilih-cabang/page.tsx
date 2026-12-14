@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { Skeleton } from "@/components/skeleton";
 import { Suspense } from "react";
 import { requireSession } from "@/lib/core/auth";
@@ -24,6 +25,8 @@ async function Daftar() {
     </form>
   );
 }
+export const metadata: Metadata = { title: "Pilih cabang" };
+
 export default function Page() {
   return (
     <main className="min-h-screen flex items-center justify-center p-5" style={{ background: "var(--background)" }}>

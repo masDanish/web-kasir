@@ -55,6 +55,7 @@ import {
   ShoppingBasket,
   ShoppingCart,
   SlidersHorizontal,
+  SlidersVertical,
   Sparkles,
   Tag,
   TrendingUp,
@@ -141,6 +142,7 @@ const ICONS = {
   role: ShieldCheck,
   company: Building2,
   transactionNumber: Hash,
+  general: SlidersVertical,
 } satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof ICONS;
