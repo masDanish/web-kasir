@@ -1,4 +1,5 @@
-// Data contoh untuk mencoba kasir, pembelian, penjualan, persediaan, dan keuangan. Aman diulang: yang sudah ada tidak diubah dan stok tidak ditambah lagi.
+// Data contoh untuk mencoba kasir, pembelian, penjualan, persediaan, keuangan, dan laporan. Aman diulang: yang sudah ada tidak diubah
+// (kecuali supplier utama item contoh yang masih kosong) dan stok tidak ditambah lagi.
 //   npx tsx prisma/data-contoh.ts
 // Semua kode berawalan "CTH" (akun memakai kode angka). Hanya untuk database lokal.
 import "dotenv/config";
@@ -359,6 +360,17 @@ async function main() {
       },
     });
     id[b.kode] = item.id;
+  }
+  // supplier utama, dipakai Laporan Penjualan per Supplier; barang lain sengaja dibiarkan tanpa supplier
+  for (const [code, kode] of [
+    ["CTHV1", ["CTH001", "CTH002", "CTH003"]],
+    ["CTHV2", ["CTH004", "CTH005", "CTH006", "CTH007", "CTH008", "CTH009", "CTH010"]],
+  ] as const) {
+    const supplier = await prisma.supplier.findUniqueOrThrow({ where: { code } });
+    await prisma.item.updateMany({
+      where: { code: { in: [...kode] }, supplierId: null },
+      data: { supplierId: supplier.id },
+    });
   }
   await prisma.assemblyPart.createMany({
     data: [
