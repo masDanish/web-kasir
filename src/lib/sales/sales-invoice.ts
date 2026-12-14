@@ -2,7 +2,7 @@
 // Aturan sementara (belum terverifikasi di iPOS): satu faktur satu pesanan; jumlah tidak boleh melebihi sisa pesanan;
 // stok boleh minus; biaya lain menjadi pendapatan (JUAL_BIAYA); melewati limit kredit butuh hak limitkredit.update.
 import { Prisma } from "../../generated/prisma/client";
-import { commissionBase, splitCommission } from "./commission";
+import { commissionBase, saleCommissions } from "./commission";
 import {
   assertPeriodOpen,
   assertVoidable,
@@ -127,11 +127,11 @@ export async function postSalesInvoice(
 
   const people = await tx.salesperson.findMany({
     where: { id: { in: doc.sales.map((s) => s.salespersonId) } },
-    select: { id: true, commissionRate: true },
+    select: { id: true, commissionRate: true, commissionAmount: true },
   });
-  const commissions = splitCommission(
-    commissionBase(priced),
-    doc.sales.map((s) => people.find((x) => x.id === s.salespersonId)!.commissionRate),
+  const commissions = saleCommissions(
+    priced,
+    doc.sales.map((s) => people.find((x) => x.id === s.salespersonId)!),
   );
   for (const [i, s] of doc.sales.entries()) {
     await tx.documentSales.update({

@@ -117,7 +117,11 @@ async function main() {
   const sales: number[] = [];
   for (const [i, rate] of ["1", "2", "0", "5"].entries())
     sales.push(
-      (await prisma.salesperson.create({ data: { code: `UJI5-S${i}`, name: `S${i}`, commissionRate: rate } })).id,
+      (
+        await prisma.salesperson.create({
+          data: { code: `UJI5-S${i}`, name: `S${i}`, commissionRate: rate, commissionAmount: i * 100 },
+        })
+      ).id,
     );
 
   const mk = async (code: string, type: "GOODS" | "SERVICE" | "ASSEMBLY", price: string, costPrice = "0") => {
@@ -248,7 +252,7 @@ async function main() {
   cek(
     "4 sales dan komisi",
     k1.map((k) => `${k.position}:${k.commission.toFixed(0)}`).join(" "),
-    "1:300 2:600 3:0 4:1500",
+    "1:300 2:625 3:50 4:1575",
   );
   cek("nomor nota", n1.number.startsWith("0001/KSR/UJI5/"), true);
 

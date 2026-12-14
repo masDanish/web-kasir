@@ -245,9 +245,11 @@ async function main() {
   // komisi 2% tanpa pembagian: 40.500 (810), 20.000 (400), 15.000 (300), retur 10.000 (200) dan 4.050 (81); nota batal nol
   cek("komisi", await rekap("komisi", awalLalu, ini), "Sales uji/3/75500/14050/61450/1510/281/1229");
   cek("komisi: bulan lalu", await rekap("komisi", awalLalu, akhirLalu), "Sales uji/1/40500/0/40500/810/0/810");
-  // faktur dua sales, 2% dan 3%: 10.001 dibagi dua = 5.000,50 -> 100,01 dan 150,02 (dibulatkan setengah ke atas)
+  // faktur dua sales, 2% dan 3% + 1.000: 10.001 dibagi dua = 5.000,50 -> 100,01 dan 150,02 + 500 (dibulatkan setengah ke atas)
   const sales2 = (
-    await prisma.salesperson.create({ data: { code: `${P}-N2`, name: "Sales dua", commissionRate: "3" } })
+    await prisma.salesperson.create({
+      data: { code: `${P}-N2`, name: "Sales dua", commissionRate: "3", commissionAmount: "1000" },
+    })
   ).id;
   const f3 = await faktur(
     {
@@ -257,13 +259,13 @@ async function main() {
     },
     null,
   );
-  // persen di master diubah sesudahnya: komisi lama tidak ikut berubah
+  // komisi di master diubah sesudahnya: komisi lama tidak ikut berubah
   await prisma.salesperson.update({ where: { id: sales2 }, data: { commissionRate: "50" } });
   const rinci = await lapor("penjualan", "komisi-rincian", { ...(await lalu()), values: { nomor: f3.number } });
   cek(
     "komisi dibagi dua sales",
     rinci.baris.map((b) => [b.Sales, b["Nilai nota"], b.Dibagi, b["Bagian sales"], b.Komisi].join("/")).join(", "),
-    "Sales uji/10001.00/2/5000.50/100.01, Sales dua/10001.00/2/5000.50/150.02",
+    "Sales uji/10001.00/2/5000.50/100.01, Sales dua/10001.00/2/5000.50/650.02",
   );
 
   // kartu kredit di kasir, pelunasan piutang dengan kartu debit yang lalu dibatalkan; QRIS yang batal tidak ikut

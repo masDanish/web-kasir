@@ -84,7 +84,7 @@ export async function Isi({ searchParams, formOnly = false }: { searchParams: SP
                   className={inputClass}
                 />
               </Field>
-              <Field label="Komisi nominal (Rp)">
+              <Field label="Komisi nominal per barang (Rp)">
                 <input
                   name="commissionAmount"
                   type="number"
@@ -175,7 +175,7 @@ export async function Isi({ searchParams, formOnly = false }: { searchParams: SP
             { header: "Kode", cell: (r) => r.code },
             { header: "Nama", cell: (r) => r.name },
             { header: "Telepon", cell: (r) => r.phone ?? "-" },
-            { header: "Komisi", cell: (r) => `${rp(r.commissionRate)}% / Rp ${rp(r.commissionAmount)}` },
+            { header: "Komisi", cell: (r) => `${rp(r.commissionRate)}% + Rp ${rp(r.commissionAmount)} per barang` },
             {
               header: "Status",
               className: "ipos-status-column",

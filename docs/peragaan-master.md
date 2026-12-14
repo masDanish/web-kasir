@@ -55,7 +55,17 @@ Diskon lima tingkat, misalnya `1+2+3+4+5`, ditolak: paling banyak 4 tingkat.
 
 **Kartu Stok Barang** `UJ1`: 30 masuk; keluar 2 (dari rakitan), 1, dan 10. Saldo **17**, nilai 17.000. Jasa dan Non Inventory tidak punya stok.
 
+## 9. Komisi sales
+
+Memakai data contoh (`npx tsx prisma/data-contoh.ts`): Andi 1%, Citra 2%.
+
+1. **Sales > Andi > Ubah**: isi **Komisi nominal per barang** `500`.
+2. Kasir: `10*CTH001` dan `2*CTH002`, total 50.000, **Tambah sales** Andi dan Citra. Andi (1% x 50.000 + 2 barang x 500) / 2 = **750**. Citra 2% x 50.000 / 2 = **500**.
+3. Kasir: `CTH001`, total 4.000, sales Andi. 40 + 500 = **540**.
+4. **Laporan Penjualan > Laporan Komisi Sales**: Andi **1.290**, Citra **500**, bila belum ada penjualan lain. Klik namanya untuk melihat tiap nota.
+
 ## Yang perlu dikatakan jujur bila ditanya
 
-- Komisi sales dihitung dari persen. Isian komisi nominal di Sales dan komisi per satuan di Item bisa diisi, tetapi **belum dipakai perhitungan**.
+- Komisi nominal dihitung sekali untuk tiap barang berbeda di nota, berapa pun jumlahnya, lalu dibagi rata antar sales. Cara membaginya perlu dicek di iPOS.
+- Isian komisi per satuan di Item bisa diisi, tetapi **belum dipakai perhitungan**.
 - Urutan sumber diskon dan cara batas jumlah bertingkat perlu dicek di iPOS.

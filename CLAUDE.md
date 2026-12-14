@@ -1,6 +1,6 @@
 # CLAUDE.md: Web Kasir (POS) meniru iPOS 4
 
-Terakhir diperbarui: 2026-12-14. Tanda **[perlu dicek]** berarti belum terverifikasi.
+Terakhir diperbarui: 2026-12-15. Tanda **[perlu dicek]** berarti belum terverifikasi.
 
 ## 1. Gambaran proyek
 - Web kasir yang meniru fungsi aplikasi desktop iPOS 4, untuk penilaian magang. Dikerjakan sendirian oleh pemilik proyek. Target selesai: **24 Des 2026** (penyangga 25 sampai 31 Des).
@@ -89,7 +89,7 @@ Terakhir diperbarui: 2026-12-14. Tanda **[perlu dicek]** berarti belum terverifi
 - Urutan kunci penjualan: kunci klien (`pos:<clientKey>`, mencegah simpan ganda), shift, stok, nomor. Kembalian hanya dari tunai; `Payment` tunai menyimpan nilai yang melunasi nota.
 - Nontunai kasir memakai akun dari Bank (`debitAccountId`/`creditAccountId`) atau produk e-money.
 - Pembatalan nota: hak `kasir.delete`, seluruh nota, stok dan jurnal dibalik, tunai keluar dari laci shift terbuka milik pembatal. Nontunai hanya dicatat (`Payment` arah `OUT`).
-- Komisi sales kasir: total sebelum pajak dibagi rata x `commissionRate`, tanpa jurnal. Laporan komisi harus mengecualikan nota VOID.
+- Komisi sales (keputusan pemilik 2026-12-15, `saleCommissions`): persen **ditambah** nominal per barang, dibagi rata antar sales, tanpa jurnal. Nominal (`commissionAmount`) dihitung sekali untuk tiap item berbeda di nota, tidak dikali jumlah; barang gratis tidak dihitung. Dasar persen: total sebelum pajak. Pembagian nominal antar sales dan pengurangan retur sebanding nilai **[perlu dicek di iPOS]**. Laporan komisi harus mengecualikan nota VOID.
 - Customer display: jendela browser kedua dengan format teks; port serial tidak didukung.
 - Pembelian (Modul 6), semuanya **[perlu dicek di iPOS]**: diskon mengurangi HPP, biaya lain menambah HPP menurut nilai barang, pajak terpisah; penerimaan tidak boleh melebihi pesanan, harga boleh diubah, satu faktur satu pesanan; status pesanan dihitung dari `fulfilledQty`, tidak disimpan.
 - DP (`Payment` + `DepositUsage`) boleh beberapa kali sampai sebesar total pesanan; faktur mengusulkan sisa DP dan angkanya bisa diubah; sisa DP harus dikembalikan sebelum pesanan ditutup atau dibatalkan.
@@ -101,7 +101,7 @@ Terakhir diperbarui: 2026-12-14. Tanda **[perlu dicek]** berarti belum terverifi
 - Limit kredit: 0 berarti tidak boleh kredit; dihitung dari piutang semua cabang; terlampaui ditolak kecuali pemegang `limitkredit.update` mencentang persetujuan (tercatat). Jual kredit wajib pelanggan terdaftar.
 - Piutang tidak disimpan sebagai kolom: `receivableOf`. Akun `RJ_KREDIT` harus sama dengan `JUAL_KREDIT`.
 - Retur jual wajib dari faktur atau nota kasir, tanpa draf, ke gudang asal, memotong piutang dulu lalu kembali tunai atau transfer. Tunai dari akun `RJ_TUNAI`, tidak mengurangi laci shift. Biaya lain tidak dikembalikan. Penjualan yang punya retur berlaku tidak bisa dibatalkan.
-- Komisi penjualan: (total - pajak - biaya lain) dibagi rata x `commissionRate`; retur mengurangi komisi.
+- Komisi penjualan: aturan sama dengan kasir, dasar persennya total - pajak - biaya lain; retur mengurangi komisi sebanding nilainya.
 - Urutan kunci penjualan back office: kunci klien (`jual:<clientKey>`), faktur, pesanan (`doc:<id>`), limit (`kredit:<customerId>`), stok, nomor. Kode nomor: `OJ` pesanan, `JL` faktur, `RJ` retur.
 - Persediaan (Modul 8), semuanya **[perlu dicek di iPOS]**: item keluar dan transfer tidak boleh membuat stok minus; lawan jurnal memakai `IM_HPP`, `IK_HPP`, `OP_HPP`; dokumen disimpan sebagai draf dulu, lalu diposting.
 - Transfer antar cabang: barang menunggu di gudang transit (`Warehouse.isTransit`, nonaktif, milik cabang pengirim) sampai penerima menerima atau menolak seluruhnya. Jurnal kedua cabang dibuat saat diterima lewat `TR_ANTAR` (kunci buatan sendiri, akunnya harus sama di kedua cabang). Sesudah diterima tidak bisa dibatalkan; penerima membuat transfer balik.
@@ -149,7 +149,7 @@ Terakhir diperbarui: 2026-12-14. Tanda **[perlu dicek]** berarti belum terverifi
 ## 8. Masalah terbuka
 - Kasir: printer, scanner, dan monitor kedua sungguhan belum dicoba. Selisih shift dan kas laci tidak dijurnal otomatis; dicatat lewat Kas Masuk atau Kas Keluar. Supervisor belum bisa menutup shift kasir lain. Uang retur nota kasir tidak mengurangi hitungan laci (kasir mencatat kas keluar sendiri). Biaya MDR QRIS/kartu belum dicatat.
 - Pembelian: pesanan belum bisa dicetak; rakitan tidak bisa dibeli; barang konsinyasi belum dibedakan. Bila satu-satunya faktur sebuah item dibatalkan, harga pokok masternya tetap dari faktur itu.
-- Penjualan: faktur belum bisa dicetak; penawaran memakai nomor pesanan, tanpa masa berlaku, dan dari draf belum mengikat harga; promo otomatis tetap memotong harga yang diketik manual (isi diskon 0 untuk menolaknya); `Salesperson.commissionAmount` dan `ItemUnit.salesCommission` belum dipakai.
+- Penjualan: faktur belum bisa dicetak; penawaran memakai nomor pesanan, tanpa masa berlaku, dan dari draf belum mengikat harga; promo otomatis tetap memotong harga yang diketik manual (isi diskon 0 untuk menolaknya); `ItemUnit.salesCommission` (komisi per satuan) belum dipakai.
 - Persediaan: kiriman antar cabang belum bisa diterima sebagian; dokumen persediaan dan lembar hitung opname belum bisa dicetak; stok minimum berlaku sama untuk semua cabang. Lembar opname 500 barang lambat di `npm run dev`, tetapi cepat di hasil build.
 - Fitur khusus: printer label sungguhan dan pemindaian dengan alat sungguhan belum dicoba; role selain admin perlu dicentang hak `serial`, `poin`, `tukarpoin`, `label`; `SerialHistory` tidak menyimpan pengguna (dilihat dari dokumennya); poin belum bisa dipakai di faktur penjualan; barcode 13 angka di label 33 mm hampir selebar label.
 - Laporan: role selain admin perlu dicentang hak `lapmaster`, `lappembelian`, `lappenjualan`, `laphutangpiutang`, `lappersediaan`, `lapakuntansi`; pemegang `lappenjualan` ikut melihat HPP dan laba. Laba Rugi dan Neraca dikelompokkan menurut tipe akun, akun induk belum menjadi subjudul. Halaman `persediaan/mutasi` tidak memuat baris penyesuaian HPP stok minus, Laporan Mutasi Stok memuatnya. Buku besar setahun dengan 200.000 baris jurnal perlu sekitar 6,5 detik; laporan persediaan belum diukur dengan data besar. CSV bisa salah baca pecahan di Excel berwilayah Inggris.
@@ -157,18 +157,18 @@ Terakhir diperbarui: 2026-12-14. Tanda **[perlu dicek]** berarti belum terverifi
 - Nama aplikasi bawaan "Web Kasir" sampai pemilik menggantinya di Pengaturan Umum.
 - Utilitas: import iPos 3.x belum teruji dengan berkas asli; role selain admin perlu dicentang hak `umum`, `tampilan`, `import`, `backup`, `database`; backup terjadwal hanya lewat timer di `deploy/`, dan hanya berkas buatannya yang dibuang otomatis; restore belum diukur dengan data besar dan belum dicoba di Linux. Transaksi yang disimpan di antara backup pengaman dan penukaran hanya ada di database lama.
 - Cabang baru belum bisa ditambah dari layar, hanya lewat skrip atau cabang pertama di database baru.
-- Daftar 68 butir bernomor dari pemilik ada di `docs/matriks-fitur.md`: 65 selesai, 3 sebagian (6 Sales: komisi nominal belum dihitung; 23 Customer Display: port serial; 66 Import iPos 3.x: belum teruji berkas asli).
+- Daftar 68 butir bernomor dari pemilik ada di `docs/matriks-fitur.md`: 66 selesai, 2 sebagian (23 Customer Display: port serial; 66 Import iPos 3.x: belum teruji berkas asli).
 - Deploy ke VPS belum dijalankan karena server dan domain belum ada; langkah Linux di `docs/deploy.md` belum teruji.
 - Akun bisa sengaja dikunci orang lain lewat 5 kali salah password; belum ada pembatasan per IP. `npm audit` melaporkan `effect` (bawaan alat Prisma); perbaikannya menurunkan Prisma ke versi 6, jadi dibiarkan.
 - Hosting harus berupa VPS: mengizinkan ekstensi PostgreSQL `pg_trgm`, punya `pg_dump` dan `pg_restore` yang versinya tidak lebih lama dari server, folder tetap untuk backup, akun database berhak `CREATEDB` dan bisa membuka database `postgres`, serta menyertakan `prisma/migrations` dan paket `prisma`.
 - **Hitung ulang FIFO untuk tanggal mundur belum ada (Modul 4 Tugas 11).** Sementara, transaksi stok yang tanggalnya lebih awal dari transaksi stok lain pada item dan gudang yang sama ditolak dengan pesan jelas. Penutupan stok minus tidak memperbarui `DocumentLine.cost` penjualan lama (hanya jurnal penyesuaian).
-- Belum terverifikasi di iPOS: aturan diskon dan pembulatan, batas jumlah bertingkat, level harga maksimal, komisi (persen atau nominal), 62 label kunci perkiraan, promo per jenis atau merek dan nominal, pelanggan dan supplier per cabang.
+- Belum terverifikasi di iPOS: aturan diskon dan pembulatan, batas jumlah bertingkat, level harga maksimal, pembagian komisi nominal, 62 label kunci perkiraan, promo per jenis atau merek dan nominal, pelanggan dan supplier per cabang.
 - Sisa lama: `/item/cari` belum ada di menu.
 - Tampilan `app-shell.tsx` dan `item/page.tsx` diubah atas permintaan pemilik (2026-12-13). Bila pemilik mengubahnya lagi, pakai versi terbaru di repo.
 - `test-cari` bisa melaporkan LAMBAT tepat setelah `isi` 20.000 item; jalankan `uji` sekali lagi sebelum menyimpulkan.
 
 ## 9. Tugas berikutnya (urut prioritas)
-1. Pemilik mengecek di iPOS cara komisi nominal dan komisi per satuan dihitung, lalu asisten menyelesaikan butir 6.
+1. Pemilik memastikan apakah komisi per satuan di Item ikut ditambahkan ke komisi sales.
 2. Pemilik menyiapkan VPS dan domain, lalu deploy menurut `docs/deploy.md`.
 3. Pemilik memeriksa aturan bertanda **[perlu dicek di iPOS]**, mencoba printer bila ada, mengisi `BACKUP_SECRET`, mengganti nama aplikasi, dan mencocokkan arti "database" dengan pembimbing.
 4. Tanggal mundur stok tetap ditolak sampai Modul 4 Tugas 11 selesai.

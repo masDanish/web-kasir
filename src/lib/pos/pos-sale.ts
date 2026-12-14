@@ -1,7 +1,7 @@
 // Simpan nota kasir: dokumen, stok, pembayaran, komisi, dan jurnal dalam SATU transaksi database.
 // Pemanggil: prisma.$transaction((tx) => postSale(tx, ...)). Kesalahan apa pun membatalkan semuanya.
 import { Prisma, type PayMethod } from "../../generated/prisma/client";
-import { commissionBase, splitCommission } from "../sales/commission";
+import { commissionBase, saleCommissions } from "../sales/commission";
 import { postJournal, type BranchRef, type JournalLineInput } from "../accounting/journal";
 import { advisoryLock } from "../core/lock";
 import { nextNumber } from "../core/numbering";
@@ -272,11 +272,11 @@ export async function postSale(
     saved.sort((x, y) => x.lineNo - y.lineNo).map((x) => x.id),
   );
 
-  // 7. sales: nilai sebelum pajak dibagi rata, dikali persen komisi masing-masing (BELUM diverifikasi di iPOS)
+  // 7. sales: komisi persen + nominal per barang, dibagi rata (lihat sales/commission.ts)
   if (input.sales.length > 0) {
-    const commissions = splitCommission(
-      commissionBase(cart),
-      input.sales.map((id) => people.find((p) => p.id === id)!.commissionRate),
+    const commissions = saleCommissions(
+      cart,
+      input.sales.map((id) => people.find((p) => p.id === id)!),
     );
     await tx.documentSales.createMany({
       data: input.sales.map((salespersonId, i) => ({

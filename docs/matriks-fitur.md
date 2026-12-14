@@ -1,6 +1,6 @@
 # Matriks fitur
 
-Keadaan per 14 Desember 2026. Nomornya mengikuti daftar 68 butir dari Modul 1 sampai 12. Butir yang disebut di beberapa modul (gambar item, Multi Diskon, 4 Sales, Jurnal) dihitung sekali.
+Keadaan per 15 Desember 2026. Nomornya mengikuti daftar 68 butir dari Modul 1 sampai 12. Butir yang disebut di beberapa modul (gambar item, Multi Diskon, 4 Sales, Jurnal) dihitung sekali.
 
 - **Selesai**: bisa diperagakan dari layar menurut aturan yang dipakai proyek ini.
 - **Sebagian**: ada bagian yang belum berjalan atau belum bisa dibuktikan; alasannya di kolom catatan.
@@ -22,7 +22,7 @@ Kolom peragaan menunjuk naskah dan bagiannya, misalnya `beli 3` = `docs/peragaan
 | ---: | --- | --- | --- | --- | --- | --- |
 | 4 | Supplier | Supplier | Supplier | Selesai | `master 3` |  |
 | 5 | Pelanggan dan Grup | Pelanggan, Grup Pelanggan, Wilayah | Customer, CustomerGroup, Region | Selesai | `master 3` |  |
-| 6 | Sales | Sales | Salesperson | **Sebagian** | `master 3` | Komisi persen berjalan; isian komisi nominal belum dipakai perhitungan |
+| 6 | Sales | Sales | Salesperson | Selesai | `master 3, 9` | Komisi persen ditambah nominal per barang; pembagian antar sales perlu dicek di iPOS |
 | 7 | Satuan, Jenis, Bank, Gudang | Satuan, Jenis, Bank, Gudang | Unit, Category, Bank, Warehouse | Selesai | `master 3` |  |
 | 8 | Daftar Akun | Daftar Akun | Account | Selesai | `master 4` |  |
 | 9 | Setting Perkiraan | Setting Perkiraan | AccountMapping | Selesai | `master 4` | Arti tiap kunci perlu dicek di iPOS |
@@ -140,8 +140,8 @@ Kolom peragaan menunjuk naskah dan bagiannya, misalnya `beli 3` = `docs/peragaan
 
 | Status | Jumlah |
 | --- | ---: |
-| Selesai | 65 |
-| Sebagian | 3 (nomor 6, 23, 66) |
+| Selesai | 66 |
+| Sebagian | 2 (nomor 23, 66) |
 | Belum | 0 |
 | **Jumlah** | **68** |
 

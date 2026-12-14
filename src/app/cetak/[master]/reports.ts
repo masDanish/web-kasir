@@ -76,7 +76,7 @@ export const REPORTS: Record<string, ReportDef> = {
   sales: {
     title: "Daftar Sales",
     permission: "sales",
-    header: ["Kode", "Nama", "Telepon", "Komisi (%)", "Komisi nominal (Rp)", "Status"],
+    header: ["Kode", "Nama", "Telepon", "Komisi (%)", "Komisi per barang (Rp)", "Status"],
     load: async (q) => {
       const where = q ? { OR: [{ code: like(q) }, { name: like(q) }, { phone: like(q) }, { city: like(q) }] } : {};
       const rows = await prisma.salesperson.findMany({ where, orderBy: byName, take: LIMIT + 1 });

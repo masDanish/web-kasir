@@ -492,7 +492,7 @@ async function main() {
     await prisma.journal.deleteMany({ where: { branchId: cab.id } });
   };
   await limit("100000");
-  await prisma.salesperson.update({ where: { id: orang[1] }, data: { commissionRate: "2" } });
+  await prisma.salesperson.update({ where: { id: orang[1] }, data: { commissionRate: "2", commissionAmount: "100" } });
 
   const so2 = await pesan(
     [b1],
@@ -538,7 +538,11 @@ async function main() {
     ),
   );
   cek("HPP FIFO di baris dan stok berkurang", `${(await dok(f1.id)).lines[0].cost} ${await stok(A.id)}`, "12000 102");
-  cek("komisi: 18.000 dibagi dua, 1% dan 2%", (await dok(f1.id)).sales.map((s) => s.commission).join(" "), "90 180");
+  cek(
+    "komisi: 18.000 dibagi dua, 1% dan 2% + 100 per barang",
+    (await dok(f1.id)).sales.map((s) => s.commission).join(" "),
+    "90 230",
+  );
   await tolak("posting dua kali", () => post(f1.id), "sudah diposting");
   await tolak(
     "kirim melebihi sisa",
@@ -809,7 +813,7 @@ async function main() {
     `${er.lines[0].cost} ${er.lines[0].price} stok ${await stok(C.id)}`,
     "12000 4500 stok 100",
   );
-  cek("komisi dikurangi sebanding", er.sales.map((x) => x.commission).join(" "), "-90 -180");
+  cek("komisi dikurangi sebanding", er.sales.map((x) => x.commission).join(" "), "-90 -200");
   await tolak("retur kedua melebihi sisa", () => retur(g1.id, [{ sourceLineId: gl, qty: "7" }]), "(6)");
   await tolak("faktur yang punya retur tidak bisa dibatalkan", () => batalkan(g1.id), "sudah punya retur");
   const kr2 = randomUUID();

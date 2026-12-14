@@ -184,7 +184,11 @@ async function main() {
   const sales: number[] = [];
   for (const k of ["1", "2", "3", "4"])
     sales.push(
-      (await prisma.salesperson.create({ data: { code: `UJI8J-N${k}`, name: `Sales ${k}`, commissionRate: k } })).id,
+      (
+        await prisma.salesperson.create({
+          data: { code: `UJI8J-N${k}`, name: `Sales ${k}`, commissionRate: k, commissionAmount: Number(k) * 250 },
+        })
+      ).id,
     );
   const pcs = await prisma.unit.create({ data: { name: "UJI8J-pcs" } });
   const dus = await prisma.unit.create({ data: { name: "UJI8J-dus" } });
