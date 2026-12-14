@@ -236,9 +236,9 @@ async function planItems(db: Db, lines: Line[], mode: Mode, plan: Plan, error: E
       fresh.push(name);
     };
   };
-  const useUnit = master(await db.unit.findMany(), plan.units, "unit");
-  const useCategory = master(await db.category.findMany(), plan.categories, "category");
-  const useBrand = master(await db.brand.findMany(), plan.brands, "brand");
+  const needUnit = master(await db.unit.findMany(), plan.units, "unit");
+  const needCategory = master(await db.category.findMany(), plan.categories, "category");
+  const needBrand = master(await db.brand.findMany(), plan.brands, "brand");
 
   const groups = new Map<string, Line[]>();
   for (const l of lines) {
@@ -282,8 +282,8 @@ async function planItems(db: Db, lines: Line[], mode: Mode, plan: Plan, error: E
       error(row, "type", v.type, "berbeda dengan item yang sudah ada. Tipe tidak diubah lewat import");
     if ((item?.type ?? type) !== "GOODS" && Number(v.minStock ?? 0) > 0)
       error(row, "minStock", v.minStock, "hanya untuk tipe Barang");
-    if (v.category) useCategory(row, v.category);
-    if (v.brand) useBrand(row, v.brand);
+    if (v.category) needCategory(row, v.category);
+    if (v.brand) needBrand(row, v.brand);
     const supplier = v.supplier ? findSupplier(v.supplier) : null;
     if (supplier && "error" in supplier) error(row, "supplier", v.supplier, supplier.error);
 
@@ -308,7 +308,7 @@ async function planItems(db: Db, lines: Line[], mode: Mode, plan: Plan, error: E
       const twin = seenUnit.get(low(unit));
       if (twin) error(l.row, "unit", unit, `satuan sama dengan baris ${twin} untuk kode yang sama`);
       seenUnit.set(low(unit), l.row);
-      useUnit(l.row, unit);
+      needUnit(l.row, unit);
 
       const known = item?.units.find((u) => low(u.unit.name) === low(unit));
       if (known && !known.conversion.eq(conversion))

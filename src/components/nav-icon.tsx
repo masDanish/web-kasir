@@ -22,6 +22,7 @@ import {
   Database,
   FileInput,
   FileOutput,
+  FileSpreadsheet,
   FileText,
   FolderOpen,
   Gift,
@@ -145,6 +146,7 @@ const ICONS = {
   transactionNumber: Hash,
   general: SlidersVertical,
   appearance: Palette,
+  importExcel: FileSpreadsheet,
 } satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof ICONS;
