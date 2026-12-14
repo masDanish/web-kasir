@@ -194,6 +194,53 @@ async function main() {
     ].join("/"),
     "7/5/7/0/7/2",
   );
+
+  // rekap: A terjual 10 + 4 + 3 (nota 1 pcs batal saling meniadakan), diretur 1 + 2; B terjual lalu batal, jadi hilang
+  await prisma.item.update({ where: { id: d.barang[0].id }, data: { supplierId: d.supplier } });
+  const rekap = async (slug: string, dari: string, sampai: string, values: Record<string, string> = {}) => {
+    const x = await lapor("penjualan", slug, { ...(await konteks([branch.id], dari, sampai)), values });
+    return x.baris
+      .map((b) =>
+        Object.entries(b)
+          .filter(([k]) => !["Nama barang", "Satuan", "Kode"].includes(k))
+          .map(([, v]) => (v === null ? "-" : /^-?[0-9.]+$/.test(v) ? Number(v) : v))
+          .join("/"),
+      )
+      .join(", ")
+      .replaceAll(`${P}-`, "");
+  };
+  // kode/terjual/diretur/penjualan/retur/bersih/HPP/laba/margin. A berbiaya 1.000 (harga pokok master ikut pembelian terakhir), B 900
+  const semuaA = await rekap("per-item", awalLalu, ini);
+  cek("per item", semuaA, "A/17/3/75500/14050/61450/14000/47450/77.22");
+  cek(
+    "per item: bulan lalu",
+    await rekap("per-item", awalLalu, akhirLalu),
+    "A/10/0/40500/0/40500/10000/30500/75.31, B/2/0/10000/0/10000/1800/8200/82",
+  );
+  cek(
+    "per item: B hanya pembatalan",
+    await rekap("per-item", awalIni, ini, { barang: `${P}-B` }),
+    "B/-2/0/-10000/0/-10000/-1800/-8200/82",
+  );
+  cek("per supplier", await rekap("per-supplier", awalLalu, ini), semuaA.replace("A/17/3", "Supplier uji/1"));
+  cek(
+    "per supplier: bulan lalu",
+    (await rekap("per-supplier", awalLalu, akhirLalu)).replace(/[/][^,]*/g, ""),
+    "Supplier uji, Tanpa supplier",
+  );
+  cek("tanpa supplier", (await rekap("per-item", awalLalu, akhirLalu, { supplier: "tanpa" })).split("/")[0], "B");
+  cek(
+    "menurut supplier",
+    (await rekap("per-item", awalLalu, akhirLalu, { supplier: String(d.supplier) })).split("/")[0],
+    "A",
+  );
+  cek(
+    "asal kasir: retur ikut asal notanya",
+    (await rekap("per-item", awalLalu, ini, { macam: "POS_SALE" })).split("/").slice(0, 5).join("/"),
+    "A/7/2/35000/10000",
+  );
+  cek("urut nama", (await rekap("per-item", awalLalu, akhirLalu, { urut: "nama" })).replace(/[/][^,]*/g, ""), "A, B");
+
   const { def } = findReport("penjualan", "penjualan")!;
   const pembuat = def.filters.find((f) => f.name === "pembuat")!;
   if (pembuat.type !== "select" || typeof pembuat.options !== "function") throw new Error("bentuk saringan berubah");

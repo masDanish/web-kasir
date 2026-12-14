@@ -68,8 +68,13 @@ export const warehouseFilter: Filter = {
     ).map((w) => ({ value: String(w.id), label: w.name })),
 };
 const numberFilter: Filter = { type: "text", name: "nomor", label: "Nomor" };
-const itemFilter: Filter = { type: "text", name: "barang", label: "Barang", placeholder: "Kode atau nama barang" };
-const partyFilter = (side: Side): Filter => ({
+export const itemFilter: Filter = {
+  type: "text",
+  name: "barang",
+  label: "Barang",
+  placeholder: "Kode atau nama barang",
+};
+export const partyFilter = (side: Side): Filter => ({
   type: "text",
   name: "pihak",
   label: side.party,
@@ -409,7 +414,7 @@ export const PURCHASE_REPORTS: ReportDef[] = [
 
 // ---------- PENJUALAN ----------
 
-const SELL: Side = {
+export const SELL: Side = {
   party: "Pelanggan",
   partySql: { table: sql`"Customer"`, id: sql`d."customerId"` },
   order: "SALES_ORDER",
@@ -463,7 +468,7 @@ const cashierFilter: Filter = {
       })
     ).map((u) => ({ value: String(u.id), label: u.username })),
 };
-const SALE_FILTERS = [saleKindFilter, salespersonFilter, cashierFilter];
+export const SALE_FILTERS = [saleKindFilter, salespersonFilter, cashierFilter];
 
 export const SALES_REPORTS: ReportDef[] = [
   orderReport(

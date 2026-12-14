@@ -160,6 +160,19 @@ export async function laporanJualTidakCocok(ctx: ReportCtx): Promise<string[]> {
     (await lapor("penjualan", "retur-rincian", ctx)).total["Nilai bersih"],
     r["Nilai barang"],
   );
+  // rekap per barang dan per supplier: sama dengan penjualan dikurangi retur, dan HPP-nya sama dengan akun HPP
+  const semuaJual = (await lapor("penjualan", "penjualan", ctx)).total["Nilai barang"];
+  const J = ["SALE", "POS_SALE", "SALES_RETURN"].flatMap(berpasangan);
+  const hpp = await besar(ctx, J, ["ITEM_HPP"]);
+  for (const slug of ["per-item", "per-supplier"]) {
+    const { total: t, baris } = await lapor("penjualan", slug, ctx);
+    sama(`${slug}: penjualan`, t.Penjualan, semuaJual);
+    sama(`${slug}: retur`, t.Retur, r["Nilai barang"]);
+    sama(`${slug}: HPP`, t.HPP, hpp);
+    sama(`${slug}: laba kotor`, t["Laba kotor"], semuaJual.sub(r["Nilai barang"]).sub(hpp));
+    const laba = baris.reduce((s, b) => s.add(b["Laba kotor"]!), new D(0));
+    sama(`${slug}: jumlah baris`, laba, t["Laba kotor"]);
+  }
   beda.push(...(await pesananTidakCocok("penjualan", ctx)));
   return beda;
 }
