@@ -1,0 +1,10 @@
+[Unit]
+Description=Backup Web Kasir tiap malam
+
+[Timer]
+OnCalendar=*-*-* 02:00:00 Asia/Jakarta
+# bila server mati pada jam itu, dijalankan begitu menyala
+Persistent=true
+
+[Install]
+WantedBy=timers.target

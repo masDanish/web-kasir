@@ -1,0 +1,6 @@
+# Ganti kasir.example.com dengan domain yang sudah diarahkan (catatan DNS A) ke alamat IP server ini.
+# Caddy mengurus sertifikat HTTPS sendiri. Cookie login tidak terkirim lewat HTTP biasa, jadi HTTPS wajib.
+kasir.example.com {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:3000
+}

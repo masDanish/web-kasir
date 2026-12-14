@@ -1,0 +1,9 @@
+[Unit]
+Description=Backup Web Kasir
+After=postgresql.service
+
+[Service]
+Type=oneshot
+User=kasir
+WorkingDirectory=/srv/web-kasir
+ExecStart=/usr/bin/node node_modules/tsx/dist/cli.mjs deploy/backup-terjadwal.ts

@@ -1,0 +1,19 @@
+[Unit]
+Description=Web Kasir
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+User=kasir
+WorkingDirectory=/srv/web-kasir
+Environment=NODE_ENV=production
+# hanya mendengarkan di dalam server; dari luar lewat Caddy
+ExecStart=/usr/bin/node node_modules/next/dist/bin/next start -H 127.0.0.1 -p 3000
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=full
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
