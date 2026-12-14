@@ -207,8 +207,8 @@ async function main() {
         costPrice: "900",
         units: {
           create: [
-            { unitId: pcs.id, conversion: "1", prices: { create: { price: "5000" } } },
-            { unitId: dus.id, conversion: isi },
+            { unitId: pcs.id, conversion: "1", salesCommission: "75", prices: { create: { price: "5000" } } },
+            { unitId: dus.id, conversion: isi, salesCommission: "400.25" },
           ],
         },
       },
@@ -541,7 +541,10 @@ async function main() {
       console.log(`OK    nilai persediaan: lapisan ${nilai.toFixed(2)}, akun ${buku.toFixed(2)} (${gerakan} gerakan)`);
     const semua = await prisma.document.findMany({
       where: { branchId: cab.id, status: "POSTED" },
-      include: { lines: { include: { components: true, item: true } }, sales: true },
+      include: {
+        lines: { include: { components: true, item: true, itemUnit: true } },
+        sales: { include: { salesperson: true } },
+      },
     });
     const dari = (...t: string[]) => semua.filter((d) => t.includes(d.type));
     const [terjual, kembali] = [dari("SALE", "POS_SALE"), dari("SALES_RETURN")];
@@ -597,11 +600,33 @@ async function main() {
               .map((y) => y.commission),
           ),
         );
-        // komisi bersih harus sebanding dengan barang yang tidak diretur (selisih sen karena pembulatan tiap retur)
+        // komisi bersih = persen sebanding nilai + per barang sebanding jumlah yang tidak diretur (selisih sen pembulatan)
         const dasar = d.total.sub(d.tax).sub(d.otherCost);
         const wajar = dasar.isZero()
           ? new D(0)
-          : x.commission.mul(dasar.sub(jumlah(balik.map((k) => k.subtotal)))).div(dasar);
+          : dasar
+              .sub(jumlah(balik.map((k) => k.subtotal)))
+              .mul(x.salesperson.commissionRate)
+              .div(100)
+              .add(
+                jumlah(
+                  d.lines
+                    .filter((l) => l.netTotal.gt(0))
+                    .map((l) =>
+                      l.qty
+                        .sub(
+                          jumlah(
+                            balik
+                              .flatMap((k) => k.lines)
+                              .filter((y) => y.sourceLineId === l.id)
+                              .map((y) => y.qty),
+                          ),
+                        )
+                        .mul(x.salesperson.commissionAmount.add(l.itemUnit.salesCommission)),
+                    ),
+                ),
+              )
+              .div(d.sales.length);
         if (bersih.sub(wajar).abs().gt("0.05") || (habis && !bersih.isZero()))
           beda.push(`${d.number} komisi bersih ${bersih}`);
       }

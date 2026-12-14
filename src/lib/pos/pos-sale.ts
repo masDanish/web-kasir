@@ -258,6 +258,7 @@ export async function postSale(
       discount: l.discountTiers.join("+") || null,
       total: l.net,
       netTotal: netTotal[i],
+      salesCommission: l.salesCommission,
       serialNos: l.serials,
     })),
     select: { id: true, lineNo: true },
@@ -272,11 +273,13 @@ export async function postSale(
     saved.sort((x, y) => x.lineNo - y.lineNo).map((x) => x.id),
   );
 
-  // 7. sales: komisi persen + nominal per barang, dibagi rata (lihat sales/commission.ts)
+  // 7. sales: komisi persen + komisi per barang, dibagi rata (lihat sales/commission.ts)
   if (input.sales.length > 0) {
+    const sellers = input.sales.map((id) => people.find((p) => p.id === id)!);
     const commissions = saleCommissions(
-      cart,
-      input.sales.map((id) => people.find((p) => p.id === id)!),
+      commissionBase(cart),
+      cart.lines.map((l, i) => ({ ...l, goods: netTotal[i] })),
+      sellers,
     );
     await tx.documentSales.createMany({
       data: input.sales.map((salespersonId, i) => ({
@@ -284,6 +287,7 @@ export async function postSale(
         position: i + 1,
         salespersonId,
         commission: commissions[i],
+        commissionAmount: sellers[i].commissionAmount,
       })),
     });
   }

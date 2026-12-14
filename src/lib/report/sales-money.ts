@@ -50,7 +50,7 @@ const commissionLines = ({ values: v, ...ctx }: ReportCtx) => sql`
     ${v.sales ? sql`AND ds."salespersonId" = ${Number(v.sales)}` : none}
     ${v.macam ? sql`AND COALESCE(s."type", d."type") = ${v.macam}::"DocType"` : none}`;
 const NOTE_COMMISSION =
-  "Komisi dihitung saat transaksi: persen dari nilai setelah diskon (tanpa pajak dan biaya lain), ditambah komisi nominal untuk tiap barang berbeda di nota itu, lalu dibagi rata ke semua sales di nota. Yang dipakai adalah komisi masing-masing sales saat itu. Retur dan pembatalan mengurangi komisi di tanggal kejadiannya. Komisi tidak dijurnal otomatis.";
+  "Komisi dihitung saat transaksi: persen dari nilai setelah diskon (tanpa pajak dan biaya lain), ditambah komisi nominal sales dan komisi per satuan item, keduanya dikali jumlah barang, lalu dibagi rata ke semua sales di nota. Yang dipakai adalah komisi saat itu. Retur dan pembatalan mengurangi komisi di tanggal kejadiannya. Komisi tidak dijurnal otomatis.";
 
 const commission = sqlReport({
   slug: "komisi",

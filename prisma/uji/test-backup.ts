@@ -239,18 +239,27 @@ async function main() {
       .map((d) => d.name)
       .sort()
       .at(-1)!;
-    const tabelAkhir = [
-      ...readFileSync(`prisma/migrations/${akhir}/migration.sql`, "utf8").matchAll(/CREATE TABLE "(\w+)"/g),
+    const isiAkhir = readFileSync(`prisma/migrations/${akhir}/migration.sql`, "utf8");
+    const balikan = [
+      ...[...isiAkhir.matchAll(/CREATE TABLE "(\w+)"/g)].map(([, t]) => `DROP TABLE ${P.ident(t)}`),
+      ...[...isiAkhir.matchAll(/ALTER TABLE "(\w+)" ADD COLUMN\s+"(\w+)"/g)].map(
+        ([, t, k]) => `ALTER TABLE ${P.ident(t)} DROP COLUMN ${P.ident(k)}`,
+      ),
     ];
+    const perintah = isiAkhir.split(";").filter((x) => x.replace(/--.*/g, "").trim()).length;
     const tua = await D.createDatabase(pemilik, { ...data, label: "Versi lama" });
     await P.withClient(tua, async (c) => {
-      for (const [, t] of tabelAkhir) await c.query(`DROP TABLE ${P.ident(t)}`);
+      for (const q of balikan) await c.query(q);
       await c.query("DELETE FROM _prisma_migrations WHERE migration_name = $1", [akhir]);
     });
-    cek("migrasi terakhir hanya membuat tabel", tabelAkhir.length > 0, true);
+    cek("semua perintah migrasi terakhir bisa dibalik", balikan.length, perintah);
     await D.switchDatabase("uji", tua, "Versi lama");
     cek("versi lama diperbarui", (await P.withClient(DB, P.appliedMigrations)).at(-1), akhir);
-    cek("tabel baru ada", await prisma.importBatch.count(), 0);
+    cek(
+      "tabel dan kolom terbaru ada",
+      [await prisma.importBatch.count(), await prisma.documentSales.findMany()],
+      [0, []],
+    );
     const masaDepan = await D.createDatabase(pemilik, { ...data, label: "Versi baru" });
     await P.withClient(masaDepan, (c) =>
       c.query(

@@ -60,12 +60,13 @@ Diskon lima tingkat, misalnya `1+2+3+4+5`, ditolak: paling banyak 4 tingkat.
 Memakai data contoh (`npx tsx prisma/data-contoh.ts`): Andi 1%, Citra 2%.
 
 1. **Sales > Andi > Ubah**: isi **Komisi nominal per barang** `500`.
-2. Kasir: `10*CTH001` dan `2*CTH002`, total 50.000, **Tambah sales** Andi dan Citra. Andi (1% x 50.000 + 2 barang x 500) / 2 = **750**. Citra 2% x 50.000 / 2 = **500**.
-3. Kasir: `CTH001`, total 4.000, sales Andi. 40 + 500 = **540**.
-4. **Laporan Penjualan > Laporan Komisi Sales**: Andi **1.290**, Citra **500**, bila belum ada penjualan lain. Klik namanya untuk melihat tiap nota.
+2. **Item > CTH001 > Satuan > pcs > Ubah**: isi **Komisi sales per satuan** `100`.
+3. Kasir: `10*CTH001` dan `2*CTH002`, total 50.000, **Tambah sales** Andi dan Citra. Andi (1% x 50.000 + 12 x 500 + 10 x 100) / 2 = **3.750**. Citra (2% x 50.000 + 10 x 100) / 2 = **1.000**.
+4. Kasir: `CTH001`, total 4.000, sales Andi. 40 + 500 + 100 = **640**.
+5. **Retur Penjualan** nota pertama, `CTH001` 4 pcs. Komisi berkurang: Andi (160 + 2.000 + 400) / 2 = **1.280**, Citra (320 + 400) / 2 = **360**.
+6. **Laporan Penjualan > Laporan Komisi Sales**: komisi bersih Andi **3.110**, Citra **640**, bila belum ada penjualan lain. Klik namanya untuk melihat tiap nota.
 
 ## Yang perlu dikatakan jujur bila ditanya
 
-- Komisi nominal dihitung sekali untuk tiap barang berbeda di nota, berapa pun jumlahnya, lalu dibagi rata antar sales. Cara membaginya perlu dicek di iPOS.
-- Isian komisi per satuan di Item bisa diisi, tetapi **belum dipakai perhitungan**.
+- Komisi dikali jumlah menurut satuan yang dijual: 1 dus dihitung 1, bukan isi pcs-nya. Persen, nominal, dan per satuan dibagi rata antar sales. Cara membaginya perlu dicek di iPOS.
 - Urutan sumber diskon dan cara batas jumlah bertingkat perlu dicek di iPOS.

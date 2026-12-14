@@ -129,14 +129,12 @@ export async function postSalesInvoice(
     where: { id: { in: doc.sales.map((s) => s.salespersonId) } },
     select: { id: true, commissionRate: true, commissionAmount: true },
   });
-  const commissions = saleCommissions(
-    priced,
-    doc.sales.map((s) => people.find((x) => x.id === s.salespersonId)!),
-  );
+  const sellers = doc.sales.map((s) => people.find((x) => x.id === s.salespersonId)!);
+  const commissions = saleCommissions(commissionBase(priced), priced.lines, sellers);
   for (const [i, s] of doc.sales.entries()) {
     await tx.documentSales.update({
       where: { documentId_position: { documentId: doc.id, position: s.position } },
-      data: { commission: commissions[i] },
+      data: { commission: commissions[i], commissionAmount: sellers[i].commissionAmount },
     });
   }
 

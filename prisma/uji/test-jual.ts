@@ -541,7 +541,7 @@ async function main() {
   cek(
     "komisi: 18.000 dibagi dua, 1% dan 2% + 100 per barang",
     (await dok(f1.id)).sales.map((s) => s.commission).join(" "),
-    "90 230",
+    "90 380",
   );
   await tolak("posting dua kali", () => post(f1.id), "sudah diposting");
   await tolak(
@@ -813,7 +813,7 @@ async function main() {
     `${er.lines[0].cost} ${er.lines[0].price} stok ${await stok(C.id)}`,
     "12000 4500 stok 100",
   );
-  cek("komisi dikurangi sebanding", er.sales.map((x) => x.commission).join(" "), "-90 -200");
+  cek("komisi dikurangi menurut nilai dan jumlah", er.sales.map((x) => x.commission).join(" "), "-90 -380");
   await tolak("retur kedua melebihi sisa", () => retur(g1.id, [{ sourceLineId: gl, qty: "7" }]), "(6)");
   await tolak("faktur yang punya retur tidak bisa dibatalkan", () => batalkan(g1.id), "sudah punya retur");
   const kr2 = randomUUID();
@@ -868,6 +868,30 @@ async function main() {
   cek("retur penjualan stok minus", `${await stok(C.id)} HPP ${(await dok(rg4.id)).lines[0].cost}`, "-2 HPP 900");
   await tolak("batal retur stok minus", () => batalR(rg4.id), "stok minus");
   await batalkan(g2.id);
+
+  // barang murah berkomisi besar: retur mengurangi menurut jumlah barangnya, bukan menurut nilainya
+  await prisma.itemUnit.update({ where: { id: C.unit }, data: { salesCommission: "40" } });
+  const gk = await faktur(
+    [
+      { itemUnitId: C.unit, qty: "10", price: "100", discount: "0" },
+      { itemUnitId: E.unit, qty: "1", price: "99000", discount: "0" },
+    ],
+    { c: bos, x: { sales: [orang[0], orang[1]] } },
+  );
+  // dasar 100.000 dibagi dua: 1% = 500, 2% = 1.000; per satuan 400 / 2 = 200; nominal 100 x 11 / 2 = 550
+  const komisiDari = async (id: number) => (await dok(id)).sales.map((x) => x.commission).join(" ");
+  cek("persen + nominal + per satuan", await komisiDari(gk.id), "700 1750");
+  await prisma.itemUnit.update({ where: { id: C.unit }, data: { salesCommission: "0" } });
+  await prisma.salesperson.update({ where: { id: orang[1] }, data: { commissionAmount: "9999" } });
+  const [kc, ke] = await brsDari(gk.id);
+  // 1% dan 2% x 500 = 5 dan 10; per satuan 200; nominal 100 x 10 / 2 = 500
+  const rk1 = await retur(gk.id, [{ sourceLineId: kc, qty: "10" }]);
+  cek("retur barang murah, memakai komisi saat dijual", await komisiDari(rk1.id), "-205 -710");
+  const rk2 = await retur(gk.id, [{ sourceLineId: ke, qty: "1" }]);
+  cek("retur sisanya: komisi habis", await komisiDari(rk2.id), "-495 -1040");
+  await prisma.salesperson.update({ where: { id: orang[1] }, data: { commissionAmount: "100" } });
+  for (const x of [rk2.id, rk1.id]) await batalR(x);
+  await batalkan(gk.id);
 
   console.log("-- 12. uang kembali, HPP per baris, rakitan");
   await bersihJurnal();

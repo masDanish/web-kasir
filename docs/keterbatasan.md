@@ -8,7 +8,6 @@ Keadaan per 15 Desember 2026. Ditulis apa adanya untuk penilaian.
 | --- | --- | --- |
 | Hitung ulang FIFO untuk transaksi bertanggal mundur | Transaksi stok yang tanggalnya lebih awal dari transaksi lain pada barang dan gudang yang sama ditolak | Pakai tanggal hari ini, atau koreksi lewat item masuk dan keluar |
 | Customer display lewat port serial | Perangkat teks lama tidak didukung | Jendela browser di monitor kedua |
-| Komisi per satuan (Item > Satuan) | Isiannya ada, tetapi tidak memengaruhi laporan komisi | Pakai komisi persen dan komisi nominal per barang di Sales |
 | Cetak faktur, pesanan beli, dokumen persediaan, bukti kas dan pembayaran | Hanya struk, pesanan jual, penawaran, label, kartu stok, dan laporan yang bisa dicetak | Cetak dari laporan |
 | Menambah cabang dari layar | Cabang baru hanya lewat skrip | Dibuat saat pemasangan |
 | Server online | Panduan dan berkasnya siap, tetapi belum dijalankan karena VPS dan domain belum ada | Peragaan di komputer lokal |

@@ -2,7 +2,7 @@
 //   npx tsx prisma/uji/test-jual-hitung.ts
 import "dotenv/config";
 import { Prisma } from "../../src/generated/prisma/client";
-import { commissionBase, saleCommissions, splitCommission } from "../../src/lib/sales/commission";
+import { commissionBase, saleCommissions } from "../../src/lib/sales/commission";
 import { parseCart, PosError, priceCart } from "../../src/lib/pos/pos-pricing";
 import { prisma } from "../../src/lib/core/prisma";
 import {
@@ -303,17 +303,18 @@ async function main() {
   console.log("-- komisi");
   const persen = ["1", "1.5", "2", "1"].map((x) => ({ commissionRate: new D(x), commissionAmount: new D(0) }));
   const tulis = (v: Prisma.Decimal[]) => v.map((x) => x.toFixed(2)).join(" ");
+  const komisi = (s: typeof contoh, o: typeof persen) => tulis(saleCommissions(commissionBase(s), s.lines, o));
   cek("dasar = total - pajak - biaya lain", commissionBase(contoh), "90000");
-  cek("4 sales", tulis(splitCommission(commissionBase(contoh), 2, persen)), "225.00 337.50 450.00 225.00");
-  cek("1 sales", tulis(splitCommission(commissionBase(contoh), 2, persen.slice(0, 1))), "900.00");
+  cek("4 sales", komisi(contoh, persen), "225.00 337.50 450.00 225.00");
+  cek("1 sales", komisi(contoh, persen.slice(0, 1)), "900.00");
   cek("pajak termasuk harga", commissionBase(dalam), "10000");
-  cek("tanpa sales", splitCommission(new D(1), 1, []).length, 0);
-  // nominal 1.000 per barang: 2 barang berbeda = 2.000, ditambah 1% x 90.000 = 900
+  cek("tanpa sales", komisi(contoh, []), "");
+  // nominal 1.000 x 15 barang = 15.000, ditambah 1% x 90.000 = 900
   const campur = { commissionRate: new D(1), commissionAmount: new D(1000) };
   const nominal = { commissionRate: new D(0), commissionAmount: new D("500.50") };
-  cek("persen + nominal per barang", tulis(saleCommissions(contoh, [campur])), "2900.00");
-  cek("nominal saja", tulis(saleCommissions(contoh, [nominal])), "1001.00");
-  cek("dibagi dua sales", tulis(saleCommissions(contoh, [campur, nominal])), "1450.00 500.50");
+  cek("persen + nominal per barang", komisi(contoh, [campur]), "15900.00");
+  cek("nominal saja", komisi(contoh, [nominal]), "7507.50");
+  cek("dibagi dua sales", komisi(contoh, [campur, nominal]), "7950.00 3753.75");
   const kembar = await hitung(
     [
       { itemUnitId: A.pcs, qty: "10", price: "1000", discount: "0" },
@@ -322,13 +323,15 @@ async function main() {
     ],
     { canPrice: true },
   );
-  cek(
-    "barang sama di dua baris dihitung sekali, barang gratis tidak",
-    tulis(saleCommissions(kembar, [nominal])),
-    "500.50",
-  );
+  cek("dikali jumlah semua baris, barang gratis tidak dihitung", komisi(kembar, [nominal]), "6506.50");
   const gratis = await hitung([{ itemUnitId: A.pcs, qty: "1", price: "1000" }], { canPrice: true, discount: "100" });
-  cek("nota gratis: tanpa komisi", tulis(saleCommissions(gratis, [campur])), "0.00");
+  cek("nota gratis: tanpa komisi", komisi(gratis, [campur]), "0.00");
+  // komisi per satuan 250: 13 pcs x (500,50 + 250); jumlah mengikuti satuan yang dijual
+  await prisma.itemUnit.update({ where: { id: A.pcs }, data: { salesCommission: "250" } });
+  const satuan = await hitung([{ itemUnitId: A.pcs, qty: "13", price: "1000", discount: "0" }], { canPrice: true });
+  cek("nominal + komisi per satuan", komisi(satuan, [nominal]), "9756.50");
+  cek("komisi per satuan dibagi rata", komisi(satuan, [nominal, persen[0]]), "4878.25 1690.00");
+  await prisma.itemUnit.update({ where: { id: A.pcs }, data: { salesCommission: "0" } });
 
   console.log("-- isian yang ditolak");
   const b = (o: object, d: object = {}) => ({ taxMode: "NONE", lines: [{ itemUnitId: A.pcs, qty: "1", ...o }], ...d });

@@ -276,7 +276,13 @@ export async function settleSalesDraft(
   for (const [i, l] of priced.lines.entries()) {
     await tx.documentLine.update({
       where: { id: doc.lines[i].id },
-      data: { price: l.unitPrice, discount: discountText(l), total: l.net, netTotal: netTotal[i] },
+      data: {
+        price: l.unitPrice,
+        discount: discountText(l),
+        total: l.net,
+        netTotal: netTotal[i],
+        salesCommission: l.salesCommission,
+      },
     });
   }
   return priced;

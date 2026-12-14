@@ -252,7 +252,7 @@ async function main() {
   cek(
     "4 sales dan komisi",
     k1.map((k) => `${k.position}:${k.commission.toFixed(0)}`).join(" "),
-    "1:300 2:625 3:50 4:1575",
+    "1:300 2:900 3:600 4:2400",
   );
   cek("nomor nota", n1.number.startsWith("0001/KSR/UJI5/"), true);
 

@@ -1,6 +1,6 @@
 // Retur jual untuk faktur dan nota kasir: barang kembali dengan harga dan HPP transaksi asal, piutang berkurang, kelebihannya dikembalikan.
 // Aturan sementara (belum terverifikasi di iPOS): retur wajib dari faktur atau nota; barang kembali ke gudang asal; biaya lain tidak ikut
-// dikembalikan; nilai retur memotong piutang faktur itu dulu; uang kembali tidak lewat laci shift; komisi sales dikurangi sebanding.
+// dikembalikan; nilai retur memotong piutang faktur itu dulu; uang kembali tidak lewat laci shift; komisi sales ikut dikurangi.
 import { Prisma } from "../../generated/prisma/client";
 import {
   assertPeriodOpen,
@@ -18,6 +18,7 @@ import { parseReturnLines } from "../purchase/purchase-return";
 import { loadSalePoints, postPoints, returnPoints, voidPoints, type SalePoints } from "../points/points";
 import { receivableFrom, receivableSelect } from "./receivable";
 import { goodsAccounts, revenueAccounts, type Leaf } from "./sale-goods";
+import { returnedCommission } from "./commission";
 import { SalesError, type SalesCtx } from "./sales";
 import { lockStock } from "../stock/stock";
 import { postStockReturn, voidStockReturn } from "../stock/stock-return";
@@ -65,6 +66,7 @@ export type SoldLine = {
   returnedGoods: Dec; // dari retur yang masih berlaku
   goods: Dec; // nilai bersih: setelah semua diskon, tanpa pajak dan biaya lain
   tax: Dec;
+  salesCommission: Dec; // komisi per satuan saat dijual
   revenue: Dec; // nilai yang dulu dicatat sebagai pendapatan; revenue - goods = bagian diskon nota
   useSerial: boolean;
   serials: string[]; // nomor seri yang terjual di baris ini dan belum kembali
@@ -79,7 +81,8 @@ export type SoldDoc = {
   debt: Dec;
   returnedTax: Dec;
   returnedGoods: Dec;
-  sales: { salespersonId: number; position: number; commission: Dec; returned: Dec }[]; // returned = komisi yang sudah dikurangi retur
+  // returned = komisi yang sudah dikurangi retur
+  sales: { salespersonId: number; position: number; commission: Dec; commissionAmount: Dec; returned: Dec }[];
   lines: SoldLine[];
   points: SalePoints;
 };
@@ -131,6 +134,7 @@ export async function loadSold(db: Tx, branchId: number, id: number): Promise<So
       salespersonId: s.salespersonId,
       position: s.position,
       commission: s.commission,
+      commissionAmount: s.commissionAmount,
       returned: sum(
         prior.flatMap((p) => p.sales.filter((x) => x.position === s.position).map((x) => x.commission.neg())),
       ),
@@ -157,6 +161,7 @@ export async function loadSold(db: Tx, branchId: number, id: number): Promise<So
         returnedQty: sum(mine.map((p) => p.qty)),
         returnedGoods: sum(mine.map((p) => p.total)),
         goods: values[i].goods,
+        salesCommission: l.salesCommission,
         tax: values[i].tax,
         revenue: nets[i].sub(inside[i]),
         useSerial: l.item.useSerial,
@@ -225,18 +230,18 @@ export function quoteSalesReturn(sold: SoldDoc, wanted: SalesReturnInput["lines"
       })),
     };
   });
-  const taxUntil = sum(
-    sold.lines.map((l) =>
-      l.tax.mul(l.returnedQty.add(lines.find((x) => x.source.id === l.id)?.qty ?? zero)).div(l.qty),
-    ),
-  );
+  // jumlah tiap baris yang sudah kembali, termasuk retur ini
+  const until = sold.lines.map((l) => ({
+    ...l,
+    returnedQty: l.returnedQty.add(lines.find((x) => x.source.id === l.id)?.qty ?? zero),
+  }));
+  const taxUntil = sum(until.map((l) => l.tax.mul(l.returnedQty).div(l.qty)));
   const tax = D.max(round2(taxUntil).sub(sold.returnedTax), zero);
   const subtotal = sum(lines.map((l) => l.goods));
   const total = subtotal.add(tax);
   const offset = D.min(total, D.max(sold.debt, zero));
-  const allGoods = sum(sold.lines.map((l) => l.goods));
   const commissions = sold.sales.map((s) =>
-    allGoods.isZero() ? zero : round2(s.commission.mul(sold.returnedGoods.add(subtotal)).div(allGoods)).sub(s.returned),
+    returnedCommission({ ...s, people: sold.sales.length }, until, sold.returnedGoods.add(subtotal)).sub(s.returned),
   );
   const points = returnPoints(sold.points, total);
   const pointValue = D.min(points.value, total.sub(offset));

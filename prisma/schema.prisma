@@ -583,6 +583,9 @@ model DocumentLine {
   // `total` tidak bisa dipakai untuk ini: di faktur ia belum dipotong diskon nota dan bisa termasuk pajak, di retur sudah bersih.
   netTotal Decimal @default(0) @db.Decimal(18, 2)
 
+  // --- Modul 13 ---
+  salesCommission Decimal @default(0) @db.Decimal(18, 2) // komisi per satuan item saat dijual, dipakai menghitung retur
+
   @@index([documentId])
   @@index([itemId])
   @@index([sourceLineId])
@@ -595,6 +598,9 @@ model DocumentSales {
   commission    Decimal     @default(0) @db.Decimal(18, 2)
   document      Document    @relation(fields: [documentId], references: [id])
   salesperson   Salesperson @relation(fields: [salespersonId], references: [id])
+
+  // --- Modul 13 ---
+  commissionAmount Decimal @default(0) @db.Decimal(18, 2) // komisi nominal sales saat dijual, dipakai menghitung retur
 
   @@id([documentId, position])
 }

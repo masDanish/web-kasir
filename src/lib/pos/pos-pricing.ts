@@ -82,6 +82,7 @@ export type PricedLine = LineResult & {
   unitName: string;
   qty: Prisma.Decimal;
   conversion: Prisma.Decimal;
+  salesCommission: Prisma.Decimal; // komisi sales per satuan ini
   serials: string[];
 };
 export type PricedCart = Totals & {
@@ -188,6 +189,7 @@ export async function priceCart(
       unitName: row.unit.name,
       qty: new D(l.qty),
       conversion: row.conversion,
+      salesCommission: row.salesCommission,
       serials: l.serials ?? [],
     };
   });
