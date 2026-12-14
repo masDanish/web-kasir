@@ -334,6 +334,50 @@ export async function stokTidakCocok(ctx: ReportCtx): Promise<string[]> {
   return beda;
 }
 
+/** Laporan kas dibanding mutasi tiap akun kas dan bank di buku besar, dan laporan jurnal dibanding seluruh baris jurnal. */
+export async function kasJurnalTidakCocok(ctx: ReportCtx): Promise<string[]> {
+  const beda: string[] = [];
+  const [masuk, keluar, pindah] = [
+    await lapor("akuntansi", "kas-masuk", ctx),
+    await lapor("akuntansi", "kas-keluar", ctx),
+    await lapor("akuntansi", "kas-transfer", ctx),
+  ];
+  const jumlah = (baris: typeof masuk.baris, kolom: string, akun: string) =>
+    baris.filter((r) => r[kolom] === akun).reduce((s, r) => s.add(r.Jumlah!), new D(0));
+  const periode = { OR: ctx.branches.map((b) => ({ branchId: b.id, date: { gte: b.from, lt: b.until } })) };
+  const saldo = (s: { debit: Dec | null; credit: Dec | null }) => new D(s.debit ?? 0).sub(s.credit ?? 0);
+  const refType = { in: ["KAS_MASUK", "KAS_KELUAR", "KAS_TRANSFER"].flatMap(berpasangan) };
+  const baris = await prisma.journalLine.groupBy({
+    by: ["accountId"],
+    _sum: { debit: true, credit: true },
+    where: { journal: { ...periode, refType } },
+  });
+  const akun = await prisma.account.findMany({ where: { id: { in: baris.map((b) => b.accountId) } } });
+  for (const a of akun) {
+    const nama = `${a.code} ${a.name}`;
+    const laporan = jumlah(masuk.baris, "Masuk ke", nama)
+      .sub(jumlah(masuk.baris, "Dari perkiraan", nama))
+      .sub(jumlah(keluar.baris, "Keluar dari", nama))
+      .add(jumlah(keluar.baris, "Untuk perkiraan", nama))
+      .sub(jumlah(pindah.baris, "Dari", nama))
+      .add(jumlah(pindah.baris, "Ke", nama));
+    const buku = saldo(baris.find((b) => b.accountId === a.id)!._sum);
+    if (!laporan.eq(buku)) beda.push(`laporan kas ${nama}: ${laporan}, buku besar ${buku}`);
+  }
+  const jurnal = await lapor("akuntansi", "jurnal", ctx);
+  const semua = await prisma.journalLine.aggregate({
+    _count: true,
+    _sum: { debit: true },
+    where: { journal: periode },
+  });
+  const total = semua._sum.debit ?? new D(0);
+  if (jurnal.n !== semua._count || !jurnal.total.Debit.eq(total) || !jurnal.total.Kredit.eq(total))
+    beda.push(
+      `laporan jurnal: ${jurnal.n} baris ${jurnal.total.Debit}/${jurnal.total.Kredit}, seharusnya ${semua._count} baris ${total}`,
+    );
+  return beda;
+}
+
 const STATUS: Record<string, RegExp> = {
   WAITING: /^Belum /,
   PARTIAL: / sebagian$/,

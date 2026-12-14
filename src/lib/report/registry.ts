@@ -1,4 +1,5 @@
 // Semua laporan, dikelompokkan menurut hak aksesnya. Laporan baru cukup ditambah di kelompoknya.
+import { BOOK_REPORTS } from "./books";
 import { DEBT_REPORTS } from "./debt";
 import { PURCHASE_REPORTS, SALES_REPORTS } from "./documents";
 import { MASTER_REPORTS } from "./master";
@@ -44,6 +45,13 @@ export const REPORT_GROUPS: ReportGroup[] = [
     description: "Item masuk, item keluar, transfer gudang, mutasi stok, dan nomor seri.",
     permission: "lappersediaan.view",
     reports: [...STOCK_DOC_REPORTS, ...SERIAL_REPORTS],
+  },
+  {
+    slug: "akuntansi",
+    title: "Laporan Akuntansi",
+    description: "Daftar perkiraan, kas masuk, kas keluar, transfer kas, dan jurnal.",
+    permission: "lapakuntansi.view",
+    reports: BOOK_REPORTS,
   },
 ];
 

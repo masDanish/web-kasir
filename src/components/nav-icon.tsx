@@ -9,6 +9,7 @@ import {
   Barcode,
   BellRing,
   BookOpen,
+  BookOpenText,
   Boxes,
   Building2,
   Calculator,
@@ -134,6 +135,7 @@ const ICONS = {
   reportSales: TrendingUp,
   reportDebt: HandCoins,
   reportStock: Archive,
+  reportBook: BookOpenText,
   // pengaturan
   user: UserCog,
   role: ShieldCheck,

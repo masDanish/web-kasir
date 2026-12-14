@@ -10,6 +10,7 @@ export const reportCss = `
 .report-table th, .report-table td { border: 1px solid #999; padding: 4px 6px; text-align: left; vertical-align: top; }
 .report-table .num { text-align: right; font-variant-numeric: tabular-nums; }
 .report-table thead { display: table-header-group; }
+.report-table tfoot { display: table-row-group; }
 .report-table tr { break-inside: avoid; }
 .report-table tfoot td { padding: 4px 6px !important; }
 @media print {

@@ -129,6 +129,12 @@ export const NAVIGATION: NavSection[] = [
         icon: "reportStock",
         permission: "lappersediaan.view",
       },
+      {
+        label: "Laporan Akuntansi",
+        href: "/laporan/akuntansi",
+        icon: "reportBook",
+        permission: "lapakuntansi.view",
+      },
     ],
   },
   {

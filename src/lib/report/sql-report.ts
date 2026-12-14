@@ -5,8 +5,8 @@ import type { Column, Db, ReportCtx, ReportDef, Row } from "./types";
 const sql = Prisma.sql;
 const name = (field: string) => Prisma.raw(`"${field}"`); // hanya dipakai untuk nama kolom yang tertulis di kode
 
-/** field = nama kolom hasil query; sum = dijumlahkan di baris total; total = rumus baris total selain penjumlahan. */
-export type SqlColumn = Column & { field: string; sum?: boolean; total?: Prisma.Sql };
+/** field = nama kolom hasil query; sum = dijumlahkan di baris total; total = rumus baris total selain penjumlahan; label = teks pengganti kode. */
+export type SqlColumn = Column & { field: string; sum?: boolean; total?: Prisma.Sql; label?: (v: string) => string };
 type Raw = Record<string, string | number | null>;
 
 export function sqlReport(
@@ -41,7 +41,10 @@ export function sqlReport(
         SELECT t."id", ${Prisma.join(texts)} FROM (${query(ctx)}) t ORDER BY ${typeof order === "function" ? order(ctx) : order} LIMIT ${page.take} OFFSET ${page.skip}`;
       return rows.map((r) => ({
         id: String(r.id),
-        cells: columns.map((c) => r[c.field] as string | null),
+        cells: columns.map((c) => {
+          const v = r[c.field] as string | null;
+          return v !== null && c.label ? c.label(v) : v;
+        }),
         ...row?.(r, ctx),
       }));
     },
