@@ -1,0 +1,459 @@
+// Audit hak akses lewat HTTP sungguhan (Modul 13): semua halaman, API, dan aksi server, terhadap hasil build.
+// Memakai database sementara berisi alur dua cabang. Jalankan `npm run build` lebih dulu.
+//   npm run uji:akses               semua, sekitar 10 menit
+//   npm run uji:akses -- aksi       hanya aksi server dan header
+import { spawn } from "node:child_process";
+import { createHash, randomBytes } from "node:crypto";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { Client } from "pg";
+import { NAVIGATION } from "../../src/components/navigation";
+import { ACTIONS, MENUS } from "../../src/lib/core/permissions";
+import { buang, pasang } from "./db-sementara";
+
+const DB = "web_kasir_uji_akses";
+const PORT = 3199;
+const HANYA_AKSI = process.argv[2] === "aksi";
+const URL_DASAR = `http://127.0.0.1:${PORT}`;
+let gagal = 0;
+function cek(nama: string, salah: string[]) {
+  if (salah.length) gagal++;
+  console.log(salah.length ? `GAGAL ${nama}:\n  ${salah.join("\n  ")}` : `OK    ${nama}`);
+}
+/** Jalankan banyak permintaan, paling banyak 8 bersamaan. */
+async function semua<T, R>(daftar: T[], fn: (x: T) => Promise<R>): Promise<R[]> {
+  const hasil: R[] = [];
+  let n = 0;
+  await Promise.all(
+    Array.from({ length: 8 }, async () => {
+      while (n < daftar.length) {
+        const i = n++;
+        hasil[i] = await fn(daftar[i]);
+      }
+    }),
+  );
+  return hasil;
+}
+
+type Jawab = { status: number; isi: string; tujuan: string };
+/** tujuan: alamat pengalihan, "hilang" bila data tidak ditemukan, atau "buka". Pengalihan bisa dikirim di dalam isi halaman. */
+async function minta(alamat: string, cookie: string | null, init: RequestInit = {}): Promise<Jawab> {
+  const r = await fetch(URL_DASAR + alamat, {
+    redirect: "manual",
+    ...init,
+    headers: { ...(init.headers as Record<string, string>), ...(cookie && { cookie: `session=${cookie}` }) },
+  });
+  const isi = await r.text();
+  const pindah =
+    r.headers.get("location") ??
+    r.headers.get("x-action-redirect")?.split(";")[0] ??
+    isi.match(/NEXT_REDIRECT;\w+;([^;"\\]+);/)?.[1];
+  const hilang = r.status === 404 || /NEXT_HTTP_ERROR_FALLBACK;404|tidak ditemukan/i.test(isi);
+  return {
+    status: r.status,
+    isi,
+    tujuan: pindah ? pindah.replace(URL_DASAR, "").split("?")[0] : hilang ? "hilang" : "buka",
+  };
+}
+
+async function main() {
+  if (!existsSync(".next/BUILD_ID")) throw new Error("Jalankan npm run build lebih dulu.");
+  const url = await pasang(DB, ["prisma/seed.ts", "prisma/data-contoh.ts"]);
+  process.env.DATABASE_URL = url;
+  const { prisma } = await import("../../src/lib/core/prisma");
+  const { isiAlur } = await import("./alur-data");
+  const { PRESETS } = await import("../../src/lib/label/label");
+  const { toRow } = await import("../../src/lib/label/label-items");
+  const server = spawn(
+    process.execPath,
+    ["node_modules/next/dist/bin/next", "start", "-p", String(PORT), "-H", "127.0.0.1"],
+    { env: { ...process.env, DATABASE_URL: url, NODE_ENV: "production" }, stdio: ["ignore", "ignore", "pipe"] },
+  );
+  let galat = "";
+  server.stderr.on("data", (b: Buffer) => (galat += b.toString()));
+  try {
+    const a = await isiAlur();
+    const [cabA, cabB] = [a.A.branch.id, a.B.branch.id];
+
+    // pengguna uji: tanpa hak, satu menu saja, dan hak penuh di cabang kedua; sesinya dibuat langsung
+    const masuk = async (nama: string, permissions: string[], branchId: number) => {
+      const role = await prisma.role.create({ data: { name: `uji ${nama}`, permissions } });
+      const user = await prisma.user.create({
+        data: { username: `uji-${nama}`, passwordHash: "-", roleId: role.id, branches: { create: { branchId } } },
+      });
+      const token = randomBytes(32).toString("base64url");
+      await prisma.session.create({
+        data: {
+          id: createHash("sha256").update(token).digest("hex"),
+          userId: user.id,
+          branchId,
+          expiresAt: new Date(Date.now() + 3_600_000),
+        },
+      });
+      return token;
+    };
+    const tanpaHak = await masuk("tanpa-hak", [], cabA);
+    const adminB = await masuk("admin-b", ["*"], cabB);
+    const adminA = await masuk("admin-a", ["*"], cabA);
+    const perMenu = new Map<string, string>();
+    for (const m of MENUS)
+      perMenu.set(
+        m,
+        await masuk(
+          m,
+          ACTIONS.map((x) => `${m}.${x}`),
+          cabA,
+        ),
+      );
+
+    // data yang belum dibuat alur, supaya semua halaman rincian punya isi
+    const contoh = await prisma.item.findUniqueOrThrow({
+      where: { code: "CTH012" },
+      include: { units: { include: { prices: true } }, components: true },
+    });
+    const grup = await prisma.customerGroup.findFirstOrThrow();
+    const diskon = await prisma.groupDiscount.create({
+      data: { groupId: grup.id, itemId: contoh.id, discount: "5" },
+    });
+    const wilayah = await prisma.region.create({ data: { name: "Wilayah Uji" } });
+    const merek = await prisma.brand.create({ data: { name: "Merek Uji" } });
+    const label = await prisma.labelTemplate.create({ data: toRow(PRESETS[0]) });
+    const pertama = async (t: { findFirstOrThrow(): Promise<{ id: number }> }) => (await t.findFirstOrThrow()).id;
+    const ID: Record<string, number | string> = {
+      ...a.dokumen,
+      bank: await pertama(prisma.bank as never),
+      "daftar-akun": await pertama(prisma.account as never),
+      emoney: await pertama(prisma.eMoneyProduct as never),
+      grup: grup.id,
+      gudang: a.gudang.A,
+      item: contoh.id,
+      jenis: await pertama(prisma.category as never),
+      merek: merek.id,
+      pelanggan: await pertama(prisma.customer as never),
+      pengguna: await pertama(prisma.user as never),
+      poin: await pertama(prisma.customer as never),
+      promo: await pertama(prisma.promo as never),
+      role: (await prisma.role.findFirstOrThrow({ where: { name: "uji item" } })).id,
+      sales: await pertama(prisma.salesperson as never),
+      satuan: await pertama(prisma.unit as never),
+      supplier: await pertama(prisma.supplier as never),
+      wilayah: wilayah.id,
+      "label/ukuran": label.id,
+      "kasir/pengaturan/display": 1,
+      "persediaan/serial": 1,
+    };
+    const PARAM: Record<string, number | string> = {
+      "[discountId]": diskon.id,
+      "[priceId]": contoh.units[0].prices[0].id,
+      "[componentId]": contoh.components[0].componentId,
+      "[unitRowId]": contoh.units[0].id,
+      "[kelompok]": "akuntansi",
+      "[laporan]": "jurnal",
+      "[master]": "supplier",
+    };
+    const isiAlamat = (pola: string) => {
+      const induk = pola.split("/[id]")[0].slice(1);
+      return pola.replace(/\[\w+\]/g, (p) => String(p === "[id]" ? (ID[induk] ?? 1) : (PARAM[p] ?? 1)));
+    };
+    const berkas = (readdirSync("src/app", { recursive: true }) as string[]).map((f) => f.replaceAll("\\", "/"));
+    const alamatDari = (akhir: string) =>
+      berkas
+        .filter((f) => f === akhir || f.endsWith(`/${akhir}`))
+        .map((f) => `/${f.slice(0, -akhir.length - 1)}`)
+        .sort();
+    const halaman = alamatDari("page.tsx");
+    const api = alamatDari("route.ts");
+
+    for (let n = 0; ; n++) {
+      if (
+        await fetch(`${URL_DASAR}/login`).then(
+          (r) => r.ok,
+          () => false,
+        )
+      )
+        break;
+      if (n > 60) throw new Error(`Server tidak menyala: ${galat}`);
+      await new Promise((r) => setTimeout(r, 500));
+    }
+
+    if (!HANYA_AKSI) {
+      console.log(`-- ${halaman.length} halaman`);
+      const RAHASIA = /Payung Lipat|ALUR1|Grosir Sembako|Toko Berkah/;
+      const TERBUKA = ["/login", "/ditolak"];
+      cek(
+        "tanpa login: semua halaman mengalihkan ke /login dan tidak membocorkan data",
+        (
+          await semua(
+            halaman.filter((h) => !TERBUKA.includes(h)),
+            async (h) => {
+              const r = await minta(isiAlamat(h), null);
+              return r.tujuan !== "/login" || RAHASIA.test(r.isi) ? `${h}: ${r.status} ${r.tujuan}` : "";
+            },
+          )
+        ).filter(Boolean),
+      );
+      const SENDIRI = ["/", "/akun", "/pilih-cabang"];
+      cek(
+        "tanpa hak: semua halaman menu ditolak",
+        (
+          await semua(
+            halaman.filter((h) => ![...TERBUKA, ...SENDIRI].includes(h)),
+            async (h) => {
+              const r = await minta(isiAlamat(h), tanpaHak);
+              return r.tujuan !== "/ditolak" || RAHASIA.test(r.isi) ? `${h}: ${r.status} ${r.tujuan}` : "";
+            },
+          )
+        ).filter(Boolean),
+      );
+
+      // setiap halaman harus bisa dibuka pemegang hak menunya, dan hanya olehnya
+      const menuDari = (h: string): string[] => {
+        const KHUSUS: [RegExp, string[]][] = [
+          [/^\/cetak\//, ["supplier"]],
+          [/^\/kasir\/(nota|struk|shift|display)/, ["kasir"]],
+          [/^\/poin\/tukar\/baru/, ["tukarpoin"]],
+        ];
+        const khusus = KHUSUS.find(([pola]) => pola.test(h))?.[1];
+        if (khusus) return khusus;
+        const cocok = NAVIGATION.flatMap((g) => g.links)
+          .filter((l) => l.permission && (h === l.href || h.startsWith(`${l.href}/`)))
+          .sort((x, y) => y.href.length - x.href.length)[0];
+        return cocok ? [cocok.permission!.split(".")[0]] : [];
+      };
+      const pasangan = halaman
+        .filter((h) => ![...TERBUKA, ...SENDIRI].includes(h))
+        .flatMap((h) => {
+          // laporan punya enam kelompok, masing-masing dengan haknya
+          const alamat = h.startsWith("/laporan/[kelompok]")
+            ? NAVIGATION.find((g) => g.title === "Laporan")!.links.map((l) => ({
+                h: h
+                  .replace("[kelompok]", l.href.split("/")[2])
+                  .replace("[laporan]", laporanDari(l.href.split("/")[2])),
+                punya: [l.permission!.split(".")[0]],
+              }))
+            : [{ h, punya: menuDari(h) }];
+          return alamat.flatMap((x) => MENUS.map((menu) => ({ ...x, menu })));
+        });
+      const salah = await semua(pasangan, async ({ h, punya, menu }) => {
+        const { tujuan } = await minta(isiAlamat(h), perMenu.get(menu)!);
+        const harus = punya.includes(menu);
+        if (harus) return tujuan === "/ditolak" || tujuan === "/login" ? `${h}: pemegang hak ${menu} ditolak` : "";
+        return tujuan === "/ditolak" ? "" : `${h}: terbuka untuk hak ${menu} (${tujuan})`;
+      });
+      cek(`satu menu satu hak (${pasangan.length} permintaan)`, salah.filter(Boolean));
+
+      const admin = await semua(
+        halaman.filter((h) => h !== "/login"),
+        async (h) => {
+          const r = await minta(isiAlamat(h), adminA);
+          return r.status >= 500 || /NEXT_HTTP_ERROR_FALLBACK;5|Application error/.test(r.isi)
+            ? `${h}: ${r.status}`
+            : "";
+        },
+      );
+      cek("hak penuh: tidak ada halaman yang galat", admin.filter(Boolean));
+
+      console.log("-- dokumen cabang lain");
+      const nomor = [
+        ...(await prisma.document.findMany({ where: { branchId: cabA }, select: { number: true } })),
+        ...(await prisma.stockDocument.findMany({
+          where: { branchId: cabA, type: { not: "TRANSFER" } },
+          select: { number: true },
+        })),
+        ...(await prisma.journal.findMany({ where: { branchId: cabA }, select: { number: true } })),
+        ...(await prisma.cashTransaction.findMany({ where: { branchId: cabA }, select: { number: true } })),
+        ...(await prisma.payment.findMany({ where: { branchId: cabA }, select: { number: true } })),
+      ].map((d) => d.number);
+      const milikA = halaman.filter(
+        (h) =>
+          h.includes("[id]") && h.split("/[id]")[0].slice(1) in a.dokumen && !h.startsWith("/persediaan/transfer/[id]"),
+      );
+      cek(
+        `admin cabang kedua membuka dokumen cabang utama (${milikA.length} halaman)`,
+        (
+          await semua(milikA, async (h) => {
+            const [luar, dalam] = [await minta(isiAlamat(h), adminB), await minta(isiAlamat(h), adminA)];
+            const [bocor, terlihat] = [luar, dalam].map((r) => nomor.find((n) => r.isi.includes(n)));
+            if (luar.tujuan === "buka" || bocor) return `${h}: ${luar.tujuan} ${bocor ?? ""}`;
+            // pembanding: dokumen yang sama harus terlihat oleh cabangnya sendiri (yang terposting tidak bisa diubah)
+            return terlihat || h.endsWith("/ubah") ? "" : `${h}: cabang sendiri mendapat ${dalam.tujuan}`;
+          })
+        ).filter(Boolean),
+      );
+      const daftar = halaman.filter((h) => !h.includes("[") && !TERBUKA.includes(h));
+      cek(
+        "daftar di cabang kedua tidak memuat nomor dokumen cabang utama",
+        (
+          await semua(daftar, async (h) => {
+            const r = await minta(h, adminB);
+            const bocor = nomor.find((n) => r.isi.includes(n));
+            return bocor ? `${h}: ${bocor}` : "";
+          })
+        ).filter(Boolean),
+      );
+
+      console.log(`-- ${api.length} route API`);
+      const metode = (h: string) =>
+        [
+          ...readFileSync(`src/app${h}/route.ts`, "utf8").matchAll(
+            /export async function (GET|POST|PUT|DELETE|PATCH)/g,
+          ),
+        ].map((m) => m[1]);
+      const panggil = api.flatMap((h) => metode(h).map((m) => ({ h, m })));
+      const GAMBAR = ["/api/tampilan/background", "/item/[id]/foto/file"];
+      for (const [nama, cookie] of [
+        ["tanpa login", null],
+        ["tanpa hak", tanpaHak],
+      ] as const)
+        cek(
+          `${nama}: semua API menolak`,
+          (
+            await semua(
+              panggil.filter(({ h }) => cookie === null || !GAMBAR.includes(h)),
+              async ({ h, m }) => {
+                const body = m === "GET" ? undefined : "{}";
+                const r = await minta(`${isiAlamat(h)}?q=a`, cookie, {
+                  method: m,
+                  body,
+                  headers: body ? { "content-type": "application/json" } : {},
+                });
+                return [401, 403].includes(r.status) ? "" : `${m} ${h}: ${r.status} ${r.isi.slice(0, 80)}`;
+              },
+            )
+          ).filter(Boolean),
+        );
+    }
+
+    // aksi server dipanggil langsung, seperti penyerang yang tidak memakai layarnya; database tidak boleh berubah
+    type Manifest = {
+      node: Record<string, { workers: Record<string, unknown>; exportedName?: string; filename?: string }>;
+    };
+    const manifest = JSON.parse(
+      readFileSync(path.join(".next", "server", "server-reference-manifest.json"), "utf8"),
+    ) as Manifest;
+    const aksi = Object.entries(manifest.node).map(([id, v]) => ({
+      id,
+      nama: v.exportedName ?? id.slice(0, 8),
+      alamat: isiAlamat(
+        Object.keys(v.workers)[0]
+          .replace(/^app/, "")
+          .replace(/\/page$/, "") || "/",
+      ),
+    }));
+    const sidik = async () => {
+      const c = new Client({ connectionString: url });
+      await c.connect();
+      const tabel = await c.query<{ t: string }>(
+        `SELECT tablename AS t FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'Session' ORDER BY 1`,
+      );
+      const isi: Record<string, string> = {};
+      for (const { t } of tabel.rows)
+        isi[t] = (
+          await c.query<{ h: string }>(
+            `SELECT md5(COALESCE(string_agg(x::text, '|' ORDER BY x::text), '')) h FROM "${t}" x`,
+          )
+        ).rows[0].h;
+      await c.end();
+      return isi;
+    };
+    const beda = (x: Record<string, string>, y: Record<string, string>) => Object.keys(x).filter((t) => x[t] !== y[t]);
+    const tembak = async (x: (typeof aksi)[number], cookie: string | null, intent: string) => {
+      const isian: Record<string, string> = {
+        id: "1",
+        intent,
+        name: "Diretas",
+        username: "diretas",
+        code: "RETAS",
+        reason: "uji akses",
+        confirm: "on",
+        remove: intent === "delete" ? "on" : "",
+        password: "salah-semua",
+        note: "uji akses",
+        type: "ITEM_IN",
+        side: "hutang",
+        appName: "Diretas",
+        amount: "1",
+        points: "1",
+        customerId: "1",
+      };
+      const f = new FormData(); // susunan kiriman aksi server milik React: argumen di "0", isi formulir berawalan "_1_"
+      for (const [k, v] of Object.entries(isian)) if (v) f.append(`_1_${k}`, v);
+      f.append("0", JSON.stringify([{ ...isian, id: 1 }, "$K1"]));
+      return minta(x.alamat, cookie, {
+        method: "POST",
+        body: f,
+        headers: { "next-action": x.id, origin: URL_DASAR, accept: "text/x-component" },
+      });
+    };
+    console.log(`-- ${aksi.length} aksi server`);
+    const diuji = aksi.filter((x) => x.nama !== "logout");
+    for (const [nama, cookie] of [
+      ["tanpa login", null],
+      ["tanpa hak", tanpaHak],
+    ] as const) {
+      const sebelum = await sidik();
+      const aneh: string[] = [];
+      for (const intent of ["save", "toggle", "delete"])
+        for (const x of diuji) {
+          const r = await tembak(x, cookie, intent);
+          // selectBranch hanya menerima formulir, bukan dua argumen seperti yang dikirim di sini
+          if (r.status >= 500 && x.nama !== "selectBranch") aneh.push(`${x.nama} (${x.alamat}): ${r.status}`);
+          if (r.status === 404) aneh.push(`${x.nama}: aksi tidak sampai (404)`);
+        }
+      cek(`${nama}: aksi server tidak mengubah apa pun`, beda(sebelum, await sidik()));
+      cek(`${nama}: aksi server tidak galat`, [...new Set(aneh)]);
+    }
+    // pembanding: cara memanggil yang sama dengan hak penuh memang mengubah data, jadi penolakan di atas bukan kebetulan
+    const sebelum = await sidik();
+    for (const x of diuji.filter((y) => !/Database|Restore|Backup|changePassword|selectBranch/.test(y.nama)))
+      await tembak(x, adminA, "toggle");
+    const berubah = beda(sebelum, await sidik());
+    cek(
+      `hak penuh: panggilan yang sama mengubah data (${berubah.join(", ")})`,
+      berubah.length >= 5 ? [] : ["terlalu sedikit"],
+    );
+
+    console.log("-- header");
+    const kepala = async (alamat: string, cookie: string) =>
+      (await fetch(URL_DASAR + alamat, { headers: { cookie: `session=${cookie}` }, redirect: "manual" })).headers;
+    const h = await kepala("/login", adminA);
+    cek(
+      "header keamanan ada",
+      ["x-frame-options", "x-content-type-options", "referrer-policy", "strict-transport-security"].filter(
+        (k) => !h.get(k),
+      ),
+    );
+    cek(
+      "struk masih bisa dicetak lewat iframe sendiri",
+      h.get("x-frame-options") === "SAMEORIGIN" ? [] : ["bukan SAMEORIGIN"],
+    );
+    cek("versi server tidak disebutkan", h.get("x-powered-by") ? [h.get("x-powered-by")!] : []);
+    const g = await kepala(`/item/${(await prisma.itemImage.findFirstOrThrow()).itemId}/foto/file`, adminA);
+    cek("gambar tetap terkurung", g.get("content-security-policy")?.includes("sandbox") ? [] : ["tanpa CSP"]);
+  } finally {
+    server.kill();
+    await prisma.$disconnect();
+    await buang(DB);
+    if (galat.trim()) console.log(`Catatan server:\n${galat.trim().split("\n").slice(0, 20).join("\n")}`);
+  }
+}
+/** Satu laporan dari tiap kelompok. */
+const laporanDari = (kelompok: string) =>
+  ({
+    master: "barang",
+    pembelian: "pembelian",
+    penjualan: "penjualan",
+    "hutang-piutang": "hutang-beredar",
+    persediaan: "mutasi-stok",
+    akuntansi: "jurnal",
+  })[kelompok]!;
+
+main()
+  .catch((e) => {
+    console.error(e);
+    gagal++;
+  })
+  .finally(() => {
+    console.log(gagal ? `GAGAL: ${gagal} pemeriksaan` : "Semua lulus.");
+    process.exitCode = gagal ? 1 : 0;
+  });
