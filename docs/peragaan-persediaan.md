@@ -76,5 +76,5 @@ Pindah cabang: klik nama pengguna di kanan atas, **Pindah cabang**.
 
 - Kiriman antar cabang diterima atau ditolak seluruhnya, belum bisa sebagian.
 - Dokumen persediaan dan lembar hitung opname belum bisa dicetak; yang bisa dicetak laporan stok minimum, mutasi, dan kartu stok.
-- Transaksi bertanggal lebih awal dari transaksi lain pada barang dan gudang yang sama ditolak.
+- Item masuk dan item keluar boleh bertanggal mundur, HPP sesudahnya disesuaikan. Ditolak bila sesudah tanggal itu ada retur, pembatalan, transfer, atau opname barang yang sama.
 - Isian nomor seri di dokumen persediaan diperagakan di `docs/peragaan-fitur-khusus.md`.

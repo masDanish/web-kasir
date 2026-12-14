@@ -246,7 +246,14 @@ async function main() {
         ([, t, k]) => `ALTER TABLE ${P.ident(t)} DROP COLUMN ${P.ident(k)}`,
       ),
     ];
-    const perintah = isiAkhir.split(";").filter((x) => x.replace(/--.*/g, "").trim()).length;
+    // index dan relasi milik tabel baru ikut terbuang bersama tabelnya
+    const tabelBaru = [...isiAkhir.matchAll(/CREATE TABLE "(\w+)"/g)].map(([, t]) => t);
+    const perintah = isiAkhir
+      .split(";")
+      .map((x) => x.replace(/--.*/g, "").trim())
+      .filter(
+        (x) => x && !tabelBaru.some((t) => x.startsWith(`ALTER TABLE "${t}"`) || x.includes(`ON "${t}"(`)),
+      ).length;
     const tua = await D.createDatabase(pemilik, { ...data, label: "Versi lama" });
     await P.withClient(tua, async (c) => {
       for (const q of balikan) await c.query(q);

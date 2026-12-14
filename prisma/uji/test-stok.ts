@@ -170,7 +170,11 @@ async function main() {
     where: { itemId_warehouseId: { itemId: brg.id, warehouseId: gd.id } },
     data: { qty: { decrement: 1 } },
   });
-  await tolak("tanggal mundur di bawah pengeluaran", () => msk("T-6", t2, "1", "1"), "hitung ulang FIFO");
+  await tolak(
+    "tanggal mundur di bawah pengeluaran",
+    () => msk("T-6", t2, "1", "1"),
+    "rincian biaya KELUAR tidak lengkap",
+  );
   await prisma.stockMovement.delete({ where: { id: keluar.id } });
   await prisma.stockBalance.update({
     where: { itemId_warehouseId: { itemId: brg.id, warehouseId: gd.id } },

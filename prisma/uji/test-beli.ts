@@ -530,9 +530,9 @@ async function main() {
   );
   await tolak("batal faktur yang menutup stok minus", () => batalkan(tutup.id), "menutup stok minus");
   await tolak(
-    "tanggal mundur setelah ada penjualan",
+    "tanggal mundur setelah ada penjualan dan pembatalan",
     () => faktur([b1], { x: { date: geser(-1) } }),
-    "hitung ulang FIFO",
+    "pembatalan",
   );
   const mundur = await faktur([{ itemUnitId: B.unit, qty: "4", price: "700" }], { x: { date: geser(-1) } });
   // B sudah pernah masuk lalu dibatalkan hari ini: pembatalan itu tidak boleh menghalangi faktur pengganti bertanggal kemarin

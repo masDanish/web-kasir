@@ -149,7 +149,7 @@ export const SERIAL_REPORTS: ReportDef[] = [
       { field: "outValue", header: "Nilai keluar (Rp)", kind: "money", sum: true },
       { field: "endValue", header: "Nilai akhir (Rp)", kind: "money", sum: true },
     ],
-    note: "Jumlah dalam satuan dasar. Transfer dan pembatalan terhitung sebagai masuk dan keluar, sama seperti di kartu stok; barang dalam perjalanan masih milik cabang pengirim. Penyesuaian HPP timbul saat stok minus ditutup barang masuk dengan harga berbeda; baris ini tidak tampil bila laporan disaring. Nilai akhir sama dengan akun persediaan, kecuali beda beberapa sen karena pembulatan.",
+    note: "Jumlah dalam satuan dasar. Transfer dan pembatalan terhitung sebagai masuk dan keluar, sama seperti di kartu stok; barang dalam perjalanan masih milik cabang pengirim. Penyesuaian HPP timbul saat stok minus ditutup barang masuk dengan harga berbeda, atau saat transaksi bertanggal mundur mengubah HPP penjualan sesudahnya; baris ini tidak tampil bila laporan disaring. Nilai akhir sama dengan akun persediaan, kecuali beda beberapa sen karena pembulatan.",
     extra: ["branchId"],
     order: sql`t."ord", t."item", t."itemId", t."branchId"`,
     row: (r, ctx) => ({

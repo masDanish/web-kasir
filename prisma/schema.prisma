@@ -1099,6 +1099,7 @@ model StockLayer {
   item         Item              @relation(fields: [itemId], references: [id])
   warehouse    Warehouse         @relation(fields: [warehouseId], references: [id])
   usages       StockLayerUsage[]
+  covers       StockCover[]
 
   @@index([itemId, warehouseId, date, id])
 }
@@ -1116,10 +1117,24 @@ model StockLayerUsage {
   coveredQty    Decimal @default(0) @db.Decimal(18, 4) // bagian layerId=null yang sudah ditutup barang masuk
   coveredCost   Decimal @default(0) @db.Decimal(18, 2) // biaya nyata penutupnya
   sourceUsageId Int? // pengembalian (retur/void): menunjuk usage pengeluaran asal (tanpa relasi Prisma)
+  covers        StockCover[]
 
   @@index([movementId])
   @@index([layerId])
   @@index([sourceUsageId])
+}
+
+// lapisan mana yang menutup kekurangan stok minus; dipakai menyusun ulang FIFO transaksi bertanggal mundur (Modul 13)
+model StockCover {
+  id      Int             @id @default(autoincrement())
+  usageId Int
+  layerId Int
+  qty     Decimal         @db.Decimal(18, 4)
+  usage   StockLayerUsage @relation(fields: [usageId], references: [id], onDelete: Cascade)
+  layer   StockLayer      @relation(fields: [layerId], references: [id], onDelete: Cascade)
+
+  @@index([usageId])
+  @@index([layerId])
 }
 
 // kunci idempotensi + kunci pengaman posting per dokumen

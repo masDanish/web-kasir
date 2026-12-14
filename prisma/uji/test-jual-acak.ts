@@ -39,6 +39,7 @@ import {
 } from "../../src/lib/sales/sales-return";
 import { orderState } from "../../src/lib/purchase/orders";
 import { openShift } from "../../src/lib/pos/shift";
+import { addDays } from "../../src/lib/stock/stock-card";
 import { StockError, verifyBalances, verifyLayers } from "../../src/lib/stock/stock";
 import {
   bukuTidakCocok,
@@ -262,10 +263,13 @@ async function main() {
         discount: pilih(["", "", "10", "10+5", "3.33"]),
       };
     });
+  // sebagian faktur terlambat diinput: bertanggal beberapa hari lalu, jadi HPP penjualan sesudahnya dihitung ulang
+  let peluangMundur = 0.6;
+  const tanggal = () => (acak() < peluangMundur ? addDays(hariIni, -bulat(1, 9))! : hariIni);
   const kepala = () => ({
     supplierId: pilih(supplier),
     warehouseId: pilih(gudang),
-    date: hariIni,
+    date: tanggal(),
     discount: pilih(["", "", "5", "2.5+1"]),
     otherCost: pilih(["0", "0", "15000.00"]),
     ...pajak(),
@@ -689,6 +693,14 @@ async function main() {
     cek(`${kapan}: ketidakcocokan`, beda.length, 0);
   };
   console.log(`benih ${BENIH}, ${LANGKAH} langkah`);
+  // pembukaan tanpa retur dan pembatalan, karena keduanya membuat tanggal mundur ditolak
+  for (let i = 0; i < 40; i++) await jalan(pilih(["beli", "beli", "faktur", "faktur", "kasir"]));
+  await periksa("setelah pembukaan bertanggal mundur", false);
+  const selisih = await prisma.journal.count({
+    where: { branchId: cab.id, refType: { in: ["PURCHASE_SELISIH", "SALE_SELISIH"] }, note: { contains: "mundur" } },
+  });
+  cek("hitung ulang tanggal mundur terjadi", selisih > 3, true);
+  peluangMundur = 0.15;
   for (let i = 0; i < LANGKAH;) {
     const n = i < LANGKAH / 2 ? 1 : bulat(1, 4); // paruh kedua: sampai 4 langkah bersamaan
     await Promise.all(Array.from({ length: n }, () => jalan(pilih(bobot))));

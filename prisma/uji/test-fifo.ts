@@ -188,7 +188,6 @@ async function main() {
   const J = await mk("UJI4-JASA", "0", "SERVICE");
   await tolak("jasa tidak punya stok", () => keluar("X-1", hari(9), J.id, "1"), "bukan barang");
   await tolak("qty nol", () => keluar("X-2", hari(9), A.id, "0"), "lebih dari nol");
-  await tolak("tanggal mundur", () => keluar("X-3", hari(1), A.id, "1"), "hitung ulang FIFO");
 
   await bersihkan();
   console.log("Data uji dihapus.");

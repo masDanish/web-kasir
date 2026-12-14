@@ -1,11 +1,6 @@
 import type { Prisma } from "../../generated/prisma/client";
-import {
-  mappedAccounts,
-  postJournal,
-  type BranchRef,
-  type JournalLineInput,
-  type PostJournalResult,
-} from "../accounting/journal";
+import { mappedAccounts, postJournal, type BranchRef, type JournalLineInput } from "../accounting/journal";
+import { localDate } from "../core/dates";
 
 type Tx = Prisma.TransactionClient;
 type Dec = Prisma.Decimal;
@@ -34,6 +29,8 @@ export async function itemAccounts(tx: Tx, branchId: number, itemIds: number[]):
  * Jurnal penyesuaian HPP (selisih biaya nyata dan biaya sementara).
  * amount > 0: HPP naik (Dr HPP, Kr Persediaan). amount < 0: sebaliknya.
  * refType jurnalnya "<refType>_SELISIH" dengan refNo dokumen yang sama.
+ * Selisih bertanggal sendiri (transaksi lain yang dihitung ulang) dijurnal per bulan, supaya laba tiap bulan benar;
+ * bulan kedua dan seterusnya memakai refNo "<refNo>#2", "#3", dan seterusnya.
  */
 export async function postAdjustmentJournal(
   tx: Tx,
@@ -42,30 +39,40 @@ export async function postAdjustmentJournal(
     date: Date;
     refType: string;
     refNo: string;
-    adjustments: { itemId: number; amount: Dec }[];
+    adjustments: { itemId: number; amount: Dec; date?: Date }[];
   },
-): Promise<PostJournalResult> {
+): Promise<void> {
   const nonZero = input.adjustments.filter((a) => !a.amount.isZero());
-  if (nonZero.length === 0) return { journal: null, created: false };
+  if (nonZero.length === 0) return;
 
   const acc = await itemAccounts(
     tx,
     input.branch.id,
     nonZero.map((a) => a.itemId),
   );
-  const lines: JournalLineInput[] = [];
+  const months = new Map<string, { date: Date; dated: boolean; lines: JournalLineInput[] }>();
   for (const a of nonZero) {
+    const date = a.date ?? input.date;
+    const key = localDate(date, input.branch.timezone).slice(0, 7);
+    const m = months.get(key) ?? { date, dated: false, lines: [] };
+    months.set(key, m);
+    if (date > m.date) m.date = date;
+    if (a.date) m.dated = true;
     const ac = acc.get(a.itemId)!;
     const abs = a.amount.abs();
-    if (a.amount.isPositive()) lines.push({ accountId: ac.cogs, debit: abs }, { accountId: ac.inventory, credit: abs });
-    else lines.push({ accountId: ac.inventory, debit: abs }, { accountId: ac.cogs, credit: abs });
+    if (a.amount.isPositive())
+      m.lines.push({ accountId: ac.cogs, debit: abs }, { accountId: ac.inventory, credit: abs });
+    else m.lines.push({ accountId: ac.inventory, debit: abs }, { accountId: ac.cogs, credit: abs });
   }
-  return postJournal(tx, {
-    branch: input.branch,
-    date: input.date,
-    refType: `${input.refType}_SELISIH`,
-    refNo: input.refNo,
-    note: "Penyesuaian HPP penutupan stok minus",
-    lines,
-  });
+  for (const [i, key] of [...months.keys()].sort().entries()) {
+    const m = months.get(key)!;
+    await postJournal(tx, {
+      branch: input.branch,
+      date: m.date,
+      refType: `${input.refType}_SELISIH`,
+      refNo: i === 0 ? input.refNo : `${input.refNo}#${i + 1}`,
+      note: m.dated ? "Penyesuaian HPP transaksi bertanggal mundur" : "Penyesuaian HPP penutupan stok minus",
+      lines: m.lines,
+    });
+  }
 }

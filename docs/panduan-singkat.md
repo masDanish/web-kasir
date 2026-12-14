@@ -38,7 +38,7 @@ Tombol di layar kasir: `F2` cari, `F3` pelanggan, `F4` jumlah, `F6` satuan, `F7`
 - **Draf** belum mengubah apa pun. Stok, hutang, dan jurnal baru berubah setelah **Posting**.
 - Dokumen yang sudah diposting tidak bisa diubah atau dihapus. Batalkan dengan alasan, lalu buat yang baru.
 - Menutup bulan mengunci semua transaksi sampai tanggal itu, di semua cabang.
-- Transaksi stok tidak bisa bertanggal lebih awal dari transaksi terakhir barang itu di gudang yang sama.
+- Faktur dan dokumen stok boleh bertanggal mundur selama periodenya belum ditutup; HPP penjualan sesudahnya disesuaikan sendiri. Ditolak bila sesudah tanggal itu ada retur, pembatalan, transfer, atau opname barang yang sama.
 - Buat backup sebelum import besar atau tutup tahun. Restore mengganti seluruh data.
 
 ## Bila ada masalah

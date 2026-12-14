@@ -53,9 +53,15 @@ Angka di bawah dihitung dari data contoh (`CTH...`). Semua aturan yang bertanda 
 3. Batalkan faktur pertama. Pesanan kembali **Diterima sebagian** dan sisa DP kembali 200.000.
 4. **Jurnal**: setiap pembatalan punya jurnal pembalik, jurnal lama tidak dihapus.
 
+## 8. Faktur terlambat diinput (tanggal mundur)
+
+1. Buat item baru `DEMO01`, satuan pcs, harga pokok `5000`, harga jual `10000`. Jual 4 di kasir: stoknya -4, HPP sementara 20.000.
+2. Buat faktur beli bertanggal **kemarin** (masih di bulan yang sama): `DEMO01` 10 pcs harga `4000`, lalu posting.
+3. **Laba Rugi**: HPP barang itu menjadi **16.000** (4 x 4.000). Selisih 4.000 ada di **Jurnal** sebagai Penyesuaian HPP.
+
 ## Yang perlu dikatakan jujur bila ditanya
 
 - Pelunasan hutang diperagakan di `docs/peragaan-keuangan.md`.
-- Faktur bertanggal mundur ditolak bila barangnya sudah punya transaksi yang lebih baru.
+- Faktur bertanggal mundur diterima dan HPP penjualan sesudahnya dijurnal ulang sebagai penyesuaian. Ditolak bila sesudah tanggal itu ada retur, pembatalan, transfer, atau opname barang yang sama.
 - Rakitan tidak bisa dibeli, hanya komponennya.
 - Pesanan belum bisa dicetak.

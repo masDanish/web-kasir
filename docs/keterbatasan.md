@@ -6,7 +6,7 @@ Keadaan per 15 Desember 2026. Ditulis apa adanya untuk penilaian.
 
 | Yang belum | Akibatnya | Cara sementara |
 | --- | --- | --- |
-| Hitung ulang FIFO untuk transaksi bertanggal mundur | Transaksi stok yang tanggalnya lebih awal dari transaksi lain pada barang dan gudang yang sama ditolak | Pakai tanggal hari ini, atau koreksi lewat item masuk dan keluar |
+| Tanggal mundur untuk semua keadaan | Transaksi bertanggal mundur diterima dan HPP sesudahnya dihitung ulang, tetapi ditolak bila sesudah tanggal itu ada retur, pembatalan, transfer, atau opname barang yang sama, untuk barang bernomor seri, dan untuk transfer gudang | Pakai tanggal hari ini, atau koreksi lewat item masuk dan keluar |
 | Customer display lewat port serial | Perangkat teks lama tidak didukung | Jendela browser di monitor kedua |
 | Cetak faktur, pesanan beli, dokumen persediaan, bukti kas dan pembayaran | Hanya struk, pesanan jual, penawaran, label, kartu stok, dan laporan yang bisa dicetak | Cetak dari laporan |
 | Menambah cabang dari layar | Cabang baru hanya lewat skrip | Dibuat saat pemasangan |
