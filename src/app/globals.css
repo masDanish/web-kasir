@@ -959,3 +959,12 @@ tr.report-row-minus td { font-style: italic; }
 
 /* Nama aplikasi dari Pengaturan Umum bisa sampai 30 huruf */
 .ipos-brand-name { min-width: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.2; overflow-wrap: anywhere; }
+
+/* Pilihan warna tema */
+.ipos-swatch { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 8px 13px; border: 1px solid var(--border-control); border-radius: var(--radius-sm); background: var(--surface); cursor: pointer; }
+.ipos-swatch:hover { background: var(--surface-hover); }
+.ipos-swatch input { width: auto; min-height: 0; accent-color: var(--primary); }
+.ipos-swatch span { width: 18px; height: 18px; border-radius: 5px; }
+.ipos-swatch:has(input:checked) { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary); }
+.ipos-swatch:has(input:focus-visible) { outline: 2px solid var(--ring); outline-offset: 2px; }
+.ipos-field[hidden] { display: none; }

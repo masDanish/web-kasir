@@ -149,6 +149,7 @@ export const NAVIGATION: NavSection[] = [
     icon: "config",
     links: [
       { label: "Pengaturan Umum", href: "/pengaturan/umum", icon: "general", permission: "umum.view" },
+      { label: "Tema & Background", href: "/pengaturan/tampilan", icon: "appearance", permission: "tampilan.view" },
       { label: "Pengguna", href: "/pengguna", icon: "user", permission: "user.view" },
       { label: "Role & Hak Akses", href: "/role", icon: "role", permission: "role.view" },
       { label: "Data Perusahaan", href: "/perusahaan", icon: "company", permission: "perusahaan.view" },

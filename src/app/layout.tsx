@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import { Suspense } from "react";
 import "./globals.css";
+import { AppearanceStyle } from "@/components/appearance";
 import { ToastHost } from "@/components/toast-host";
 import { themeInitScript } from "@/components/theme";
 
@@ -29,6 +31,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>
       <body className="min-h-full flex flex-col">
+        <Suspense>
+          <AppearanceStyle />
+        </Suspense>
         <ToastHost />
         {children}
       </body>

@@ -39,6 +39,7 @@ import {
   PackageMinus,
   PackageOpen,
   PackagePlus,
+  Palette,
   Percent,
   Receipt,
   RefreshCw,
@@ -143,6 +144,7 @@ const ICONS = {
   company: Building2,
   transactionNumber: Hash,
   general: SlidersVertical,
+  appearance: Palette,
 } satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof ICONS;
