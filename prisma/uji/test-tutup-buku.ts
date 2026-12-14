@@ -8,6 +8,7 @@ import { checkPeriod, closeMonth, closeYear, closingPlan, reopenPeriod } from ".
 import { reverseJournal } from "../../src/lib/accounting/journal";
 import { prisma } from "../../src/lib/core/prisma";
 import { voidInvoice } from "../../src/lib/purchase/purchase-invoice";
+import { bukuTidakCocok, konteks, lapor } from "./periksa-laporan";
 import { beli, jual, siapkanKeuangan } from "./uji-keuangan-data";
 import { bersihkan, cek, hitung, tolak, tx } from "./uji-stok-data";
 
@@ -126,6 +127,25 @@ async function main() {
             "laba ditahan, penjualan, HPP, beban (900 milik tahun berikutnya)",
             (await Promise.all([c.akun.LABATAHAN, c.akun.ITEM_JUAL, c.akun.ITEM_HPP, d.beban].map(saldo))).join(" "),
             "-26000.00 0.00 0.00 900.00",
+          );
+          const tahun = await konteks([A, d.B.ctx.branch.id], `${Y}-01-01`, `${Y}-12-31`);
+          const laba = async (values: Record<string, string>) => {
+            const n = await lapor("akuntansi", "neraca-saldo", { ...tahun, values }, t);
+            const [jual, hpp] = [c.akun.ITEM_JUAL, c.akun.ITEM_HPP].map((id) =>
+              n.rows.find((r) => r.id === String(id)),
+            );
+            return [jual?.cells.slice(-3, -1).map(Number), hpp?.cells.slice(-3, -1).map(Number)].join(" ");
+          };
+          cek("neraca saldo sesudah tutup tahun", await laba({}), "0,0 0,0");
+          cek("neraca saldo tanpa jurnal tutup tahun", await laba({ tutup: "sebelum" }), "0,50000 20000,0");
+          cek("neraca saldo dan buku besar setahun = jurnal", (await bukuTidakCocok(tahun, t)).join("; "), "");
+          cek(
+            "awal tahun berikutnya: laba rugi nol, laba ditahan 26.000",
+            (await lapor("akuntansi", "neraca-saldo", await konteks([A], `${Y + 1}-01-01`, `${Y + 1}-01-31`), t)).baris
+              .filter((r) => /ITEM_JUAL|ITEM_HPP|LABATAHAN|BEBAN/.test(r.Kode!))
+              .map((r) => [r.Perkiraan, ...[r["Awal debit"], r["Awal kredit"], r["Akhir debit"]].map(Number)].join("/"))
+              .join(" "),
+            "Beban listrik/0/0/900 LABATAHAN/0/26000/0",
           );
           cek("akun kas tidak berubah", await saldo(kas), kasSebelum);
           const jurnal = await t.journal.findFirstOrThrow({ where: { branchId: A, refType: "TUTUP_TAHUN" } });

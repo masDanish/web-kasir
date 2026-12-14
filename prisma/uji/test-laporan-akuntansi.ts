@@ -9,7 +9,7 @@ import { parseManual, postManual } from "../../src/lib/accounting/manual-journal
 import { localDate, startOfLocalDay } from "../../src/lib/core/dates";
 import { prisma } from "../../src/lib/core/prisma";
 import { addDays } from "../../src/lib/stock/stock-card";
-import { kasJurnalTidakCocok, konteks, lapor } from "./periksa-laporan";
+import { bukuTidakCocok, kasJurnalTidakCocok, konteks, lapor } from "./periksa-laporan";
 import { siapkanKeuangan } from "./uji-keuangan-data";
 import { bersihkan, cek, hitung, tx } from "./uji-stok-data";
 
@@ -155,6 +155,45 @@ async function main() {
     2,
   );
 
+  console.log("\n== Buku besar dan neraca saldo ==");
+  const BB = ["Nomor jurnal", "Debit", "Kredit", "Saldo"];
+  const kode = async (id: number) => (await prisma.account.findUniqueOrThrow({ where: { id } })).code;
+  const tanpaNomor = (x: string) => x.replace(/\d+\/JUR\/[^/]+\/\d+/g, "J");
+  cek(
+    "kas: awal 750.000,5, transfer keluar, batal kas keluar",
+    tanpaNomor(await isi("buku-besar", h(1), ini, BB, { akun: await kode(kas) })),
+    "Saldo awal/-/-/750000.5, J/0/500000/250000.5, J/250000/0/500000.5, Saldo akhir/250000/500000/500000.5",
+  );
+  cek(
+    "modal bertambah di kredit",
+    tanpaNomor(await isi("buku-besar", h(1), ini, BB, { akun: await kode(d.modal) })),
+    "Saldo awal/-/-/900000, J/0/5000/905000, J/5000/0/900000, Saldo akhir/5000/5000/900000",
+  );
+  cek(
+    "modal dua cabang digabung, tanpa saldo awal",
+    tanpaNomor(await isi("buku-besar", ini, ini, ["Cabang", ...BB], { akun: await kode(d.modal) }, [A, B])),
+    "-/Saldo awal/-/-/905000, Cabang B/J/0/7000/912000, Cabang A/J/5000/0/907000, -/Saldo akhir/5000/7000/907000",
+  );
+  const NS = ["Kode", "Awal debit", "Awal kredit", "Mutasi debit", "Mutasi kredit", "Akhir debit", "Akhir kredit"];
+  cek(
+    "neraca saldo cabang A",
+    await isi("neraca-saldo", h(1), ini, NS),
+    "-BANK/0/0/500000/40000/460000/0, -BEBAN/250000/0/45000/255000/40000/0, -LAIN/0/100000.5/0/0/0/100000.5, -MODAL/0/900000/5000/5000/0/900000, A-BELI_TUNAI/750000.5/0/250000/500000/500000.5/0",
+  );
+  cek("periode sebelum ada transaksi: kosong", await isi("neraca-saldo", h(9), h(8), NS), "");
+  // pukul 23.30 waktu cabang tetap milik hari itu
+  const batalKas = await prisma.journal.findFirstOrThrow({
+    where: { refType: "KAS_KELUAR_VOID", refNo: keluar.number },
+  });
+  const geser = (date: Date) => prisma.journal.update({ where: { id: batalKas.id }, data: { date } });
+  await geser(new Date(startOfLocalDay(ini, TZ)!.getTime() - 30 * 60_000));
+  cek(
+    "jurnal 23.30 masuk saldo kemarin",
+    await isi("buku-besar", ini, ini, BB, { akun: await kode(kas) }),
+    "Saldo awal/-/-/500000.5, Saldo akhir/0/0/500000.5",
+  );
+  await geser(batalKas.date);
+
   console.log("\n== Perkiraan ==");
   const akun = await lapor("akuntansi", "perkiraan", await konteks([A.ctx.branch.id], ini, ini));
   cek("semua akun tampil", akun.n, await prisma.account.count());
@@ -185,6 +224,23 @@ async function main() {
             c.map((x) => x.ctx.branch.id),
             dari,
             sampai,
+          ),
+        )
+      ).join("; "),
+      "",
+    );
+  for (const [nama, c, dari] of [
+    ["cabang A", [A], h(1)],
+    ["semua cabang", [A, B], h(2)],
+  ] as const)
+    cek(
+      `${nama}: buku besar dan neraca saldo = jurnal`,
+      (
+        await bukuTidakCocok(
+          await konteks(
+            c.map((x) => x.ctx.branch.id),
+            dari,
+            ini,
           ),
         )
       ).join("; "),

@@ -4,7 +4,7 @@ import { localDate, startOfLocalDay } from "../../src/lib/core/dates";
 import { prisma } from "../../src/lib/core/prisma";
 import { orderState } from "../../src/lib/purchase/orders";
 import { findReport } from "../../src/lib/report/registry";
-import type { ReportCtx, Row } from "../../src/lib/report/types";
+import type { Db, ReportCtx, Row } from "../../src/lib/report/types";
 import { addDays } from "../../src/lib/stock/stock-card";
 
 const D = Prisma.Decimal;
@@ -32,11 +32,11 @@ export async function konteks(
 }
 
 /** Jalankan laporan: total menurut judul kolom (tanpa " (Rp)"), dan semua barisnya. */
-export async function lapor(kelompok: string, slug: string, ctx: ReportCtx) {
+export async function lapor(kelompok: string, slug: string, ctx: ReportCtx, db: Db = prisma) {
   const { def } = findReport(kelompok, slug)!;
   const nama = def.columns.map((c) => c.header.replace(" (Rp)", ""));
-  const s = await def.summary(prisma, ctx);
-  const rows = await def.rows(prisma, ctx, { skip: 0, take: 100_000 });
+  const s = await def.summary(db, ctx);
+  const rows = await def.rows(db, ctx, { skip: 0, take: 100_000 });
   const total = Object.fromEntries((s.totals ?? []).flatMap((t, i) => (t === null ? [] : [[nama[i], new D(t)]])));
   const isi = (r: Row) => Object.fromEntries(r.cells.map((c, i) => [nama[i], c])) as Record<string, string | null>;
   return { n: s.n, total: total as Record<string, Dec>, rows, baris: rows.map(isi) };
@@ -375,6 +375,50 @@ export async function kasJurnalTidakCocok(ctx: ReportCtx): Promise<string[]> {
     beda.push(
       `laporan jurnal: ${jurnal.n} baris ${jurnal.total.Debit}/${jurnal.total.Kredit}, seharusnya ${semua._count} baris ${total}`,
     );
+  return beda;
+}
+
+/** Neraca saldo dibanding jumlah jurnal tiap akun, dan buku besar (saldo awal, saldo berjalan, saldo akhir) dibanding neraca saldo. */
+export async function bukuTidakCocok(ctx: ReportCtx, db: Db = prisma): Promise<string[]> {
+  const beda: string[] = [];
+  const neraca = await lapor("akuntansi", "neraca-saldo", ctx, db);
+  for (const k of ["Awal", "Mutasi", "Akhir"])
+    if (!neraca.total[`${k} debit`].eq(neraca.total[`${k} kredit`])) beda.push(`neraca saldo: ${k} tidak seimbang`);
+  const jumlah = new Map<number, [Dec, Dec]>();
+  for (const b of ctx.branches)
+    for (const [i, batas] of [b.from, b.until].entries())
+      for (const r of await db.journalLine.groupBy({
+        by: ["accountId"],
+        _sum: { debit: true, credit: true },
+        where: { journal: { branchId: b.id, date: { lt: batas } } },
+      })) {
+        const x = jumlah.get(r.accountId) ?? [new D(0), new D(0)];
+        x[i] = x[i].add(r._sum.debit ?? 0).sub(r._sum.credit ?? 0);
+        jumlah.set(r.accountId, x);
+      }
+  const buku = await lapor("akuntansi", "buku-besar", ctx, db);
+  const barisAkun = new Map<string, typeof buku.baris>();
+  for (const r of buku.baris) barisAkun.set(r.Kode!, [...(barisAkun.get(r.Kode!) ?? []), r]);
+  for (const a of await db.account.findMany({ where: { id: { in: [...jumlah.keys()] } } })) {
+    const [awal, akhir] = jumlah.get(a.id)!;
+    const n = neraca.baris.find((r) => r.Kode === a.code);
+    const baris = barisAkun.get(a.code) ?? [];
+    if (!n || baris.length === 0) {
+      if (!awal.isZero() || !akhir.isZero()) beda.push(`${a.code} hilang dari neraca saldo atau buku besar`);
+      continue;
+    }
+    const tanda = ["ASSET", "COGS", "EXPENSE"].includes(a.type) ? 1 : -1;
+    for (const [nama, isi, harus] of [
+      ["neraca saldo awal", new D(n["Awal debit"]!).sub(n["Awal kredit"]!), awal],
+      ["neraca saldo akhir", new D(n["Akhir debit"]!).sub(n["Akhir kredit"]!), akhir],
+      ["buku besar saldo awal", new D(baris[0].Saldo!).mul(tanda), awal],
+      ["buku besar saldo berjalan", new D(baris.at(-2)!.Saldo!).mul(tanda), akhir],
+      ["buku besar saldo akhir", new D(baris.at(-1)!.Saldo!).mul(tanda), akhir],
+    ] as const)
+      if (!isi.eq(harus)) beda.push(`${nama} ${a.code}: ${isi}, seharusnya ${harus}`);
+  }
+  for (const k of ["Debit", "Kredit"])
+    if (!buku.total[k].eq(neraca.total[`Mutasi ${k.toLowerCase()}`])) beda.push(`buku besar: total ${k} berbeda`);
   return beda;
 }
 

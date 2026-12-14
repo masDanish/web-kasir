@@ -2,6 +2,7 @@
 import { BOOK_REPORTS } from "./books";
 import { DEBT_REPORTS } from "./debt";
 import { PURCHASE_REPORTS, SALES_REPORTS } from "./documents";
+import { LEDGER_REPORTS } from "./ledger";
 import { MASTER_REPORTS } from "./master";
 import { SALES_MONEY_REPORTS } from "./sales-money";
 import { SALES_SUMMARY_REPORTS } from "./sales-summary";
@@ -49,9 +50,9 @@ export const REPORT_GROUPS: ReportGroup[] = [
   {
     slug: "akuntansi",
     title: "Laporan Akuntansi",
-    description: "Daftar perkiraan, kas masuk, kas keluar, transfer kas, dan jurnal.",
+    description: "Daftar perkiraan, kas masuk, kas keluar, transfer kas, jurnal, buku besar, dan neraca saldo.",
     permission: "lapakuntansi.view",
-    reports: BOOK_REPORTS,
+    reports: [...BOOK_REPORTS, ...LEDGER_REPORTS],
   },
 ];
 
