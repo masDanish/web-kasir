@@ -54,6 +54,7 @@ import {
   SlidersHorizontal,
   Sparkles,
   Tag,
+  TrendingUp,
   Truck,
   Undo2,
   UserCog,
@@ -128,6 +129,7 @@ const ICONS = {
   report: ChartColumn,
   reportMaster: FolderOpen,
   reportPurchase: ShoppingBasket,
+  reportSales: TrendingUp,
   // pengaturan
   user: UserCog,
   role: ShieldCheck,

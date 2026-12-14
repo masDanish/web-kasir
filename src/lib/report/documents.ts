@@ -85,7 +85,10 @@ export const contains = (v: string, ...columns: Sql[]) =>
     : none;
 const docWhere = (v: Record<string, string>) => sql`
   ${contains(v.nomor, sql`d."number"`)} ${contains(v.pihak, sql`p."code"`, sql`p."name"`)}
-  ${v.gudang ? sql`AND d."warehouseId" = ${Number(v.gudang)}` : none}`;
+  ${v.gudang ? sql`AND d."warehouseId" = ${Number(v.gudang)}` : none}
+  ${v.macam ? sql`AND d."type" = ${v.macam}::"DocType"` : none}
+  ${v.pembuat ? sql`AND d."userId" = ${Number(v.pembuat)}` : none}
+  ${v.sales ? sql`AND EXISTS (SELECT 1 FROM "DocumentSales" ds WHERE ds."documentId" = d."id" AND ds."salespersonId" = ${Number(v.sales)})` : none}`;
 const itemWhere = (v: Record<string, string>) => sql`
   ${contains(v.barang, sql`i."code"`, sql`i."name"`)} ${v.jenis ? sql`AND i."categoryId" = ${Number(v.jenis)}` : none}`;
 const partyJoin = (side: Side) => sql`LEFT JOIN ${side.partySql.table} p ON p."id" = ${side.partySql.id}`;
@@ -107,6 +110,11 @@ const col = (field: string, header: string, kind?: SqlColumn["kind"], sum = fals
 });
 const BRANCH: SqlColumn = { field: "branch", header: "Cabang", multi: true };
 const money = (field: string, header: string) => col(field, `${header} (Rp)`, "money", true);
+/** Nota kasir ditampilkan dengan jamnya; dokumen lain hanya tanggal, karena tanggalnya dipilih pengguna. */
+const dayOf = (time?: boolean) => {
+  const text = (t: boolean) => localText(sql`e."at"`, t, sql`e."tz"`);
+  return time ? sql`CASE d."type" WHEN 'POS_SALE' THEN ${text(true)} ELSE ${text(false)} END` : text(false);
+};
 const EVENT_ORDER = sql`t."at", t."docId", t."sign" DESC`;
 
 // ---------- FAKTUR ----------
@@ -150,26 +158,26 @@ export function invoiceReport(
     query: ({ values, ...ctx }) => sql`
       SELECT x.*, x."total" - x."paid" - x."points" - x."deposit" AS "debt" FROM (
         SELECT d."id" || ':' || e."sign" AS "id", d."id" AS "docId", d."branchId", d."type", e."sign", e."at", e."branch",
-          d."number", ${localText(sql`e."at"`, more.time, sql`e."tz"`)} AS "day", COALESCE(p."name", 'Umum') AS "party",
+          d."number", ${dayOf(more.time)} AS "day", COALESCE(p."name", 'Umum') AS "party",
           CASE d."type" WHEN 'POS_SALE' THEN 'Kasir' ELSE 'Faktur' END AS "kind",
           e."sign" * (d."subtotal" - ${NET} - CASE WHEN d."taxMode" = 'INCLUDE' THEN d."tax" ELSE 0 END) AS "cut",
           e."sign" * ${NET} AS "net", e."sign" * d."tax" AS "tax", e."sign" * d."otherCost" AS "other", e."sign" * d."total" AS "total",
           e."sign" * ${paid} AS "paid", e."sign" * ${points} AS "points", e."sign" * ${DEPOSIT} AS "deposit", ${REMARK}
         FROM ${docEvents({ ...ctx, values }, side.invoices)} e JOIN "Document" d ON d."id" = e."docId" ${partyJoin(side)}
-        WHERE TRUE ${docWhere(values)} ${values.macam ? sql`AND d."type" = ${values.macam}::"DocType"` : none}
+        WHERE TRUE ${docWhere(values)}
       ) x`,
   });
 }
 
 // ---------- RETUR ----------
 
-export function returnReport(side: Side, t: Texts, more: { points?: boolean } = {}) {
+export function returnReport(side: Side, t: Texts, more: { points?: boolean; filters?: Filter[] } = {}) {
   const back = side.forward === "IN" ? "OUT" : "IN";
   return sqlReport({
     ...t,
     time: "period",
     branch: true,
-    filters: [numberFilter, partyFilter(side), warehouseFilter],
+    filters: [numberFilter, partyFilter(side), warehouseFilter, ...(more.filters ?? [])],
     columns: [
       col("number", "Nomor"),
       col("day", "Tanggal", "date"),
@@ -228,13 +236,13 @@ export function lineReport(side: Side, types: DocType[], t: Texts, more: { time?
     row: docRow(side),
     query: ({ values, ...ctx }) => sql`
       SELECT l."id" || ':' || e."sign" AS "id", d."id" AS "docId", d."branchId", d."type", e."sign", e."at", e."branch", l."lineNo",
-        d."number", ${localText(sql`e."at"`, more.time, sql`e."tz"`)} AS "day", COALESCE(p."name", 'Umum') AS "party",
+        d."number", ${dayOf(more.time)} AS "day", COALESCE(p."name", 'Umum') AS "party",
         i."code", i."name" AS "item", e."sign" * l."qty" AS "qty", u."name" AS "unit", l."price", l."discount",
         e."sign" * l."netTotal" AS "net", ${REMARK}
       FROM ${docEvents({ ...ctx, values }, types)} e JOIN "Document" d ON d."id" = e."docId"
         JOIN "DocumentLine" l ON l."documentId" = d."id" JOIN "Item" i ON i."id" = l."itemId"
         JOIN "ItemUnit" iu ON iu."id" = l."itemUnitId" JOIN "Unit" u ON u."id" = iu."unitId" ${partyJoin(side)}
-      WHERE TRUE ${docWhere(values)} ${itemWhere(values)} ${values.macam ? sql`AND d."type" = ${values.macam}::"DocType"` : none}`,
+      WHERE TRUE ${docWhere(values)} ${itemWhere(values)}`,
   });
 }
 
@@ -272,13 +280,13 @@ const stateWhere = (v: string) => (v ? sql`x."state" = ${v}` : sql`x."state" <> 
 const NOTE_ORDER = (side: Side) =>
   `Pesanan menurut tanggal pesannya, dengan jumlah ${side.moved}, DP, dan status keadaan sekarang. Pesanan belum mempengaruhi stok dan buku besar, jadi yang dibatalkan tidak ikut dihitung.`;
 
-export function orderReport(side: Side, t: Texts) {
+export function orderReport(side: Side, t: Texts, more: { filters?: Filter[] } = {}) {
   return sqlReport({
     ...t,
     time: "period",
     branch: true,
     unit: "pesanan",
-    filters: [numberFilter, partyFilter(side), stateFilter(side), warehouseFilter],
+    filters: [numberFilter, partyFilter(side), stateFilter(side), warehouseFilter, ...(more.filters ?? [])],
     columns: [
       col("number", "Nomor"),
       col("day", "Tanggal", "date"),
@@ -396,5 +404,113 @@ export const PURCHASE_REPORTS: ReportDef[] = [
     slug: "retur-rincian",
     title: "Laporan Retur Pembelian per Barang",
     description: "Setiap barang yang diretur ke supplier beserta jumlah dan nilai bersihnya.",
+  }),
+];
+
+// ---------- PENJUALAN ----------
+
+const SELL: Side = {
+  party: "Pelanggan",
+  partySql: { table: sql`"Customer"`, id: sql`d."customerId"` },
+  order: "SALES_ORDER",
+  invoices: ["SALE", "POS_SALE"],
+  back: "SALES_RETURN",
+  forward: "IN",
+  moved: "dikirim",
+  debt: "Piutang",
+  pages: {
+    SALES_ORDER: { path: "/penjualan/pesanan", permission: "pesananjual.view" },
+    SALE: { path: "/penjualan/faktur", permission: "penjualan.view" },
+    // tanpa hak membatalkan, halaman nota hanya membuka nota milik sendiri
+    POS_SALE: { path: "/kasir/nota", permission: "kasir.delete" },
+    SALES_RETURN: { path: "/penjualan/retur", permission: "returjual.view" },
+  },
+};
+const saleKindFilter: Filter = {
+  type: "select",
+  name: "macam",
+  label: "Asal penjualan",
+  all: "Kasir dan faktur",
+  options: [
+    { value: "POS_SALE", label: "Kasir" },
+    { value: "SALE", label: "Faktur" },
+  ],
+};
+export const salespersonFilter: Filter = {
+  type: "select",
+  name: "sales",
+  label: "Sales",
+  all: "Semua sales",
+  options: async (db) =>
+    (
+      await db.salesperson.findMany({ select: { id: true, name: true }, orderBy: [{ name: "asc" }, { id: "asc" }] })
+    ).map((x) => ({ value: String(x.id), label: x.name })),
+};
+/** Pengguna yang pernah menjual di cabang itu, termasuk yang aksesnya sudah dicabut. */
+const cashierFilter: Filter = {
+  type: "select",
+  name: "pembuat",
+  label: "Kasir / pembuat",
+  all: "Semua pengguna",
+  options: async (db, branches) =>
+    (
+      await db.user.findMany({
+        where: {
+          documents: { some: { branchId: { in: branches.map((b) => b.id) }, type: { in: ["SALE", "POS_SALE"] } } },
+        },
+        select: { id: true, username: true },
+        orderBy: { username: "asc" },
+      })
+    ).map((u) => ({ value: String(u.id), label: u.username })),
+};
+const SALE_FILTERS = [saleKindFilter, salespersonFilter, cashierFilter];
+
+export const SALES_REPORTS: ReportDef[] = [
+  orderReport(
+    SELL,
+    {
+      slug: "pesanan",
+      title: "Laporan Pesanan Penjualan",
+      description: "Pesanan pelanggan beserta nilai yang sudah dikirim, sisanya, dan sisa DP.",
+    },
+    { filters: [salespersonFilter] },
+  ),
+  orderLineReport(SELL, {
+    slug: "pesanan-rincian",
+    title: "Laporan Pesanan Penjualan per Barang",
+    description: "Jumlah dipesan, dikirim, dan sisa untuk tiap barang pesanan.",
+  }),
+  invoiceReport(
+    SELL,
+    {
+      slug: "penjualan",
+      title: "Laporan Penjualan",
+      description: "Nota kasir dan faktur penjualan: nilai barang, pajak, pembayaran, dan piutangnya.",
+    },
+    { points: true, time: true, filters: SALE_FILTERS },
+  ),
+  lineReport(
+    SELL,
+    ["SALE", "POS_SALE"],
+    {
+      slug: "penjualan-rincian",
+      title: "Laporan Penjualan Rinci",
+      description: "Setiap barang di tiap nota dan faktur beserta jumlah, harga, diskon, dan nilai bersihnya.",
+    },
+    { time: true, filters: SALE_FILTERS },
+  ),
+  returnReport(
+    SELL,
+    {
+      slug: "retur",
+      title: "Laporan Retur Penjualan",
+      description: "Barang yang dikembalikan pelanggan: nilai, potongan piutang, dan uang yang dikembalikan.",
+    },
+    { points: true, filters: [salespersonFilter] },
+  ),
+  lineReport(SELL, ["SALES_RETURN"], {
+    slug: "retur-rincian",
+    title: "Laporan Retur Penjualan per Barang",
+    description: "Setiap barang yang diretur pelanggan beserta jumlah dan nilai bersihnya.",
   }),
 ];

@@ -111,6 +111,12 @@ export const NAVIGATION: NavSection[] = [
         icon: "reportPurchase",
         permission: "lappembelian.view",
       },
+      {
+        label: "Laporan Penjualan",
+        href: "/laporan/penjualan",
+        icon: "reportSales",
+        permission: "lappenjualan.view",
+      },
     ],
   },
   {

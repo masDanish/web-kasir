@@ -1,5 +1,5 @@
 // Semua laporan, dikelompokkan menurut hak aksesnya. Laporan baru cukup ditambah di kelompoknya.
-import { PURCHASE_REPORTS } from "./documents";
+import { PURCHASE_REPORTS, SALES_REPORTS } from "./documents";
 import { MASTER_REPORTS } from "./master";
 import type { ReportGroup } from "./types";
 
@@ -17,6 +17,13 @@ export const REPORT_GROUPS: ReportGroup[] = [
     description: "Pesanan, faktur, dan retur pembelian.",
     permission: "lappembelian.view",
     reports: PURCHASE_REPORTS,
+  },
+  {
+    slug: "penjualan",
+    title: "Laporan Penjualan",
+    description: "Pesanan, nota kasir, faktur, dan retur penjualan.",
+    permission: "lappenjualan.view",
+    reports: SALES_REPORTS,
   },
 ];
 

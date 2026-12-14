@@ -47,9 +47,12 @@ export async function besar(ctx: ReportCtx, refTypes: string[], keys: string[] |
   let sum = new D(0);
   for (const b of ctx.branches) {
     const bank = await prisma.bank.findMany({ select: { debitAccountId: true, creditAccountId: true } });
+    const dompet = await prisma.eMoneyProduct.findMany({ select: { accountId: true } });
     const akun =
       keys === "BANK"
-        ? bank.flatMap((x) => [x.debitAccountId, x.creditAccountId]).filter((x) => x !== null)
+        ? [...bank.flatMap((x) => [x.debitAccountId, x.creditAccountId]), ...dompet.map((x) => x.accountId)].filter(
+            (x) => x !== null,
+          )
         : (await prisma.accountMapping.findMany({ where: { branchId: b.id, key: { in: keys } } })).map(
             (m) => m.accountId,
           );
@@ -108,6 +111,56 @@ export async function laporanBeliTidakCocok(ctx: ReportCtx): Promise<string[]> {
     retur.total["Nilai barang"],
   );
   beda.push(...(await pesananTidakCocok("pembelian", ctx)));
+  return beda;
+}
+
+/**
+ * Laporan penjualan dibanding jurnalnya. Nilai barang = pendapatan dikurangi akun potongan; poin yang dipakai membayar
+ * dijurnal ke akun potongan juga, jadi harus ditambahkan kembali. Biaya lain dan pajak punya akunnya sendiri.
+ */
+export async function laporanJualTidakCocok(ctx: ReportCtx): Promise<string[]> {
+  const beda: string[] = [];
+  const sama = (nama: string, a: Dec, b: Dec) => {
+    if (!a.eq(b)) beda.push(`laporan ${nama}: ${a.toFixed(2)}, seharusnya ${b.toFixed(2)}`);
+  };
+  const PENDAPATAN = ["ITEM_JUAL", "ITEM_JASA", "ITEM_NONINVENTORY"];
+  for (const [macam, KODE] of [
+    ["SALE", "JUAL"],
+    ["POS_SALE", "KSR"],
+  ]) {
+    const c = { ...ctx, values: { ...ctx.values, macam } };
+    const { total: t } = await lapor("penjualan", "penjualan", c);
+    const J = berpasangan(macam);
+    const akun = (...keys: string[]) => besar(ctx, J, keys);
+    const nama = `penjualan ${macam}`;
+    sama(`${nama}: piutang`, t.Piutang, await akun(`${KODE}_KREDIT`));
+    sama(`${nama}: pajak`, t.Pajak, (await akun(`${KODE}_PAJAK`)).neg());
+    sama(`${nama}: DP`, t.DP, await akun("SO_DP"));
+    sama(`${nama}: biaya lain`, t["Biaya lain"], (await akun(`${KODE}_BIAYA`)).neg());
+    sama(`${nama}: dibayar`, t.Dibayar, (await akun(`${KODE}_TUNAI`)).add(await besar(ctx, J, "BANK")));
+    sama(`${nama}: nilai barang`, t["Nilai barang"], (await akun(...PENDAPATAN, `${KODE}_POT`)).neg().add(t.Poin));
+    sama(`${nama}: potongan nota dan poin`, t["Potongan nota"].add(t.Poin), await akun(`${KODE}_POT`));
+    sama(`${nama}: jumlah`, t["Nilai barang"].add(t.Pajak).add(t["Biaya lain"]), t.Total);
+    sama(
+      `${nama}: rincian = rekap`,
+      (await lapor("penjualan", "penjualan-rincian", c)).total["Nilai bersih"],
+      t["Nilai barang"],
+    );
+  }
+  const { total: r } = await lapor("penjualan", "retur", ctx);
+  const RJ = berpasangan("SALES_RETURN");
+  const akun = (...keys: string[]) => besar(ctx, RJ, keys);
+  sama("retur jual: potong piutang", r["Potong piutang"], (await akun("RJ_KREDIT")).neg());
+  sama("retur jual: pajak", r.Pajak, await akun("RJ_PAJAK"));
+  sama("retur jual: uang kembali", r["Uang kembali"], (await akun("RJ_TUNAI")).add(await besar(ctx, RJ, "BANK")).neg());
+  sama("retur jual: nilai barang", r["Nilai barang"], (await akun(...PENDAPATAN, "RJ_POT")).add(r["Kembali poin"]));
+  sama("retur jual: jumlah", r["Potong piutang"].add(r["Uang kembali"]).add(r["Kembali poin"]), r.Total);
+  sama(
+    "retur jual: rincian = rekap",
+    (await lapor("penjualan", "retur-rincian", ctx)).total["Nilai bersih"],
+    r["Nilai barang"],
+  );
+  beda.push(...(await pesananTidakCocok("penjualan", ctx)));
   return beda;
 }
 

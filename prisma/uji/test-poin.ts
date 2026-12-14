@@ -32,6 +32,7 @@ import {
 } from "../../src/lib/sales/sales-return";
 import { parseSalesDraft } from "../../src/lib/sales/sales";
 import { postStockIn, StockError } from "../../src/lib/stock/stock";
+import { duaBulan, konteks, laporanJualTidakCocok } from "./periksa-laporan";
 import { siapkanKeuangan } from "./uji-keuangan-data";
 import { bersihkan, cek, denganPoin, hitung, saldo, tolak, tx } from "./uji-stok-data";
 
@@ -351,6 +352,12 @@ async function main() {
     "potongan di buku = nilai pembayaran poin",
     (Number(await pot()) + Number(await saldo(branch.id, A.akun.RJ_POT))).toFixed(2),
     bersih.toFixed(2),
+  );
+  const { ini, awalLalu } = duaBulan(branch.timezone);
+  cek(
+    "laporan penjualan = buku besar",
+    (await laporanJualTidakCocok(await konteks([branch.id], awalLalu, ini))).join("; "),
+    "",
   );
   for (const x of await dok("SALES_RETURN")) await tx((t) => voidSalesReturn(t, ids, x.id, "akhir"));
   for (const x of await dok("POS_SALE")) await tx((t) => voidSale(t, A.ctx, { id: x.id, reason: "akhir" }));
