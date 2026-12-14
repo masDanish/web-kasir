@@ -1,10 +1,9 @@
 import { searchItems } from "@/lib/catalog/item-search";
-import { getSession } from "@/lib/core/session";
+import { apiContext } from "@/lib/core/auth";
 
-// Pencarian item untuk layar transaksi: hanya untuk pengguna yang sudah login.
+// Pencarian item untuk layar transaksi: hanya untuk pengguna yang boleh melihat item.
 export async function GET(req: Request) {
-  const session = await getSession();
-  if (!session) return Response.json({ message: "Tidak diizinkan" }, { status: 401 });
+  if (!(await apiContext("item.view"))) return Response.json({ message: "Tidak diizinkan" }, { status: 401 });
 
   const url = new URL(req.url);
   const q = url.searchParams.get("q") ?? "";

@@ -4,6 +4,7 @@ import bcrypt from "bcryptjs";
 import { redirect } from "next/navigation";
 import type { Result } from "@/components/action-form";
 import { requireSession } from "@/lib/core/auth";
+import { verifyPassword } from "@/lib/core/password";
 import { prisma } from "@/lib/core/prisma";
 import { destroySession } from "@/lib/core/session";
 
@@ -16,31 +17,19 @@ export async function changePassword(_prev: Result, form: FormData): Promise<Res
   const next = String(form.get("next") ?? "");
   const confirm = String(form.get("confirm") ?? "");
 
-  const me = await prisma.user.findUniqueOrThrow({ where: { id: user.id } });
-  if (me.lockedUntil && me.lockedUntil > new Date()) return fail("Akun terkunci sementara.");
-
-  if (!(await bcrypt.compare(current, me.passwordHash))) {
-    const failed = me.failedLogins + 1;
-    await prisma.user.update({
-      where: { id: me.id },
-      data: {
-        failedLogins: failed,
-        lockedUntil: failed >= 5 ? new Date(Date.now() + 15 * 60 * 1000) : null,
-      },
-    });
-    return fail("Password lama salah.");
-  }
-
-  if (next.length < 8) return fail("Password baru minimal 8 karakter.");
+  // isian baru diperiksa dulu, supaya salah ketik tidak dihitung sebagai percobaan password
+  if (next.length < 8 || Buffer.byteLength(next) > 72) return fail("Password baru 8 sampai 72 karakter.");
   if (next !== confirm) return fail("Konfirmasi tidak sama.");
   if (next === current) return fail("Password baru harus berbeda.");
+  if (!(await verifyPassword(user, current)))
+    return fail("Password lama salah. Lima kali salah mengunci akun selama 15 menit.");
 
   await prisma.$transaction([
     prisma.user.update({
-      where: { id: me.id },
+      where: { id: user.id },
       data: { passwordHash: await bcrypt.hash(next, 12), failedLogins: 0, lockedUntil: null },
     }),
-    prisma.session.deleteMany({ where: { userId: me.id } }),
+    prisma.session.deleteMany({ where: { userId: user.id } }),
   ]);
 
   await destroySession();

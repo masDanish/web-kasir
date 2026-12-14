@@ -82,7 +82,7 @@ export async function SimpleMasterEditor({
             </ActionForm>
           </div>
         </section>
-        <p className="ipos-muted text-xs">Data akan tersimpan pada cabang yang sedang aktif.</p>
+        <p className="ipos-muted text-xs">Data ini berlaku untuk semua cabang.</p>
       </div>
     </AppShell>
   );

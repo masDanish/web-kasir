@@ -22,7 +22,7 @@ export async function Isi({ searchParams, formOnly = false }: { searchParams: SP
   const canDelete = can(perms, "akun.delete");
 
   const { q, page, edit } = readParams(await searchParams);
-  if (formOnly) await requirePermission(edit ? "daftar-akun.update" : "daftar-akun.create");
+  if (formOnly) await requirePermission(edit ? "akun.update" : "akun.create");
   const like = (v: string) => ({ contains: v, mode: "insensitive" as const });
   const where = q ? { OR: [{ code: like(q) }, { name: like(q) }] } : {};
 
