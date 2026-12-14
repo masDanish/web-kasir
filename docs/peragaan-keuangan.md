@@ -8,11 +8,13 @@ Angka di bawah dihitung dari data contoh (`CTH...`) pada database yang belum pun
 2. `npm run build`, lalu `npm run start`. Masuk dengan akun berhak penuh, pilih Cabang Utama.
 3. Bagian 7 menutup periode untuk **semua cabang**. Kerjakan sampai langkah terakhirnya, supaya periodenya terbuka lagi.
 
+Database yang dibuat sebelum Modul 13 masih menamai akun `1102` "Bank Contoh". Angkanya sama.
+
 ## 1. Saldo awal perkiraan
 
 **Akuntansi > Saldo Awal Perkiraan**.
 
-1. Akun `1100 Kas Toko`, debit `5000000`. Akun `1102 Bank Contoh`, debit `10000000`.
+1. Akun `1100 Kas Toko`, debit `5000000`. Akun `1102 Bank`, debit `10000000`.
 2. Selisih **15.000.000** otomatis masuk ke akun penyeimbang. Akun persediaan, hutang, dan piutang terkunci karena saldonya terbentuk dari transaksinya sendiri.
 3. **Simpan saldo awal**, lalu **Lihat jurnal**: seimbang.
 
@@ -37,8 +39,8 @@ Angka di bawah dihitung dari data contoh (`CTH...`) pada database yang belum pun
 
 1. **Kas Keluar**: dari Kas Toko, akun `5401 Beban Listrik dan Air`, `250000`.
 2. **Kas Masuk**: ke Kas Toko, akun `4201 Pendapatan Lain-lain`, `50000`.
-3. **Transfer Kas**: dari Kas Toko ke Bank Contoh, `1000000`.
-4. Saldo di atas daftar: Kas Toko **3.760.000**, Bank Contoh **10.300.000**.
+3. **Transfer Kas**: dari Kas Toko ke Bank, `1000000`.
+4. Saldo di atas daftar: Kas Toko **3.760.000**, Bank **10.300.000**.
 
 ## 6. Jurnal manual
 

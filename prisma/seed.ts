@@ -1,5 +1,6 @@
 import "dotenv/config";
 import bcrypt from "bcryptjs";
+import { STARTER_ACCOUNTS } from "../src/lib/accounting/starter-accounts";
 import { prisma } from "../src/lib/core/prisma";
 
 async function main() {
@@ -39,6 +40,23 @@ async function main() {
     update: {},
     create: { userId: user.id, branchId: branch.id },
   });
+
+  // akun awal hanya untuk pemasangan baru; daftar akun yang sudah ada tidak disentuh
+  if ((await prisma.account.count()) === 0) {
+    await prisma.$transaction(async (tx) => {
+      for (const { code, name, type, cash, keys } of STARTER_ACCOUNTS)
+        await tx.account.create({
+          data: {
+            code,
+            name,
+            type,
+            isCashBank: cash ?? false,
+            mappings: { create: keys.map((key) => ({ branchId: branch.id, key })) },
+          },
+        });
+    });
+    console.log(`${STARTER_ACCOUNTS.length} akun awal dan Setting Perkiraan dibuat.`);
+  }
 }
 
 main()

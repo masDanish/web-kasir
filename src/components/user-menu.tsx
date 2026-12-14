@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ChevronDown, Moon, Sun, UserRound } from "lucide-react";
+import { ChevronDown, Moon, Store, Sun, UserRound } from "lucide-react";
 import { THEME_KEY } from "@/components/theme";
 
 /** Menu pengguna di topbar. Tombol Keluar dikirim dari server sebagai children (form + server action). */
@@ -67,6 +67,9 @@ export function UserMenu({ username, role, children }: { username: string; role:
           </div>
           <Link href="/akun" className="ipos-menu-item" role="menuitem" onClick={() => setOpen(false)}>
             <UserRound size={16} /> Akun Saya
+          </Link>
+          <Link href="/pilih-cabang" className="ipos-menu-item" role="menuitem" onClick={() => setOpen(false)}>
+            <Store size={16} /> Pindah cabang
           </Link>
           <button type="button" className="ipos-menu-item" role="menuitem" onClick={toggleTheme}>
             {dark ? <Sun size={16} /> : <Moon size={16} />} {dark ? "Mode terang" : "Mode gelap"}

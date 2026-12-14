@@ -10,6 +10,7 @@ import path from "node:path";
 import { Readable } from "node:stream";
 import type { ReadableStream } from "node:stream/web";
 import { Client } from "pg";
+import { STARTER_ACCOUNTS } from "../../src/lib/accounting/starter-accounts";
 
 const DB = "web_kasir_uji_backup";
 const dir = mkdtempSync(path.join(tmpdir(), "uji-backup-"));
@@ -200,7 +201,16 @@ async function main() {
     cek(
       "hanya berisi yang perlu untuk masuk",
       isiKosong.map(([t, n]) => (t === "_prisma_migrations" ? t : `${t} ${n}`)),
-      ["Branch 1", "Role 1", "User 1", "UserBranch 1", "Warehouse 1", "_prisma_migrations"],
+      [
+        `Account ${STARTER_ACCOUNTS.length}`,
+        `AccountMapping ${STARTER_ACCOUNTS.reduce((n, a) => n + a.keys.length, 0)}`,
+        "Branch 1",
+        "Role 1",
+        "User 1",
+        "UserBranch 1",
+        "Warehouse 1",
+        "_prisma_migrations",
+      ],
     );
     await D.switchDatabase("uji", kosong, "Usaha Kedua");
     const u = await prisma.user.findUniqueOrThrow({

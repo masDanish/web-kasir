@@ -5,43 +5,12 @@
 import "dotenv/config";
 import sharp from "sharp"; // ikut terpasang bersama Next.js
 import { advisoryLock } from "../src/lib/core/lock";
+import { STARTER_ACCOUNTS } from "../src/lib/accounting/starter-accounts";
 import { mappedAccounts, postJournal } from "../src/lib/accounting/journal";
 import { nextNumber } from "../src/lib/core/numbering";
 import { prisma } from "../src/lib/core/prisma";
 import { postStockIn } from "../src/lib/stock/stock";
 import { itemAccounts } from "../src/lib/stock/stock-journal";
-
-const AKUN = [
-  ["1100", "Kas Toko", "ASSET", ["PO_KAS", "BELI_TUNAI", "RB_TUNAI", "SO_KAS", "JUAL_TUNAI", "RJ_TUNAI"]],
-  ["1101", "Kas Kasir", "ASSET", ["KSR_TUNAI"]],
-  ["1102", "Bank Contoh", "ASSET", ["KSR_DEBIT", "JUAL_DEBIT"]],
-  ["1103", "Piutang Kartu Kredit", "ASSET", ["KSR_KK", "JUAL_KK"]],
-  ["1104", "Saldo E-Money", "ASSET", []],
-  ["1105", "Uang Muka Pembelian", "ASSET", ["PO_DP"]],
-  ["1106", "Pajak Masukan", "ASSET", ["BELI_PAJAK", "RB_PAJAK"]],
-  ["1107", "Piutang Usaha", "ASSET", ["JUAL_KREDIT", "RJ_KREDIT"]], // retur memakai akun piutang yang sama
-  ["1301", "Persediaan Barang", "ASSET", ["ITEM_PERS"]],
-  ["2101", "Pajak Keluaran", "LIABILITY", ["KSR_PAJAK", "JUAL_PAJAK", "RJ_PAJAK"]],
-  ["2102", "Hutang Usaha", "LIABILITY", ["BELI_KREDIT", "RB_KREDIT"]], // retur memakai akun hutang yang sama
-  ["2103", "Uang Muka Penjualan", "LIABILITY", ["SO_DP"]],
-  ["3101", "Modal Awal Persediaan", "EQUITY", ["SA_HPP"]],
-  ["4101", "Penjualan", "REVENUE", ["ITEM_JUAL", "ITEM_NONINVENTORY"]],
-  ["4102", "Pendapatan Jasa", "REVENUE", ["ITEM_JASA"]],
-  ["4103", "Potongan Penjualan", "REVENUE", ["KSR_POT", "JUAL_POT", "RJ_POT"]],
-  ["4104", "Pendapatan Biaya Lain", "REVENUE", ["JUAL_BIAYA"]],
-  ["5101", "Harga Pokok Penjualan", "COGS", ["ITEM_HPP"]],
-  ["1302", "Transfer Antar Cabang", "ASSET", ["TR_ANTAR"]],
-  ["5201", "Selisih dan Penyesuaian Persediaan", "EXPENSE", ["IM_HPP", "IK_HPP", "OP_HPP"]],
-  // keuangan (Modul 9)
-  ["3201", "Penyeimbang Saldo Awal", "EQUITY", ["HISTORICAL"]],
-  ["3202", "Laba Ditahan", "EQUITY", ["LABATAHAN"]],
-  ["3203", "Laba Berjalan", "EQUITY", ["LABAJALAN"]],
-  ["4105", "Potongan Pelunasan Hutang", "REVENUE", ["HU_POT"]],
-  ["5301", "Potongan Pelunasan Piutang", "EXPENSE", ["PI_POT"]],
-  ["4201", "Pendapatan Lain-lain", "REVENUE", []],
-  ["5401", "Beban Listrik dan Air", "EXPENSE", []],
-  ["5402", "Beban Gaji", "EXPENSE", []],
-] as const;
 
 type Harga = { level?: number; minQty?: string; price: string }[];
 type Barang = {
@@ -242,12 +211,12 @@ async function main() {
   });
 
   const akun: Record<string, number> = {};
-  for (const [code, name, type, keys] of AKUN) {
+  for (const { code, name, type, cash, keys } of STARTER_ACCOUNTS) {
     akun[code] = (
       await prisma.account.upsert({
         where: { code },
         update: {},
-        create: { code, name, type, isCashBank: ["1100", "1101", "1102"].includes(code) },
+        create: { code, name, type, isCashBank: cash ?? false },
       })
     ).id;
     for (const key of keys)

@@ -1,4 +1,5 @@
 // Pengaturan database: satu database berisi satu data usaha lengkap. Yang aktif dipakai semua pengguna.
+import { STARTER_ACCOUNTS } from "../accounting/starter-accounts";
 import { recorded, dumpDatabase, withTemp } from "./backup";
 import { DEFAULT_LABEL, dropDatabase, isSpare, parseNote, readLabel } from "./labels";
 import { activeName, BackupError, countRows, exclusive, runTool, withClient } from "./pg";
@@ -50,7 +51,7 @@ export type NewDatabase = {
 };
 export type Owner = { username: string; passwordHash: string };
 
-/** Database kosong berisi susunan tabel, role Admin, pengguna yang membuatnya, satu cabang, dan satu gudang. */
+/** Database kosong berisi susunan tabel, role Admin, pengguna yang membuatnya, satu cabang, satu gudang, dan akun awal. */
 export const createDatabase = (by: Owner, input: NewDatabase): Promise<string> =>
   recorded(by.username, "Buat database", input.label, () =>
     exclusive(async (admin) => {
@@ -94,6 +95,20 @@ export const createDatabase = (by: Owner, input: NewDatabase): Promise<string> =
             role,
           ]);
           await c.query('INSERT INTO "UserBranch" ("userId", "branchId") VALUES ($1, $2)', [user, branch]);
+          for (const a of STARTER_ACCOUNTS) {
+            const account = await id('INSERT INTO "Account" (code, name, type, "isCashBank") VALUES ($1, $2, $3, $4)', [
+              a.code,
+              a.name,
+              a.type,
+              a.cash ?? false,
+            ]);
+            for (const key of a.keys)
+              await c.query('INSERT INTO "AccountMapping" ("branchId", key, "accountId") VALUES ($1, $2, $3)', [
+                branch,
+                key,
+                account,
+              ]);
+          }
           await c.query("COMMIT");
         });
         return { label: input.label, createdAt: new Date().toISOString(), by: by.username };
