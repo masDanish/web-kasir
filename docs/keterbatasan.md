@@ -34,7 +34,7 @@ Daftar lengkapnya ada di `CLAUDE.md` bagian 6 dan 8, bertanda **[perlu dicek di 
 ## Batasan cara kerja
 
 - Kasir: pembatalan nota berlaku untuk seluruh nota. Selisih shift tidak dijurnal otomatis. Uang retur nota tidak mengurangi hitungan laci. Biaya kartu dan QRIS belum dicatat. Supervisor belum bisa menutup shift orang lain.
-- Pembelian dan penjualan: satu faktur untuk satu pesanan. Barang konsinyasi belum dibedakan. Promo per jenis atau merek, dan promo nominal, belum ada.
+- Pembelian dan penjualan: satu faktur untuk satu pesanan. Barang konsinyasi belum dibedakan. Promo berlaku sama di semua cabang; potongan Rp dihitung per satuan yang dijual dan tidak bisa digabung dengan persen dalam satu baris promo.
 - Keuangan: satu pembayaran satu cara bayar, hanya faktur di cabang yang sama. Giro, kelebihan bayar, dan mata uang asing belum ada.
 - Persediaan: kiriman antar cabang diterima atau ditolak seluruhnya. Stok minimum sama untuk semua cabang.
 - Poin belum bisa dipakai di faktur penjualan, hanya di kasir.

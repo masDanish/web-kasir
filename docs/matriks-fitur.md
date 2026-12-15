@@ -51,7 +51,7 @@ Kolom peragaan menunjuk naskah dan bagiannya, misalnya `beli 3` = `docs/peragaan
 | No | Butir | Menu | Data | Status | Peragaan | Catatan |
 | ---: | --- | --- | --- | --- | --- | --- |
 | 19 | Kasir POS | Kasir, Shift Kasir, Nota Kasir | Document, CashierShift | Selesai | `kasir 1 sampai 8` |  |
-| 20 | Multi Diskon | Item, Grup Pelanggan, Promo | GroupDiscount, Promo | Selesai | `kasir 2, 5` | Urutan diskon perlu dicek di iPOS |
+| 20 | Multi Diskon | Item, Grup Pelanggan, Promo | GroupDiscount, Promo | Selesai | `kasir 2, 5` | Promo per item, jenis, atau merek; persen atau Rp per satuan. Urutan diskon perlu dicek di iPOS |
 | 21 | 4 Sales | Kasir (F7), Faktur Penjualan | DocumentSales | Selesai | `kasir 2` |  |
 | 22 | Mini Printer | Pengaturan Kasir | Setting | Selesai | `kasir 4` | Lewat browser, 58 dan 80 mm; belum dicoba di printer struk |
 | 23 | Customer Display | Kasir > Layar pelanggan | Setting | **Sebagian** | `kasir 2` | Jendela kedua berjalan; perangkat port serial tidak didukung |

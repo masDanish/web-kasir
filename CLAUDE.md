@@ -86,7 +86,8 @@ Terakhir diperbarui: 2026-12-15. Tanda **[perlu dicek]** berarti belum terverifi
 - Transfer gudang membawa biaya dan tanggal lapisan asal; dalam satu cabang langsung selesai dan tanpa jurnal.
 - Saldo Awal Item: dokumen `OPENING`, jurnal Dr Persediaan, Kr kunci `SA_HPP`.
 - Akun per item (5 FK opsional); kosong berarti Setting Perkiraan (`ITEM_PERS`, `ITEM_HPP`, `ITEM_JUAL`, `ITEM_JASA`, `ITEM_NONINVENTORY`).
-- Harga dan diskon (Modul 3), semuanya sementara **[perlu dicek di iPOS]**: batas jumlah bertingkat memakai `minQty` tertinggi yang ≤ jumlah; hanya satu sumber diskon, urutan Promo > Grup-item > Grup > Item; maksimal 4 tingkat; level harga maksimal 10; pembulatan half-up hanya di akhir; promo global (bukan per cabang) dan hanya per item.
+- Harga dan diskon (Modul 3), semuanya sementara **[perlu dicek di iPOS]**: batas jumlah bertingkat memakai `minQty` tertinggi yang ≤ jumlah; hanya satu sumber diskon, urutan Promo > Grup-item > Grup > Item; maksimal 4 tingkat; level harga maksimal 10; pembulatan half-up hanya di akhir; promo global (bukan per cabang).
+- Promo (paket 2026-12-15, pemilik memilih default, **[perlu dicek di iPOS]**): satu baris `PromoItem` berlaku untuk satu item (boleh satu satuan saja), satu jenis, atau satu merek, dengan persen bertingkat **atau** Rp per satuan yang dijual (1 dus = 1), dijaga CHECK di database. Prioritas terbesar menang, lalu item+satuan > item > merek > jenis, lalu promo yang lebih lama. Potongan melebihi harga membuat baris 0 (layar promo memberi peringatan). Barang rakitan dan jasa ikut. Nominal disimpan di `DocumentLine.discountPerUnit` (`discount` kosong), hanya dari promo, tidak bisa diketik; faktur dari pesanan membawa potongan pesanannya. Teksnya selalu lewat `diskonBaris` (`lib/core/format.ts`), kembarannya di SQL `LINE_DISCOUNT` (`report/documents.ts`).
 - Kasir (Modul 5), semuanya **[perlu dicek di iPOS]**: harga terkunci; kasir tidak bisa mengisi diskon baris maupun nota (permintaan pemilik 2026-12-13, server menolaknya untuk semua role), diskon hanya dari Item, Grup Pelanggan, dan Promo; `kasir.update` tidak dipakai; total tanpa pembulatan; pajak per cabang; stok kurang hanya peringatan, kecuali item berseri; maksimal 4 sales.
 - Urutan kunci penjualan: kunci klien (`pos:<clientKey>`, mencegah simpan ganda), shift, stok, nomor. Kembalian hanya dari tunai; `Payment` tunai menyimpan nilai yang melunasi nota.
 - Nontunai kasir memakai akun dari Bank (`debitAccountId`/`creditAccountId`) atau produk e-money.
@@ -166,7 +167,7 @@ Terakhir diperbarui: 2026-12-15. Tanda **[perlu dicek]** berarti belum terverifi
 - Akun bisa sengaja dikunci orang lain lewat 5 kali salah password; belum ada pembatasan per IP. `npm audit` melaporkan `effect` (bawaan alat Prisma); perbaikannya menurunkan Prisma ke versi 6, jadi dibiarkan.
 - Hosting harus berupa VPS: mengizinkan ekstensi PostgreSQL `pg_trgm`, punya `pg_dump` dan `pg_restore` yang versinya tidak lebih lama dari server, folder tetap untuk backup, akun database berhak `CREATEDB` dan bisa membuka database `postgres`, serta menyertakan `prisma/migrations` dan paket `prisma`.
 - Tanggal mundur hanya dihitung ulang dalam batas di bagian 6. Retur atas penjualan yang biayanya pernah berubah tidak bisa dibatalkan, sama seperti retur stok minus. Penutupan stok minus dan hitung ulang tidak memperbarui `DocumentLine.cost` penjualan lama (hanya jurnal penyesuaian), jadi laba per nota di laporan penjualan tetap memakai HPP saat dijual.
-- Belum terverifikasi di iPOS: aturan diskon dan pembulatan, batas jumlah bertingkat, level harga maksimal, pembagian komisi nominal, 62 label kunci perkiraan, promo per jenis atau merek dan nominal, pelanggan dan supplier per cabang.
+- Belum terverifikasi di iPOS: aturan diskon dan pembulatan, batas jumlah bertingkat, level harga maksimal, pembagian komisi nominal, 62 label kunci perkiraan, pelanggan dan supplier per cabang.
 - Cetak dokumen: hanya A4 dan ½ A4 lewat browser, belum dot matrix atau continuous form; struk kasir tetap 58/80 mm.
 - Tampilan `app-shell.tsx` dan `item/page.tsx` diubah atas permintaan pemilik (2026-12-13). Bila pemilik mengubahnya lagi, pakai versi terbaru di repo.
 - `test-import` bisa gagal P2028 (transaksi lebih dari 60 detik) di tengah `npm run uji` saat komputer sibuk; ulangi `npm run uji -- import` sebelum menyimpulkan.
@@ -175,5 +176,5 @@ Terakhir diperbarui: 2026-12-15. Tanda **[perlu dicek]** berarti belum terverifi
 ## 9. Tugas berikutnya (urut prioritas)
 1. Pemilik menyiapkan VPS dan domain, lalu deploy menurut `docs/deploy.md`.
 2. Pemilik memeriksa aturan bertanda **[perlu dicek di iPOS]**, mencoba printer bila ada, mengisi `BACKUP_SECRET`, mengganti nama aplikasi, dan mencocokkan arti "database" dengan pembimbing.
-3. Penyangga 25 sampai 31 Des: verifikasi aturan terhadap iPOS, rapikan tampilan, promo per jenis atau merek dan nominal bila waktu ada.
+3. Penyangga 25 sampai 31 Des: verifikasi aturan terhadap iPOS, rapikan tampilan.
 4. Peringatan jujur: kesamaan penuh dengan iPOS kecil kemungkinannya; prioritaskan alur inti (kasir, pembelian, penjualan, stok, laporan).
