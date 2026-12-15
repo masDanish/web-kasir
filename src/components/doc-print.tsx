@@ -115,19 +115,26 @@ export function DocPrint({
         </div>
         <h2>{title}</h2>
       </header>
-      <dl className="doc-facts">
-        {facts
-          .filter(([, v]) => v !== null && v !== undefined && v !== "" && v !== false)
-          .map(([k, v]) => (
-            <div key={k}>
-              <dt>{k}</dt>
-              <dd>{v}</dd>
-            </div>
-          ))}
-      </dl>
+      <PrintFacts facts={facts} />
       {children}
       <div className="doc-printed">Dicetak {printedBy}</div>
     </div>
+  );
+}
+
+/** Kotak label dan nilai. Nilai kosong (null, "", false) tidak ditampilkan. */
+export function PrintFacts({ facts, className }: { facts: [string, ReactNode][]; className?: string }) {
+  return (
+    <dl className={`doc-facts ${className ?? ""}`}>
+      {facts
+        .filter(([, v]) => v !== null && v !== undefined && v !== "" && v !== false)
+        .map(([k, v]) => (
+          <div key={k}>
+            <dt>{k}</dt>
+            <dd>{v}</dd>
+          </div>
+        ))}
+    </dl>
   );
 }
 
@@ -158,16 +165,21 @@ export const qtyText = (v: Prisma.Decimal | number) => Number(v).toLocaleString(
 
 /**
  * Tabel barang. `money` = kolom harga, diskon, dan jumlah ikut tampil (dokumen persediaan tanpa uang).
- * `foot` diletakkan di tfoot, misalnya `<DocTotals span={6} />` bila money aktif.
+ * `foot` diletakkan di tfoot: `<DocTotals span={6} />`, atau span 5 bila `discount` mati.
  */
 export function PrintLines({
   lines,
   money = true,
+  discount = true,
+  priceTitle = "Harga (Rp)",
   foot,
   extraHead,
 }: {
   lines: PrintLine[];
   money?: boolean;
+  /** Kolom diskon; retur tidak memakainya. */
+  discount?: boolean;
+  priceTitle?: string;
   foot?: ReactNode;
   /** Kolom tambahan paling kanan untuk dokumen tanpa uang, misalnya "Keterangan". */
   extraHead?: { title: string; cell: (i: number) => ReactNode };
@@ -182,8 +194,8 @@ export function PrintLines({
           <th>Satuan</th>
           {money && (
             <>
-              <th className="num">Harga (Rp)</th>
-              <th>Diskon (%)</th>
+              <th className="num">{priceTitle}</th>
+              {discount && <th>Diskon (%)</th>}
               <th className="num">Jumlah (Rp)</th>
             </>
           )}
@@ -203,7 +215,7 @@ export function PrintLines({
             {money && (
               <>
                 <td className="num">{l.price ? rp(l.price) : "-"}</td>
-                <td>{l.discount || "-"}</td>
+                {discount && <td>{l.discount || "-"}</td>}
                 <td className="num">{l.total ? rp(l.total) : "-"}</td>
               </>
             )}

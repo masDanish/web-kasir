@@ -6,6 +6,7 @@ import {
   DocPrint,
   Party,
   paperOf,
+  PrintFacts,
   PrintLines,
   PrintNote,
   PrintSign,
@@ -114,16 +115,13 @@ async function Isi({ params, searchParams }: Props) {
       />
       <Terbilang value={d.total} />
       {!offer && deposit.gt(0) && (
-        <dl className="doc-facts mt-2">
-          <div>
-            <dt>DP diterima</dt>
-            <dd>Rp{rp(deposit)}</dd>
-          </div>
-          <div>
-            <dt>Sisa yang harus dibayar</dt>
-            <dd>Rp{rp(d.total.sub(deposit))}</dd>
-          </div>
-        </dl>
+        <PrintFacts
+          className="mt-2"
+          facts={[
+            ["DP diterima", `Rp${rp(deposit)}`],
+            ["Sisa yang harus dibayar", `Rp${rp(d.total.sub(deposit))}`],
+          ]}
+        />
       )}
       <PrintNote note={d.note} />
       <PrintSign

@@ -3,7 +3,7 @@ import { Fact, Info, Serials } from "@/components/list-parts";
 import { rp, tanggal, waktu } from "@/lib/core/format";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { ArrowLeft, NotebookPen, Pencil, Undo2, Wallet } from "lucide-react";
+import { ArrowLeft, NotebookPen, Pencil, Printer, Undo2, Wallet } from "lucide-react";
 import { ActionForm } from "@/components/action-form";
 import { AppShell } from "@/components/app-shell";
 import { ItemImage } from "@/components/item-image";
@@ -207,6 +207,11 @@ async function Isi({ params }: { params: Params }) {
                   </div>
                 )}
               </>
+            )}
+            {!live?.problem && (
+              <Link href={`/penjualan/faktur/${d.id}/cetak`} className="ipos-btn">
+                <Printer size={14} /> Cetak
+              </Link>
             )}
             {d.status === "POSTED" && allow("returjual.create") && (
               <Link href={`/penjualan/retur/baru?faktur=${d.id}`} className="ipos-btn">
