@@ -26,6 +26,9 @@ async function AppShellInner({ children, active = "/", title, description, actio
   const { appName } = await readGeneral();
   const permissions = user.role.permissions;
   const icon = iconOf(active);
+  // halaman tanpa judul sendiri, misalnya halaman cetak, memakai nama menunya
+  const heading =
+    title ?? NAVIGATION.flatMap((group) => group.links).find((link) => link.href === active)?.label ?? "Dashboard";
   const canSee = (permission?: string) => !permission || permissions.includes("*") || permissions.includes(permission);
 
   // izin diperiksa di server; ke komponen client hanya dikirim menu yang boleh dilihat
@@ -40,7 +43,7 @@ async function AppShellInner({ children, active = "/", title, description, actio
 
   return (
     <div className="ipos-shell">
-      <title>{`${title ?? "Dashboard"} | ${appName}`}</title>
+      <title>{`${heading} | ${appName}`}</title>
       <aside className="ipos-sidebar" id="ipos-sidebar">
         <Link href="/" className="ipos-brand">
           <span className="ipos-brand-mark">
@@ -57,7 +60,7 @@ async function AppShellInner({ children, active = "/", title, description, actio
           <div className="ipos-topbar-left">
             <MobileNavButton />
             <div className="ipos-breadcrumb">
-              {appName} <span>/</span> {title ?? "Dashboard"}
+              {appName} <span>/</span> {heading}
             </div>
           </div>
           <div className="ipos-topbar-right">

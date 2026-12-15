@@ -18,7 +18,7 @@ type P = Promise<{ id: string }>;
 
 function preview(discount: string) {
   try {
-    return roundMoney(applyDiscount("100000", parseDiscount(discount))).toFixed(2);
+    return rp(roundMoney(applyDiscount("100000", parseDiscount(discount))));
   } catch {
     return "-";
   }
