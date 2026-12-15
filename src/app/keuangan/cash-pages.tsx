@@ -4,7 +4,7 @@ import { DetailLink, EmptyRow, Fact, Info, SearchForm } from "@/components/list-
 import { Pager } from "@/components/pager";
 import { rp, tanggal, waktu } from "@/lib/core/format";
 import { notFound } from "next/navigation";
-import { ArrowLeft, NotebookPen } from "lucide-react";
+import { ArrowLeft, NotebookPen, Printer } from "lucide-react";
 import { ActionForm } from "@/components/action-form";
 import { Field, inputClass } from "@/components/field";
 import { AddLink } from "@/components/page-intro";
@@ -242,6 +242,9 @@ export async function CashDetail({ type, params }: { type: CashType; params: Par
             </table>
           </div>
           <div className="ipos-doc-actions">
+            <Link href={`${k.path}/${d.id}/cetak`} className="ipos-btn">
+              <Printer size={14} /> Cetak bukti
+            </Link>
             {journal && (
               <Link href={`/jurnal/${journal.id}`} className="ipos-btn">
                 <NotebookPen size={14} /> Lihat jurnal
