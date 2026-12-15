@@ -2,7 +2,7 @@ import Link from "next/link";
 import { EmptyRow, Fact, Info, Serials } from "@/components/list-parts";
 import { rp, waktu } from "@/lib/core/format";
 import { notFound } from "next/navigation";
-import { ArrowLeft, NotebookPen } from "lucide-react";
+import { ArrowLeft, NotebookPen, Printer } from "lucide-react";
 import { ActionForm } from "@/components/action-form";
 import { Field, inputClass } from "@/components/field";
 import { ItemImage } from "@/components/item-image";
@@ -207,6 +207,11 @@ export async function OpnameDetail({ params }: { params: Params }) {
             </ActionForm>
           )}
           <div className="ipos-doc-actions">
+            {lines.length > 0 && (
+              <Link href={`${OPNAME.path}/${d.id}/cetak`} className="ipos-btn">
+                <Printer size={14} /> {draft ? "Cetak lembar hitung" : "Cetak hasil"}
+              </Link>
+            )}
             {draft && allow("opname.delete") && (
               <>
                 <div className="ipos-doc-delete">
