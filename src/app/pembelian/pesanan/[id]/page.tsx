@@ -3,7 +3,7 @@ import { Fact, Info } from "@/components/list-parts";
 import { rp, tanggal, waktu } from "@/lib/core/format";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { ArrowLeft, PackageCheck, Pencil } from "lucide-react";
+import { ArrowLeft, PackageCheck, Pencil, Printer } from "lucide-react";
 import { ActionForm } from "@/components/action-form";
 import { AppShell } from "@/components/app-shell";
 import { Field, inputClass } from "@/components/field";
@@ -119,6 +119,9 @@ async function Isi({ params }: { params: Params }) {
             </table>
           </div>
           <div className="ipos-doc-actions">
+            <Link href={`/pembelian/pesanan/${d.id}/cetak`} className="ipos-btn">
+              <Printer size={14} /> Cetak
+            </Link>
             {waiting && can(user.role.permissions, "pembelian.create") && (
               <Link href={`/pembelian/faktur/baru?pesanan=${d.id}`} className="ipos-btn ipos-btn-primary">
                 <PackageCheck size={15} /> Terima barang

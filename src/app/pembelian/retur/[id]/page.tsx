@@ -3,7 +3,7 @@ import { Fact, Info, Serials } from "@/components/list-parts";
 import { rp, waktu } from "@/lib/core/format";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { ArrowLeft, NotebookPen } from "lucide-react";
+import { ArrowLeft, NotebookPen, Printer } from "lucide-react";
 import { ActionForm } from "@/components/action-form";
 import { AppShell } from "@/components/app-shell";
 import { Field, inputClass } from "@/components/field";
@@ -131,6 +131,9 @@ async function Isi({ params }: { params: Params }) {
             </ul>
           )}
           <div className="ipos-doc-actions">
+            <Link href={`/pembelian/retur/${d.id}/cetak`} className="ipos-btn">
+              <Printer size={14} /> Cetak
+            </Link>
             {journal && (
               <Link href={`/jurnal/${journal.id}`} className="ipos-btn">
                 <NotebookPen size={14} /> Lihat jurnal
