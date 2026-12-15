@@ -122,6 +122,7 @@ async function main() {
     const ID: Record<string, number | string> = {
       ...a.dokumen,
       bank: await pertama(prisma.bank as never),
+      cabang: cabA,
       "daftar-akun": await pertama(prisma.account as never),
       emoney: await pertama(prisma.eMoneyProduct as never),
       grup: grup.id,

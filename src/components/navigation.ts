@@ -153,6 +153,7 @@ export const NAVIGATION: NavSection[] = [
       { label: "Pengguna", href: "/pengguna", icon: "user", permission: "user.view" },
       { label: "Role & Hak Akses", href: "/role", icon: "role", permission: "role.view" },
       { label: "Data Perusahaan", href: "/perusahaan", icon: "company", permission: "perusahaan.view" },
+      { label: "Cabang", href: "/cabang", icon: "branch", permission: "cabang.view" },
       { label: "Nomor Transaksi", href: "/nomor", icon: "transactionNumber", permission: "nomor.view" },
       { label: "Import Excel", href: "/import", icon: "importExcel", permission: "import.view" },
       { label: "Import iPos 3.x", href: "/import/ipos3", icon: "importIpos", permission: "import.view" },

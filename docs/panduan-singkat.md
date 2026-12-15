@@ -18,6 +18,7 @@ Kerjakan berurutan:
 4. **Supplier** dan **Pelanggan**, lalu **Item** beserta harganya. Data banyak bisa lewat **Import Excel**.
 5. **Saldo Awal Item**, **Saldo Awal Hutang**, **Saldo Awal Piutang**, **Saldo Awal Perkiraan**.
 6. **Role** dan **Pengguna**. Beri tiap orang hanya hak dan cabang yang dia perlukan.
+7. Cabang lain: **Cabang** > **Tambah Cabang** (kode, nama, zona waktu, gudang pertama), lalu pindah ke cabang itu dan isi saldo awalnya. Akun dan format nomor disalin dari cabang yang sedang dipakai.
 
 ## Pekerjaan harian
 

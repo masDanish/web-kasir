@@ -8,7 +8,6 @@ Keadaan per 15 Desember 2026. Ditulis apa adanya untuk penilaian.
 | --- | --- | --- |
 | Tanggal mundur untuk semua keadaan | Transaksi bertanggal mundur diterima dan HPP sesudahnya dihitung ulang, tetapi ditolak bila sesudah tanggal itu ada retur, pembatalan, transfer, atau opname barang yang sama, untuk barang bernomor seri, dan untuk transfer gudang | Pakai tanggal hari ini, atau koreksi lewat item masuk dan keluar |
 | Customer display lewat port serial | Perangkat teks lama tidak didukung | Jendela browser di monitor kedua |
-| Menambah cabang dari layar | Cabang baru hanya lewat skrip | Dibuat saat pemasangan |
 | Server online | Panduan dan berkasnya siap, tetapi belum dijalankan karena VPS dan domain belum ada | Peragaan di komputer lokal |
 
 ## Belum pernah diuji dengan alat atau berkas asli
@@ -27,6 +26,7 @@ Aturan ini memakai asumsi yang wajar dan **perlu dicek di iPOS**:
 - penutupan stok minus dan selisih HPP-nya;
 - perhitungan komisi sales, poin, dan limit kredit;
 - pembatalan retur dan transfer antar cabang;
+- isi cabang baru (salinan Setting Perkiraan dan format nomor, akses Admin) dan zona waktu yang terkunci sesudah ada transaksi;
 - susunan laporan dan arti tiap kunci Setting Perkiraan.
 
 Daftar lengkapnya ada di `CLAUDE.md` bagian 6 dan 8, bertanda **[perlu dicek di iPOS]**.

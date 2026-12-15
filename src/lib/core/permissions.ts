@@ -14,6 +14,8 @@ export const MENUS = [
   "bank",
   "emoney",
   "gudang",
+  // cabang: view = lihat, create = tambah cabang dan gudang pertamanya, update = ubah nama, zona waktu, dan aktif (delete tidak dipakai)
+  "cabang",
   "akun",
   "perkiraan",
   "item",
