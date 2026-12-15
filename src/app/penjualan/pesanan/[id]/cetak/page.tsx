@@ -1,12 +1,21 @@
 import Link from "next/link";
-import { rp, tanggal } from "@/lib/core/format";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { AppShell } from "@/components/app-shell";
-import { PrintButton } from "@/components/print-button";
-import { reportCss } from "@/components/report";
+import {
+  DocPrint,
+  Party,
+  paperOf,
+  PrintLines,
+  PrintNote,
+  PrintSign,
+  printedText,
+  Terbilang,
+  type Paper,
+} from "@/components/doc-print";
 import { Skeleton } from "@/components/skeleton";
 import { requirePermission } from "@/lib/core/auth";
+import { rp, tanggal } from "@/lib/core/format";
 import { prisma } from "@/lib/core/prisma";
 import { readCompany } from "@/lib/pos/receipt";
 import { previewSalesDraft } from "@/lib/sales/sales";
@@ -14,14 +23,19 @@ import { salesDepositOf } from "@/lib/sales/sales-order";
 import { DocTotals } from "../../../../pembelian/doc-totals";
 import { pageId } from "../../../../pembelian/editor-data";
 
-type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ jenis?: string | string[] }> };
+type Props = {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ jenis?: string | string[]; kertas?: string | string[] }>;
+};
 
 // Satu dokumen, dua cetakan: pesanan penjualan (bawaan) atau penawaran harga (?jenis=penawaran).
 async function Isi({ params, searchParams }: Props) {
-  const { branch } = await requirePermission("pesananjual.view");
+  const { branch, user } = await requirePermission("pesananjual.view");
   const id = pageId((await params).id);
   if (id === null) notFound();
-  const offer = (await searchParams).jenis === "penawaran";
+  const query = await searchParams;
+  const offer = query.jenis === "penawaran";
+  const paper = paperOf(query.kertas);
   const d = await prisma.document.findFirst({
     where: { id, branchId: branch.id, type: "SALES_ORDER" },
     include: {
@@ -35,11 +49,7 @@ async function Isi({ params, searchParams }: Props) {
   });
   if (!d) notFound();
   const draft = d.status === "DRAFT" ? await previewSalesDraft(prisma, branch.timezone, d) : null;
-  const back = (
-    <Link href={`/penjualan/pesanan/${d.id}`} className="ipos-link">
-      Kembali ke rincian
-    </Link>
-  );
+  const backHref = `/penjualan/pesanan/${d.id}`;
   // angka lama jangan sampai terkirim ke pelanggan
   if (draft?.problem)
     return (
@@ -47,92 +57,82 @@ async function Isi({ params, searchParams }: Props) {
         <p className="ipos-danger-text" role="alert">
           Belum bisa dicetak. {draft.problem}
         </p>
-        {back}
+        <Link href={backHref} className="ipos-link">
+          Kembali ke rincian
+        </Link>
       </section>
     );
   const company = await readCompany(prisma);
   const dp = await salesDepositOf(prisma, d.id);
   const deposit = dp.paid.sub(dp.returned);
-  const mark = d.status === "VOID" ? "DIBATALKAN" : d.status === "DRAFT" && !offer ? "DRAF, BELUM BERLAKU" : null;
+  // penawaran memang dibuat dari draf, jadi hanya pesanan yang diberi cap DRAF
+  const stamp = d.status === "VOID" ? "BATAL" : d.status === "DRAFT" && !offer ? "DRAF" : null;
   const c = d.customer;
+  const href = (o: boolean, p: Paper) => {
+    const q = new URLSearchParams();
+    if (o) q.set("jenis", "penawaran");
+    if (p !== "a4") q.set("kertas", p);
+    const s = q.toString();
+    return `/penjualan/pesanan/${d.id}/cetak${s ? `?${s}` : ""}`;
+  };
   return (
-    <div className="report">
-      <style>{reportCss}</style>
-      <div className="no-print mb-4 flex flex-wrap items-center gap-3">
-        <PrintButton />
-        <Link href={`/penjualan/pesanan/${d.id}/cetak${offer ? "" : "?jenis=penawaran"}`} replace className="ipos-btn">
+    <DocPrint
+      company={company}
+      title={offer ? "Penawaran Harga" : "Pesanan Penjualan"}
+      stamp={stamp}
+      paper={paper}
+      paperHref={(p) => href(offer, p)}
+      backHref={backHref}
+      printedBy={printedText(user.username, branch.timezone)}
+      toolbar={
+        <Link href={href(!offer, paper)} replace className="ipos-btn">
           {offer ? "Ganti ke pesanan" : "Ganti ke penawaran harga"}
         </Link>
-        {back}
-      </div>
-      <header className="report-head">
-        <div className="text-lg font-bold">{company.name || "(Nama perusahaan belum diisi)"}</div>
-        <div className="text-sm">{[company.address, company.phone].filter(Boolean).join(" · ")}</div>
-        <h2 className="mt-3 text-xl font-bold">
-          {offer ? "Penawaran Harga" : "Pesanan Penjualan"}
-          {mark && ` (${mark})`}
-        </h2>
-        <div className="text-sm">
-          Nomor: {d.number} · Tanggal: {tanggal(d.date, branch.timezone)} · Cabang: {branch.name}
-        </div>
-        <div className="mt-2 text-sm">
-          Kepada: <b>{c?.name ?? "-"}</b>
-          {[c?.address, c?.city, c?.phone]
-            .filter(Boolean)
-            .map((t) => `, ${t}`)
-            .join("")}
-        </div>
-        {d.sales.length > 0 && (
-          <div className="text-sm">Sales: {d.sales.map((s) => s.salesperson.name).join(", ")}</div>
-        )}
-      </header>
-      <table className="report-table" aria-label="Barang">
-        <thead>
-          <tr>
-            <th style={{ width: 36 }}>No</th>
-            <th>Item</th>
-            <th className="num">Jumlah</th>
-            <th>Satuan</th>
-            <th className="num">Harga (Rp)</th>
-            <th>Diskon (%)</th>
-            <th className="num">Jumlah Rp</th>
-          </tr>
-        </thead>
-        <tbody>
-          {d.lines.map((l, i) => {
-            const x = draft?.lines[i] ?? l;
-            return (
-              <tr key={l.id}>
-                <td>{i + 1}</td>
-                <td>
-                  {l.item.name} ({l.item.code})
-                </td>
-                <td className="num">{Number(l.qty).toLocaleString("id-ID", { maximumFractionDigits: 4 })}</td>
-                <td>{l.itemUnit.unit.name}</td>
-                <td className="num">{rp(x.price)}</td>
-                <td>{x.discount ?? "-"}</td>
-                <td className="num">{rp(x.total)}</td>
-              </tr>
-            );
-          })}
-        </tbody>
-        <DocTotals doc={d} span={6} />
-      </table>
+      }
+      facts={[
+        ["Nomor", d.number],
+        ["Tanggal", tanggal(d.date, branch.timezone)],
+        ["Cabang", branch.name],
+        ["Kepada", <Party key="c" name={c?.name} lines={[c?.address, c?.city, c?.phone]} />],
+        ["Sales", d.sales.map((s) => s.salesperson.name).join(", ")],
+      ]}
+    >
+      <PrintLines
+        lines={d.lines.map((l, i) => {
+          const x = draft?.lines[i] ?? l;
+          return {
+            key: l.id,
+            item: `${l.item.name} (${l.item.code})`,
+            qty: l.qty,
+            unit: l.itemUnit.unit.name,
+            price: x.price,
+            discount: x.discount,
+            total: x.total,
+          };
+        })}
+        foot={<DocTotals doc={d} span={6} />}
+      />
+      <Terbilang value={d.total} />
       {!offer && deposit.gt(0) && (
-        <p className="mt-2 text-sm">
-          DP diterima: <b>Rp{rp(deposit)}</b> · Sisa yang harus dibayar: <b>Rp{rp(d.total.sub(deposit))}</b>
-        </p>
+        <dl className="doc-facts mt-2">
+          <div>
+            <dt>DP diterima</dt>
+            <dd>Rp{rp(deposit)}</dd>
+          </div>
+          <div>
+            <dt>Sisa yang harus dibayar</dt>
+            <dd>Rp{rp(d.total.sub(deposit))}</dd>
+          </div>
+        </dl>
       )}
-      {d.note && <p className="mt-2 text-sm">Catatan: {d.note}</p>}
-      <div className="ipos-sign text-sm">
-        <div>
-          Hormat kami,<span>{company.name || " "}</span>
-        </div>
-        <div>
-          {offer ? "Menyetujui" : "Pemesan"},<span>{c?.name ?? " "}</span>
-        </div>
-      </div>
-    </div>
+      <PrintNote note={d.note} />
+      <PrintSign
+        cols={[
+          { title: "Hormat kami", name: company.name },
+          { title: offer ? "Menyetujui" : "Pemesan", name: c?.name },
+        ]}
+      />
+    </DocPrint>
   );
 }
 
