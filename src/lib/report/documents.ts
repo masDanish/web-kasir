@@ -214,6 +214,10 @@ export function returnReport(side: Side, t: Texts, more: { points?: boolean; fil
 
 // ---------- RINCIAN PER BARANG ----------
 
+/** Sama dengan diskonBaris di lib/core/format.ts: "10+5" atau "Rp2.000/satuan". */
+const LINE_DISCOUNT = sql`CASE WHEN l."discountPerUnit" IS NULL THEN l."discount" ELSE 'Rp' || regexp_replace(
+  translate(to_char(l."discountPerUnit", 'FM9,999,999,999,999,990.00'), ',.', '.,'), ',00$|(?<=,[0-9])0$', '') || '/satuan' END`;
+
 /** Satu baris per barang pada faktur atau retur. */
 export function lineReport(side: Side, types: DocType[], t: Texts, more: { time?: boolean; filters?: Filter[] } = {}) {
   return sqlReport({
@@ -242,7 +246,7 @@ export function lineReport(side: Side, types: DocType[], t: Texts, more: { time?
     query: ({ values, ...ctx }) => sql`
       SELECT l."id" || ':' || e."sign" AS "id", d."id" AS "docId", d."branchId", d."type", e."sign", e."at", e."branch", l."lineNo",
         d."number", ${dayOf(more.time)} AS "day", COALESCE(p."name", 'Umum') AS "party",
-        i."code", i."name" AS "item", e."sign" * l."qty" AS "qty", u."name" AS "unit", l."price", l."discount",
+        i."code", i."name" AS "item", e."sign" * l."qty" AS "qty", u."name" AS "unit", l."price", ${LINE_DISCOUNT} AS "discount",
         e."sign" * l."netTotal" AS "net", ${REMARK}
       FROM ${docEvents({ ...ctx, values }, types)} e JOIN "Document" d ON d."id" = e."docId"
         JOIN "DocumentLine" l ON l."documentId" = d."id" JOIN "Item" i ON i."id" = l."itemId"

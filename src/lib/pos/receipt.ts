@@ -1,6 +1,7 @@
 // Isi struk kasir, dibaca dari nota yang sudah tersimpan (bukan dari keranjang).
 import { Prisma } from "../../generated/prisma/client";
 import type { TaxMode } from "../catalog/pricing";
+import { diskonBaris } from "../core/format";
 import { METHOD_LABEL } from "./shift";
 
 const D = Prisma.Decimal;
@@ -20,7 +21,7 @@ export type ReceiptData = {
     qty: string;
     unit: string;
     price: string;
-    discount: string | null;
+    discount: string | null; // siap tampil: "10+5%" atau "Rp2.000/satuan"
     total: string;
     serials?: string[];
   }[];
@@ -108,7 +109,7 @@ export async function loadReceipt(
       qty: l.qty.toString(),
       unit: l.itemUnit.unit.name,
       price: l.price.toFixed(2),
-      discount: l.discount,
+      discount: l.discountPerUnit === null && l.discount ? `${l.discount}%` : diskonBaris(l),
       total: l.total.toFixed(2),
       serials: l.serialNos,
     })),
@@ -161,7 +162,7 @@ export function sampleReceipt(
         qty: "12",
         unit: "pcs",
         price: "4000.00",
-        discount: "10+5",
+        discount: "10+5%",
         total: "41040.00",
       },
       { name: "Contoh gula timbang", qty: "0.25", unit: "kg", price: "11840.00", discount: null, total: "2960.00" },

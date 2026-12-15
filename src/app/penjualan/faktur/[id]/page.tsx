@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Fact, Info, Serials } from "@/components/list-parts";
-import { rp, tanggal, waktu } from "@/lib/core/format";
+import { diskonBaris, rp, tanggal, waktu } from "@/lib/core/format";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ArrowLeft, NotebookPen, Pencil, Printer, Undo2, Wallet } from "lucide-react";
@@ -172,7 +172,7 @@ async function Isi({ params }: { params: Params }) {
                       {angka(l.qty)} {l.itemUnit.unit.name}
                     </td>
                     <td className="num">{rp(live?.lines[i].price ?? l.price)}</td>
-                    <td>{(live ? live.lines[i].discount : l.discount) ?? "-"}</td>
+                    <td>{diskonBaris(live ? live.lines[i] : l) ?? "-"}</td>
                     <td className="num">{rp(live?.lines[i].total ?? l.total)}</td>
                   </tr>
                 ))}

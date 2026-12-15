@@ -47,7 +47,7 @@ export function Receipt({
         <div key={i} className="ipos-struk-item">
           <div>{l.name}</div>
           <Row
-            label={`${num(l.qty)} ${l.unit} x ${rp(l.price)}${l.discount ? ` -${l.discount}%` : ""}`}
+            label={`${num(l.qty)} ${l.unit} x ${rp(l.price)}${l.discount ? ` -${l.discount}` : ""}`}
             value={rp(l.total)}
           />
           {l.serials && l.serials.length > 0 && <div className="ipos-struk-text">SN: {l.serials.join(", ")}</div>}

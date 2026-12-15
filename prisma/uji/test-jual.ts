@@ -6,6 +6,9 @@ import { Prisma } from "../../src/generated/prisma/client";
 import { JournalError } from "../../src/lib/accounting/journal";
 import { journalLabel } from "../../src/lib/accounting/journal-view";
 import { localDate } from "../../src/lib/core/dates";
+import { diskonBaris } from "../../src/lib/core/format";
+import { loadReceipt } from "../../src/lib/pos/receipt";
+import { konteks, lapor } from "./periksa-laporan";
 import { orderState } from "../../src/lib/purchase/orders";
 import { PosError } from "../../src/lib/pos/pos-pricing";
 import { parseSale, postSale } from "../../src/lib/pos/pos-sale";
@@ -1012,6 +1015,21 @@ async function main() {
     `${nLine.discount} ${nLine.discountPerUnit?.toFixed(2)} ${nLine.price.toFixed(2)} ${nLine.total.toFixed(2)}`,
     "null 1500.00 6000.00 9000.00",
   );
+  const struk = await loadReceipt(prisma, { ...ctx.branch, name: "x" }, nN.documentId);
+  cek("struk: potongan nominal", struk?.lines[0].discount, "Rp1.500/satuan");
+  // teks SQL laporan harus sama dengan diskonBaris, termasuk sen
+  const diLaporan = async (v: string | null, discount: string | null = null) => {
+    await prisma.documentLine.update({ where: { id: nLine.id }, data: { discountPerUnit: v, discount } });
+    const { baris } = await lapor("penjualan", "penjualan-rincian", {
+      ...(await konteks([cab.id], hariIni, hariIni)),
+      values: { nomor: nN.number },
+    });
+    return baris.map((b) => b["Diskon (%)"]).join();
+  };
+  for (const v of ["12.5", "12.05", "2000", "1234567.89", "0.5", "100", "1500"])
+    cek(`laporan rinci: nominal ${v}`, await diLaporan(v), diskonBaris({ discount: null, discountPerUnit: new D(v) }));
+  cek("laporan rinci: persen tetap", await diLaporan(null, "10+5"), "10+5");
+  await diLaporan("1500");
   const rNk = await retur(nN.documentId, [{ sourceLineId: nLine.id, qty: "1" }], tunai("4500"));
   cek("kasir: retur 1 barang promo nominal = 4.500", rNk.total.toFixed(2), "4500.00");
   await prisma.promo.update({ where: { id: promoKasir.id }, data: { active: false } });

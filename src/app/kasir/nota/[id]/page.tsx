@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Fact, Info, Serials } from "@/components/list-parts";
-import { rp, waktu } from "@/lib/core/format";
+import { diskonBaris, rp, waktu } from "@/lib/core/format";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ArrowLeft, Printer, Undo2 } from "lucide-react";
@@ -110,7 +110,7 @@ async function Isi({ params }: { params: Params }) {
                       {Number(l.qty).toLocaleString("id-ID", { maximumFractionDigits: 4 })} {l.itemUnit.unit.name}
                     </td>
                     <td className="text-right">{rp(l.price)}</td>
-                    <td>{l.discount ?? "-"}</td>
+                    <td>{diskonBaris(l) ?? "-"}</td>
                     <td className="text-right">{rp(l.total)}</td>
                   </tr>
                 ))}

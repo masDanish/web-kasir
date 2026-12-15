@@ -16,7 +16,7 @@ import {
 } from "@/components/doc-print";
 import { Skeleton } from "@/components/skeleton";
 import { requirePermission } from "@/lib/core/auth";
-import { rp, tanggal } from "@/lib/core/format";
+import { diskonBaris, rp, tanggal } from "@/lib/core/format";
 import { prisma } from "@/lib/core/prisma";
 import { readCompany } from "@/lib/pos/receipt";
 import { receivableOf } from "@/lib/sales/receivable";
@@ -90,7 +90,7 @@ async function Isi({ params, searchParams }: Props) {
             qty: l.qty,
             unit: l.itemUnit.unit.name,
             price: x.price,
-            discount: x.discount,
+            discount: diskonBaris(x),
             total: x.total,
             extra: l.serialNos.length > 0 ? `No. seri: ${l.serialNos.join(", ")}` : null,
           };

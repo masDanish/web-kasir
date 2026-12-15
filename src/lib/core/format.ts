@@ -15,3 +15,7 @@ export const waktu = (at: Date, timeZone: string) =>
 
 export const selisihText = (v: Prisma.Decimal) =>
   v.isZero() ? "Pas" : v.isPositive() ? `Lebih ${rp(v)}` : `Kurang ${rp(v.abs())}`;
+
+/** Diskon satu baris dokumen: "10+5" (persen) atau "Rp2.000/satuan" (promo nominal); null bila tanpa diskon. */
+export const diskonBaris = (l: { discount: string | null; discountPerUnit: Prisma.Decimal | null }) =>
+  l.discountPerUnit === null ? l.discount : `Rp${rp(l.discountPerUnit)}/satuan`;
