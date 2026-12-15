@@ -4,7 +4,7 @@ import { DetailLink, EmptyRow, Fact, Info, SearchForm, Serials } from "@/compone
 import { Pager } from "@/components/pager";
 import { rp, tanggal, waktu } from "@/lib/core/format";
 import { notFound, redirect } from "next/navigation";
-import { ArrowLeft, NotebookPen, Pencil } from "lucide-react";
+import { ArrowLeft, NotebookPen, Pencil, Printer } from "lucide-react";
 import { ActionForm } from "@/components/action-form";
 import { Field, inputClass } from "@/components/field";
 import { ItemImage } from "@/components/item-image";
@@ -398,6 +398,9 @@ export async function DocDetail({
                 )}
               </>
             )}
+            <Link href={`${kind.path}/${d.id}/cetak`} className="ipos-btn">
+              <Printer size={14} /> Cetak
+            </Link>
             {journal && (
               <Link href={`/jurnal/${journal.id}`} className="ipos-btn">
                 <NotebookPen size={14} /> Lihat jurnal
