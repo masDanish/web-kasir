@@ -218,7 +218,12 @@ const discountText = (l: { discountTiers: string[] }) =>
  * problem terisi bila draf tidak bisa diposting apa adanya; saat itu `lines` memakai angka yang tersimpan.
  */
 export async function previewSalesDraft(db: Tx, timezone: string, doc: SalesDoc, order: SalesDoc | null = null) {
-  const saved = doc.lines.map((l) => ({ price: l.price, discount: l.discount, total: l.total }));
+  const saved = doc.lines.map((l) => ({
+    price: l.price,
+    discount: l.discount,
+    discountPerUnit: l.discountPerUnit,
+    total: l.total,
+  }));
   try {
     const priced = await priceSale(db, storedSalesDraft(doc, timezone), {
       timezone,
@@ -232,7 +237,12 @@ export async function previewSalesDraft(db: Tx, timezone: string, doc: SalesDoc,
         problem: `Harga atau promo berubah sejak draf disimpan: total ${doc.total.toFixed(2)} menjadi ${priced.total.toFixed(2)}. Ubah, lalu simpan ulang drafnya.`,
       };
     return {
-      lines: priced.lines.map((l) => ({ price: l.unitPrice, discount: discountText(l), total: l.net })),
+      lines: priced.lines.map((l) => ({
+        price: l.unitPrice,
+        discount: discountText(l),
+        discountPerUnit: l.discountPerUnit,
+        total: l.net,
+      })),
       problem: null,
     };
   } catch (e) {
@@ -279,6 +289,7 @@ export async function settleSalesDraft(
       data: {
         price: l.unitPrice,
         discount: discountText(l),
+        discountPerUnit: l.discountPerUnit,
         total: l.net,
         netTotal: netTotal[i],
         salesCommission: l.salesCommission,

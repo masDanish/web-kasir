@@ -107,6 +107,23 @@ async function main() {
     },
   });
 
+  // aturan database: tepat satu sasaran dan tepat satu jenis potongan
+  const kelompok = await prisma.promo.findFirstOrThrow({ where: { name: "UJI5-promo-kelompok" } });
+  const ditolakDb = async (nama: string, data: Record<string, unknown>) => {
+    try {
+      await prisma.promoItem.create({ data: { promoId: kelompok.id, ...data } as never });
+      cek(nama, "diterima", "ditolak database");
+    } catch {
+      cek(nama, "ditolak database", "ditolak database");
+    }
+  };
+  await ditolakDb("baris dengan item dan jenis sekaligus", { itemId: J.id, categoryId: jenis.id, discount: "5" });
+  await ditolakDb("baris tanpa sasaran", { discount: "5" });
+  await ditolakDb("satuan khusus pada promo jenis", { categoryId: jenis.id, itemUnitId: J.pcs, discount: "5" });
+  await ditolakDb("persen dan nominal sekaligus", { itemId: J.id, discount: "5", discountAmount: "100" });
+  await ditolakDb("tanpa potongan", { itemId: J.id });
+  await ditolakDb("nominal nol", { itemId: J.id, discountAmount: "0" });
+
   type Baris = { itemUnitId: number; qty: string; discount?: string | null; [k: string]: unknown };
   const hitung = (
     lines: Baris[],

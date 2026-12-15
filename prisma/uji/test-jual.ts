@@ -88,6 +88,8 @@ async function bersihkan() {
   await prisma.stockMovement.deleteMany({ where: { item } });
   await prisma.stockLayer.deleteMany({ where: { item } });
   await prisma.stockBalance.deleteMany({ where: { item } });
+  await prisma.promoItem.deleteMany({ where: { promo: { name: { startsWith: U } } } });
+  await prisma.promo.deleteMany({ where: { name: { startsWith: U } } });
   await prisma.assemblyPart.deleteMany({ where: { assembly: item } });
   await prisma.itemPrice.deleteMany({ where: { itemUnit: { item } } });
   await prisma.itemUnit.deleteMany({ where: { item } });
@@ -992,6 +994,30 @@ async function main() {
         }),
       ),
     );
+  // promo nominal di kasir: Rp1.500 per satuan yang dijual, tersimpan di baris nota
+  const N = await mk("N", "6000");
+  await masuk(`${U}-N1`, N.id, "10", "4000");
+  const promoKasir = await prisma.promo.create({
+    data: {
+      name: `${U}-promo-kasir`,
+      startDate: new Date(`${geser(-1)}T00:00:00Z`),
+      endDate: new Date(`${geser(1)}T00:00:00Z`),
+      items: { create: { itemId: N.id, discountAmount: "1500" } },
+    },
+  });
+  const nN = await kasir(N.unit, "2", "9000");
+  const [nLine] = (await dok(nN.documentId)).lines;
+  cek(
+    "kasir: promo nominal tersimpan di baris nota",
+    `${nLine.discount} ${nLine.discountPerUnit?.toFixed(2)} ${nLine.price.toFixed(2)} ${nLine.total.toFixed(2)}`,
+    "null 1500.00 6000.00 9000.00",
+  );
+  const rNk = await retur(nN.documentId, [{ sourceLineId: nLine.id, qty: "1" }], tunai("4500"));
+  cek("kasir: retur 1 barang promo nominal = 4.500", rNk.total.toFixed(2), "4500.00");
+  await prisma.promo.update({ where: { id: promoKasir.id }, data: { active: false } });
+  // dibatalkan lagi supaya pemeriksaan "semua nol" di bawah tetap berlaku
+  await batalR(rNk.id);
+  await tx((t) => voidSale(t, { branch: ctx.branch, userId: user.id }, { id: nN.documentId, reason: "uji promo" }));
   const n1 = await kasir(E.unit, "3", "24000");
   const ln = await brsDari(n1.documentId);
   const rn = await retur(n1.documentId, [{ sourceLineId: ln[0], qty: "1" }], tunai("8000"));
@@ -1143,6 +1169,30 @@ async function main() {
     `${JSON.stringify(await verifyBalances(prisma, semuaItem))} ${JSON.stringify(await verifyLayers(prisma, semuaItem))}`,
     "[] []",
   );
+
+  console.log("-- promo nominal: pesanan, faktur, retur");
+  const promoN = await prisma.promo.create({
+    data: {
+      name: `${U}-promo`,
+      startDate: new Date(`${geser(-1)}T00:00:00Z`),
+      endDate: new Date(`${geser(1)}T00:00:00Z`),
+      items: { create: { itemId: A.id, discountAmount: "1000" } },
+    },
+  });
+  const soN = await pesan([{ itemUnitId: A.unit, qty: "3" }]);
+  const [soLine] = (await dok(soN.id)).lines;
+  const teks = (l: { discount: string | null; discountPerUnit: Prisma.Decimal | null; total: Prisma.Decimal }) =>
+    `${l.discount} ${l.discountPerUnit?.toFixed(2)} ${l.total.toFixed(2)}`;
+  cek("pesanan: potongan nominal tersimpan", teks(soLine), "null 1000.00 12000.00");
+  await prisma.promo.update({ where: { id: promoN.id }, data: { active: false } });
+  const fN = await faktur([{ itemUnitId: A.unit, qty: "3", sourceLineId: soLine.id }], { so: soN.id });
+  const [fLine] = (await dok(fN.id)).lines;
+  cek("faktur dari pesanan membawa nominal walau promo sudah selesai", teks(fLine), "null 1000.00 12000.00");
+  cek("piutang faktur", await sisa(fN.id), "12000.00");
+  const rN = await retur(fN.id, [{ sourceLineId: fLine.id, qty: "1" }]);
+  cek("retur 1 dari 3 = 4.000, memotong piutang", `${rN.total.toFixed(2)} ${await sisa(fN.id)}`, "4000.00 8000.00");
+  const fBiasa = await faktur([{ itemUnitId: A.unit, qty: "1" }]);
+  cek("faktur sesudah promo selesai tanpa potongan", teks((await dok(fBiasa.id)).lines[0]), "null undefined 5000.00");
 
   await bersihkan();
   console.log(gagal === 0 ? "\nSEMUA LULUS" : `\n${gagal} GAGAL`);

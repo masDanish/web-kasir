@@ -256,6 +256,7 @@ export async function postSale(
       conversion: l.conversion,
       price: l.unitPrice,
       discount: l.discountTiers.join("+") || null,
+      discountPerUnit: l.discountPerUnit,
       total: l.net,
       netTotal: netTotal[i],
       salesCommission: l.salesCommission,
