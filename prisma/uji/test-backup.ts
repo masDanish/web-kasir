@@ -239,29 +239,59 @@ async function main() {
       .map((d) => d.name)
       .sort()
       .at(-1)!;
-    const isiAkhir = readFileSync(`prisma/migrations/${akhir}/migration.sql`, "utf8");
-    const balikan = [
-      ...[...isiAkhir.matchAll(/CREATE TABLE "(\w+)"/g)].map(([, t]) => `DROP TABLE ${P.ident(t)}`),
-      ...[...isiAkhir.matchAll(/ALTER TABLE "(\w+)" ADD COLUMN\s+"(\w+)"/g)].map(
-        ([, t, k]) => `ALTER TABLE ${P.ident(t)} DROP COLUMN ${P.ident(k)}`,
-      ),
-    ];
-    // index dan relasi milik tabel baru ikut terbuang bersama tabelnya
-    const tabelBaru = [...isiAkhir.matchAll(/CREATE TABLE "(\w+)"/g)].map(([, t]) => t);
-    const perintah = isiAkhir
+    // tiap perintah migrasi terakhir dibalik; yang jenisnya belum dikenal membuat uji gagal, bukan dilewati
+    const perintah = readFileSync(`prisma/migrations/${akhir}/migration.sql`, "utf8")
+      .replace(/--.*/g, "")
       .split(";")
-      .map((x) => x.replace(/--.*/g, "").trim())
-      .filter(
-        (x) => x && !tabelBaru.some((t) => x.startsWith(`ALTER TABLE "${t}"`) || x.includes(`ON "${t}"(`)),
-      ).length;
+      .map((x) => x.trim().replace(/\s+/g, " "))
+      .filter(Boolean);
+    const balikan: string[] = [];
+    const asing: string[] = [];
+    for (const x of perintah) {
+      const tabel = x.match(/^CREATE TABLE "(\w+)"/)?.[1];
+      const indeks = x.match(/^CREATE (?:UNIQUE )?INDEX "(\w+)"/)?.[1];
+      const ubah = x.match(/^ALTER TABLE "(\w+)" (.+)$/);
+      if (tabel) balikan.push(`DROP TABLE ${P.ident(tabel)} CASCADE`);
+      else if (indeks) balikan.push(`DROP INDEX IF EXISTS ${P.ident(indeks)}`);
+      else if (ubah) {
+        const t = `ALTER TABLE IF EXISTS ${P.ident(ubah[1])}`;
+        for (const bagian of ubah[2].split(/, (?=(?:ADD|ALTER|DROP) )/)) {
+          const kendala = bagian.match(/^ADD CONSTRAINT "(\w+)"/)?.[1];
+          const kolom = bagian.match(/^ADD COLUMN "(\w+)"/)?.[1];
+          const bolehKosong = bagian.match(/^ALTER COLUMN "(\w+)" DROP NOT NULL$/)?.[1];
+          if (kendala) balikan.push(`${t} DROP CONSTRAINT IF EXISTS ${P.ident(kendala)}`);
+          else if (kolom) balikan.push(`${t} DROP COLUMN ${P.ident(kolom)}`);
+          else if (bolehKosong) balikan.push(`${t} ALTER COLUMN ${P.ident(bolehKosong)} SET NOT NULL`);
+          else asing.push(bagian);
+        }
+      } else asing.push(x);
+    }
+    balikan.reverse(); // yang dibuat terakhir dibuang lebih dulu
+    cek("semua perintah migrasi terakhir bisa dibalik", asing, []);
+    const skema = (db: string) =>
+      P.withClient(db, async (c) => [
+        (
+          await c.query(
+            "SELECT table_name, column_name, data_type, is_nullable FROM information_schema.columns WHERE table_schema = 'public' ORDER BY 1, 2",
+          )
+        ).rows,
+        (await c.query("SELECT indexdef FROM pg_indexes WHERE schemaname = 'public' ORDER BY 1")).rows,
+        (
+          await c.query(
+            "SELECT conrelid::regclass::text AS t, conname, pg_get_constraintdef(oid) AS d FROM pg_constraint WHERE connamespace = 'public'::regnamespace ORDER BY 1, 2",
+          )
+        ).rows,
+      ]);
+    const skemaBaru = JSON.stringify(await skema(DB));
     const tua = await D.createDatabase(pemilik, { ...data, label: "Versi lama" });
     await P.withClient(tua, async (c) => {
       for (const q of balikan) await c.query(q);
       await c.query("DELETE FROM _prisma_migrations WHERE migration_name = $1", [akhir]);
     });
-    cek("semua perintah migrasi terakhir bisa dibalik", balikan.length, perintah);
+    cek("skema versi lama memang berbeda", JSON.stringify(await skema(tua)) !== skemaBaru, true);
     await D.switchDatabase("uji", tua, "Versi lama");
     cek("versi lama diperbarui", (await P.withClient(DB, P.appliedMigrations)).at(-1), akhir);
+    cek("skema sesudah diperbarui sama dengan versi terbaru", JSON.stringify(await skema(DB)) === skemaBaru, true);
     cek(
       "tabel dan kolom terbaru ada",
       [await prisma.importBatch.count(), await prisma.documentSales.findMany()],
