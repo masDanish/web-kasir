@@ -172,9 +172,10 @@ model NumberSequence {
 // ---------- MASTER DATA ----------
 
 model Category {
-  id    Int    @id @default(autoincrement())
-  name  String @unique // "Jenis"
-  items Item[]
+  id     Int         @id @default(autoincrement())
+  name   String      @unique // "Jenis"
+  items  Item[]
+  promos PromoItem[]
 
   // --- Modul 2 ---
   active      Boolean @default(true)
@@ -586,6 +587,9 @@ model DocumentLine {
   // --- Modul 13 ---
   salesCommission Decimal @default(0) @db.Decimal(18, 2) // komisi per satuan item saat dijual, dipakai menghitung retur
 
+  // --- Promo nominal (2026-12-15) ---
+  discountPerUnit Decimal? @db.Decimal(18, 2) // potongan Rp per satuan yang dijual dari promo nominal; `discount` lalu kosong
+
   @@index([documentId])
   @@index([itemId])
   @@index([sourceLineId])
@@ -958,9 +962,10 @@ model ClosedPeriod {
 // ---------- TAMBAHAN HASIL ANALISIS iPOS ----------
 
 model Brand {
-  id    Int    @id @default(autoincrement())
-  name  String @unique // "Merek"
-  items Item[]
+  id     Int         @id @default(autoincrement())
+  name   String      @unique // "Merek"
+  items  Item[]
+  promos PromoItem[]
 
   // --- Modul 2 ---
   active      Boolean @default(true)
@@ -1007,12 +1012,25 @@ model Promo {
 model PromoItem {
   id         Int       @id @default(autoincrement())
   promoId    Int
-  itemId     Int
+  itemId     Int?
   itemUnitId Int?
-  discount   String
+  discount   String?
   promo      Promo     @relation(fields: [promoId], references: [id])
-  item       Item      @relation(fields: [itemId], references: [id])
+  item       Item?     @relation(fields: [itemId], references: [id], onDelete: Restrict)
   itemUnit   ItemUnit? @relation(fields: [itemUnitId], references: [id])
+
+  // --- Promo per jenis atau merek dan nominal (2026-12-15) ---
+  // sasaran: tepat satu dari item, jenis, atau merek; satuan khusus hanya untuk item (CHECK di migrasi)
+  categoryId     Int?
+  brandId        Int?
+  category       Category? @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  brand          Brand?    @relation(fields: [brandId], references: [id], onDelete: Restrict)
+  // potongan: tepat satu dari diskon persen bertingkat atau Rp per satuan yang dijual (CHECK di migrasi)
+  discountAmount Decimal?  @db.Decimal(18, 2)
+
+  @@index([promoId])
+  @@index([categoryId])
+  @@index([brandId])
 }
 
 model DocumentLineComponent {
@@ -1114,8 +1132,8 @@ model StockLayerUsage {
   layer      StockLayer?   @relation(fields: [layerId], references: [id])
 
   // --- Modul 4 ---
-  coveredQty    Decimal @default(0) @db.Decimal(18, 4) // bagian layerId=null yang sudah ditutup barang masuk
-  coveredCost   Decimal @default(0) @db.Decimal(18, 2) // biaya nyata penutupnya
+  coveredQty    Decimal      @default(0) @db.Decimal(18, 4) // bagian layerId=null yang sudah ditutup barang masuk
+  coveredCost   Decimal      @default(0) @db.Decimal(18, 2) // biaya nyata penutupnya
   sourceUsageId Int? // pengembalian (retur/void): menunjuk usage pengeluaran asal (tanpa relasi Prisma)
   covers        StockCover[]
 

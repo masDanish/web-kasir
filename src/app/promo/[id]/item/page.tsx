@@ -50,11 +50,11 @@ async function Isi({ params, searchParams }: { params: P; searchParams: Promise<
         rows={promo.items}
         empty="Belum ada item pada promo ini."
         columns={[
-          { header: "Kode", cell: (r) => <span className="font-mono">{r.item.code}</span> },
-          { header: "Item", cell: (r) => r.item.name },
+          { header: "Kode", cell: (r) => <span className="font-mono">{r.item?.code ?? "-"}</span> },
+          { header: "Item", cell: (r) => r.item?.name ?? "-" },
           { header: "Satuan", cell: (r) => (r.itemUnit ? r.itemUnit.unit.name : "Semua satuan") },
-          { header: "Diskon", cell: (r) => <span className="font-mono">{r.discount}</span> },
-          { header: "Contoh Rp100.000", className: "num", cell: (r) => preview(r.discount) },
+          { header: "Diskon", cell: (r) => <span className="font-mono">{r.discount ?? "-"}</span> },
+          { header: "Contoh Rp100.000", className: "num", cell: (r) => (r.discount ? preview(r.discount) : "-") },
           {
             header: "Aksi",
             className: "text-right",

@@ -60,7 +60,9 @@ function ops(model: SimpleModel): Ops {
         create: (data) => prisma.category.create({ data }),
         update: (id, data) => prisma.category.update({ where: { id }, data }),
         remove: (id) => prisma.category.delete({ where: { id } }),
-        used: (id) => prisma.item.count({ where: { categoryId: id } }),
+        used: async (id) =>
+          (await prisma.item.count({ where: { categoryId: id } })) +
+          (await prisma.promoItem.count({ where: { categoryId: id } })),
       };
     case "brand":
       return {
@@ -72,7 +74,9 @@ function ops(model: SimpleModel): Ops {
         create: (data) => prisma.brand.create({ data }),
         update: (id, data) => prisma.brand.update({ where: { id }, data }),
         remove: (id) => prisma.brand.delete({ where: { id } }),
-        used: (id) => prisma.item.count({ where: { brandId: id } }),
+        used: async (id) =>
+          (await prisma.item.count({ where: { brandId: id } })) +
+          (await prisma.promoItem.count({ where: { brandId: id } })),
       };
   }
 }

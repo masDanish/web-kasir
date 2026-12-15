@@ -14,7 +14,7 @@ import {
   type TaxMode,
   type Totals,
 } from "../catalog/pricing";
-import { localParts, pickPromoDiscount } from "../catalog/promo";
+import { localParts, pickPromoDiscount, promoLineFilter } from "../catalog/promo";
 import { readSerials } from "../stock/serial";
 
 const D = Prisma.Decimal;
@@ -144,10 +144,11 @@ export async function priceCart(
     },
   });
   const byUnit = new Map(rows.map((r) => [r.id, r]));
-  const itemIds = [...new Set(rows.map((r) => r.itemId))];
+  // promo per item, per jenis, atau per merek dari item-item di keranjang
+  const lineFilter = promoLineFilter([...new Map(rows.map((r) => [r.item.id, r.item])).values()]);
   const promos = await db.promo.findMany({
-    where: { active: true, items: { some: { itemId: { in: itemIds } } } },
-    include: { items: { where: { itemId: { in: itemIds } } } },
+    where: { active: true, items: { some: lineFilter } },
+    include: { items: { where: lineFilter } },
   });
   const now = localParts(ctx.at, ctx.timezone);
 
@@ -170,7 +171,7 @@ export async function priceCart(
         level: customer?.group?.priceLevel ?? 1,
         discounts: [
           { source: "MANUAL", discount: l.discount },
-          { source: "PROMO", discount: pickPromoDiscount(promos, item.id, row.id, now)?.discount },
+          { source: "PROMO", discount: pickPromoDiscount(promos, item, row.id, now)?.discount },
           { source: "GROUP_ITEM", discount: pickGroupItemDiscount(item.groupDiscounts, groupId, l.qty) },
           { source: "GROUP", discount: customer?.group?.discount },
           { source: "ITEM", discount: item.discount },
