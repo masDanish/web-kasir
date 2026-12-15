@@ -404,6 +404,79 @@ async function main() {
       cek(`${nama}: aksi server tidak mengubah apa pun`, beda(sebelum, await sidik()));
       cek(`${nama}: aksi server tidak galat`, [...new Set(aneh)]);
     }
+    console.log("-- isi promo lewat aksi server");
+    {
+      const id = Object.entries(manifest.node).find(
+        ([, v]) =>
+          v.exportedName === "submit" && Object.keys(v.workers).some((w) => w.includes("promo/[id]/item/baru")),
+      )![0];
+      const promo = await prisma.promo.create({
+        data: { name: "Uji isi", startDate: new Date("2026-01-01"), endDate: new Date("2026-12-31") },
+      });
+      const jenis = await prisma.category.create({ data: { name: "Uji jenis promo" } });
+      const merek = await prisma.brand.create({ data: { name: "Uji merek promo" } });
+      const item = await prisma.item.findFirstOrThrow({
+        where: { active: true, units: { some: { prices: { some: {} } } } },
+      });
+      await prisma.item.update({ where: { id: item.id }, data: { categoryId: jenis.id } });
+      const daftar = `/promo/${promo.id}/item`;
+      const simpan = async (isian: Record<string, string>, cookie = adminA) => {
+        const f = new FormData();
+        for (const [k, v] of Object.entries({ intent: "save", promoId: String(promo.id), ...isian }))
+          f.append(`_1_${k}`, v);
+        f.append("0", JSON.stringify([{ ok: true, message: "" }, "$K1"]));
+        return minta(`${daftar}/baru`, cookie, {
+          method: "POST",
+          body: f,
+          headers: { "next-action": id, origin: URL_DASAR, accept: "text/x-component" },
+        });
+      };
+      const baris = () => prisma.promoItem.findMany({ where: { promoId: promo.id }, orderBy: { id: "asc" } });
+      const persen = { kind: "persen", discount: "10+5" };
+      const coba: [string, Record<string, string>, string | null][] = [
+        ["item, persen", { target: "item", itemCode: item.code, ...persen }, null],
+        [
+          "jenis, nominal",
+          { target: "jenis", categoryId: String(jenis.id), kind: "nominal", amount: "999999999" },
+          null,
+        ],
+        ["merek, nominal", { target: "merek", brandId: String(merek.id), kind: "nominal", amount: "1500.50" }, null],
+        ["jenis yang sama lagi", { target: "jenis", categoryId: String(jenis.id), ...persen }, "sudah ada"],
+        ["jenis tidak ada", { target: "jenis", categoryId: "99999999", ...persen }, "Pilih jenis"],
+        ["merek kosong", { target: "merek", ...persen }, "Pilih merek"],
+        ["sasaran palsu", { target: "semua", ...persen }, "Sasaran promo tidak dikenal"],
+        ["nominal nol", { target: "item", itemCode: item.code, kind: "nominal", amount: "0" }, "lebih dari 0"],
+        ["nominal minus", { target: "item", itemCode: item.code, kind: "nominal", amount: "-5" }, "lebih dari 0"],
+        [
+          "nominal bertitik ribuan",
+          { target: "item", itemCode: item.code, kind: "nominal", amount: "1.500" },
+          "titik ribuan",
+        ],
+        ["persen salah", { target: "item", itemCode: item.code, kind: "persen", discount: "abc" }, ""],
+      ];
+      const salah: string[] = [];
+      for (const [nama, isian, pesan] of coba) {
+        const awal = (await baris()).length;
+        const r = await simpan(isian);
+        const tambah = (await baris()).length - awal;
+        if (
+          pesan === null
+            ? tambah !== 1 || r.tujuan !== daftar
+            : tambah !== 0 || r.status >= 500 || !r.isi.includes(pesan)
+        )
+          salah.push(`${nama}: ${r.status} ${r.tujuan} +${tambah} ${r.isi.slice(0, 200)}`);
+      }
+      const isi = (await baris()).map(
+        (b) =>
+          `${b.itemId ? "item" : b.categoryId ? "jenis" : b.brandId ? "merek" : "?"} ${b.discount} ${b.discountAmount}`,
+      );
+      if (isi.join() !== "item 10+5 null,jenis null 999999999,merek null 1500.5")
+        salah.push(`tersimpan: ${isi.join()}`);
+      const layar = (await minta(daftar, adminA)).isi.replace(/<!-- -->/g, "");
+      for (const teks of ["Uji jenis promo", "Uji merek promo", "1.500,5", "harga barisnya menjadi 0"])
+        if (!layar.includes(teks)) salah.push(`layar tidak memuat "${teks}"`);
+      cek("baris promo per item, jenis, dan merek tersimpan; isian salah ditolak", salah);
+    }
     // pembanding: cara memanggil yang sama dengan hak penuh memang mengubah data, jadi penolakan di atas bukan kebetulan
     const sebelum = await sidik();
     for (const x of diuji.filter((y) => !/Database|Restore|Backup|changePassword|selectBranch/.test(y.nama)))
