@@ -167,7 +167,6 @@ Terakhir diperbarui: 2026-12-15. Tanda **[perlu dicek]** berarti belum terverifi
 - Hosting harus berupa VPS: mengizinkan ekstensi PostgreSQL `pg_trgm`, punya `pg_dump` dan `pg_restore` yang versinya tidak lebih lama dari server, folder tetap untuk backup, akun database berhak `CREATEDB` dan bisa membuka database `postgres`, serta menyertakan `prisma/migrations` dan paket `prisma`.
 - Tanggal mundur hanya dihitung ulang dalam batas di bagian 6. Retur atas penjualan yang biayanya pernah berubah tidak bisa dibatalkan, sama seperti retur stok minus. Penutupan stok minus dan hitung ulang tidak memperbarui `DocumentLine.cost` penjualan lama (hanya jurnal penyesuaian), jadi laba per nota di laporan penjualan tetap memakai HPP saat dijual.
 - Belum terverifikasi di iPOS: aturan diskon dan pembulatan, batas jumlah bertingkat, level harga maksimal, pembagian komisi nominal, 62 label kunci perkiraan, promo per jenis atau merek dan nominal, pelanggan dan supplier per cabang.
-- Sisa lama: `/item/cari` belum ada di menu.
 - Cetak dokumen: hanya A4 dan ½ A4 lewat browser, belum dot matrix atau continuous form; struk kasir tetap 58/80 mm.
 - Tampilan `app-shell.tsx` dan `item/page.tsx` diubah atas permintaan pemilik (2026-12-13). Bila pemilik mengubahnya lagi, pakai versi terbaru di repo.
 - `test-import` bisa gagal P2028 (transaksi lebih dari 60 detik) di tengah `npm run uji` saat komputer sibuk; ulangi `npm run uji -- import` sebelum menyimpulkan.

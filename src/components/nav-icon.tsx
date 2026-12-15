@@ -43,6 +43,7 @@ import {
   PackageMinus,
   PackageOpen,
   PackagePlus,
+  PackageSearch,
   Palette,
   Percent,
   Receipt,
@@ -87,6 +88,7 @@ const ICONS = {
   config: Settings,
   // master data
   item: Package,
+  itemSearch: PackageSearch,
   promo: Percent,
   label: Barcode,
   supplier: Truck,

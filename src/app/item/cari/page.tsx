@@ -12,7 +12,7 @@ async function Isi() {
 export default function Page() {
   return (
     <AppShell
-      active="/item"
+      active="/item/cari"
       title="Cari Item Cepat"
       description="Pencarian dengan kode, nama, atau barcode. Dasar untuk layar kasir."
     >
