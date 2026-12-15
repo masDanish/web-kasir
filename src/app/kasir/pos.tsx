@@ -706,7 +706,12 @@ export function Pos({
                       <td className="text-right">{rp(l?.price)}</td>
                       <td>
                         {l?.discount || "-"}
-                        {l?.source && <small>% {SOURCE[l.source]}</small>}
+                        {l?.source && (
+                          <small>
+                            {l.nominal ? "" : "% "}
+                            {SOURCE[l.source]}
+                          </small>
+                        )}
                       </td>
                       <td className="text-right">
                         <b>{rp(l?.net)}</b>

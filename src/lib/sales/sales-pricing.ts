@@ -75,7 +75,7 @@ export type Approved = {
   discounts: (string | null)[];
   lines: { itemUnitId: number; price: string | null; discount: string | null }[];
 };
-export type OrderPrice = { itemUnitId: number; price: Dec; discount: string | null };
+export type OrderPrice = { itemUnitId: number; price: Dec; discount: string | null; discountPerUnit: Dec | null };
 
 export type PricedSalesLine = PricedLine & {
   goods: Dec; // setelah diskon nota, tanpa pajak, tanpa biaya lain
@@ -115,13 +115,15 @@ export async function priceSale(
       return { itemUnitId: l.itemUnitId, qty: l.qty, price: l.price, discount: l.discount, serials: l.serials };
     if (order.itemUnitId !== l.itemUnitId)
       throw new SalesError(`Baris ${i + 1}: item atau satuan berbeda dengan pesanan.`);
-    // pesanan tanpa diskon tetap tanpa diskon, walau sekarang ada promo
+    // pesanan tanpa diskon tetap tanpa diskon, walau sekarang ada promo; potongan nominal pesanan ikut terbawa
+    const nominal = l.discount === null && order.discount === null ? order.discountPerUnit : null;
     return {
       itemUnitId: l.itemUnitId,
       qty: l.qty,
       serials: l.serials,
       price: l.price ?? order.price.toFixed(2),
-      discount: l.discount ?? order.discount ?? "0",
+      discount: l.discount ?? order.discount ?? (nominal ? null : "0"),
+      discountPerUnit: nominal?.toFixed(2) ?? null,
     };
   });
   const cart = await priceCart(

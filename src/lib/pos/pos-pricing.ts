@@ -30,6 +30,8 @@ export type CartLine = {
   qty: string; // satuan transaksi
   discount: string | null; // diskon manual; null = otomatis, "0" = sengaja tanpa diskon
   price?: string | null; // harga manual, hanya dari penjualan back office; parseCart tidak pernah mengisinya
+  // potongan nominal per satuan yang sudah terikat, misalnya dari baris pesanan; parseCart tidak pernah mengisinya
+  discountPerUnit?: string | null;
   serials?: string[]; // boleh belum lengkap; mesin stok menolaknya saat barang keluar
 };
 export type Cart = { customerId: number | null; discount: string | null; lines: CartLine[] };
@@ -125,6 +127,8 @@ export async function priceCart(
   }
   if (!ctx.canDiscount && cart.lines.some((l) => (l.price ?? null) !== null))
     throw new PosError("Anda tidak punya hak mengubah harga.");
+  if (!ctx.canDiscount && cart.lines.some((l) => (l.discountPerUnit ?? null) !== null))
+    throw new PosError("Potongan nominal hanya dari promo.");
 
   const customer =
     cart.customerId === null
@@ -161,6 +165,7 @@ export async function priceCart(
     if (!item.useSerial && l.serials?.length) throw new PosError(`Item ${item.code} tidak memakai nomor seri.`);
 
     const manual = l.price ?? null;
+    const promo = pickPromoDiscount(promos, item, row.id, now);
     let result: LineResult;
     try {
       result = computeLine({
@@ -170,8 +175,8 @@ export async function priceCart(
         prices: manual === null ? pricesOfUnit(item, row.id) : [{ level: 1, minQty: "0", price: manual }],
         level: customer?.group?.priceLevel ?? 1,
         discounts: [
-          { source: "MANUAL", discount: l.discount },
-          { source: "PROMO", discount: pickPromoDiscount(promos, item, row.id, now)?.discount },
+          { source: "MANUAL", discount: l.discount, amount: l.discount === null ? l.discountPerUnit : null },
+          { source: "PROMO", discount: promo?.discount, amount: promo?.amount },
           { source: "GROUP_ITEM", discount: pickGroupItemDiscount(item.groupDiscounts, groupId, l.qty) },
           { source: "GROUP", discount: customer?.group?.discount },
           { source: "ITEM", discount: item.discount },

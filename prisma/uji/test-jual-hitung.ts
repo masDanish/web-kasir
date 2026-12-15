@@ -236,8 +236,8 @@ async function main() {
 
   console.log("-- harga dari pesanan");
   const orderLines = new Map<number, OrderPrice>([
-    [71, { itemUnitId: P.pcs, price: new D("8500"), discount: null }],
-    [72, { itemUnitId: A.pcs, price: new D("4000"), discount: "10" }],
+    [71, { itemUnitId: P.pcs, price: new D("8500"), discount: null, discountPerUnit: null }],
+    [72, { itemUnitId: A.pcs, price: new D("4000"), discount: "10", discountPerUnit: null }],
   ]);
   cek(
     "harga pesanan, tanpa promo baru",

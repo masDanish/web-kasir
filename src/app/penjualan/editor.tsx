@@ -46,7 +46,7 @@ export type SalesEditorDoc = {
 };
 type Row = SalesEditorLine & { key: number };
 type Quote = {
-  lines: { price: string; discount: string; source: string | null; net: string }[];
+  lines: { price: string; discount: string; nominal: boolean; source: string | null; net: string }[];
   subtotal: string;
   discount: string;
   tax: string;
@@ -546,7 +546,7 @@ export function SalesEditor({
                             id={`${uid}-diskon-${r.key}`}
                             className="ipos-input ipos-buy-disc"
                             maxLength={40}
-                            placeholder={line?.discount || "10+5"}
+                            placeholder={(!line?.nominal && line?.discount) || "10+5"}
                             aria-label={`Diskon baris ${i + 1}, kosong berarti otomatis`}
                             value={r.discount}
                             onChange={(e) => patchRow(r.key, { discount: e.target.value })}
@@ -557,7 +557,7 @@ export function SalesEditor({
                         )}
                         {auto && (
                           <small className="ipos-muted block">
-                            {canPrice && `${line.discount}% `}
+                            {canPrice && (line.nominal ? `${line.discount} ` : `${line.discount}% `)}
                             {auto}
                           </small>
                         )}

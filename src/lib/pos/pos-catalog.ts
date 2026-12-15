@@ -3,7 +3,7 @@ import { Prisma } from "../../generated/prisma/client";
 import { searchItems } from "../catalog/item-search";
 import { pricesOfUnit, priceCart, type Cart, type PricedCart } from "./pos-pricing";
 import { stockNeeds } from "../sales/sale-goods";
-import { pickUnitPrice, type TaxMode } from "../catalog/pricing";
+import { discountLabel, pickUnitPrice, type TaxMode } from "../catalog/pricing";
 import { prisma } from "../core/prisma";
 import { SERIAL_STATUS } from "../stock/serial";
 
@@ -131,7 +131,15 @@ export async function partyOptions(
       }));
 }
 
-export type QuoteLine = { price: string; discount: string; source: string | null; net: string; short: boolean };
+/** discount = teks diskon baris ("10+5" atau "Rp2.000/satuan"); nominal = true bila potongan Rp per satuan. */
+export type QuoteLine = {
+  price: string;
+  discount: string;
+  nominal: boolean;
+  source: string | null;
+  net: string;
+  short: boolean;
+};
 export type Quote = {
   lines: QuoteLine[];
   subtotal: string;
@@ -159,7 +167,8 @@ export async function quoteCart(
   return {
     lines: priced.lines.map((l, i) => ({
       price: l.unitPrice.toFixed(2),
-      discount: l.discountTiers.join("+"),
+      discount: discountLabel(l),
+      nominal: l.discountPerUnit !== null,
       source: l.discountSource,
       net: l.net.toFixed(2),
       short: shortLines.has(i),

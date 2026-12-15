@@ -1,3 +1,4 @@
+import { discountLabel } from "@/lib/catalog/pricing";
 import { stockWarnings } from "@/lib/pos/pos-catalog";
 import { PosError } from "@/lib/pos/pos-pricing";
 import { prisma } from "@/lib/core/prisma";
@@ -23,7 +24,9 @@ export async function POST(req: Request) {
         ? null
         : await prisma.document.findFirst({
             where: { id: orderId, branchId: ctx.branch.id, type: "SALES_ORDER" },
-            select: { lines: { select: { id: true, itemUnitId: true, price: true, discount: true } } },
+            select: {
+              lines: { select: { id: true, itemUnitId: true, price: true, discount: true, discountPerUnit: true } },
+            },
           });
     const warehouseId = int(raw?.gudang);
     const warehouse =
@@ -42,7 +45,8 @@ export async function POST(req: Request) {
     return reply({
       lines: r.lines.map((l) => ({
         price: l.unitPrice.toFixed(2),
-        discount: l.discountTiers.join("+"),
+        discount: discountLabel(l),
+        nominal: l.discountPerUnit !== null,
         source: l.discountSource,
         net: l.net.toFixed(2),
       })),

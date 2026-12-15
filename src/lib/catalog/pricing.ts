@@ -3,7 +3,9 @@
 //  1. Harga: tingkat jumlah = minQty terbesar yang <= jumlah beli; level tidak ada -> level 1.
 //  2. Diskon: HANYA satu sumber dipakai, urutan: manual (diketik kasir) > promo > diskon grup per item > diskon grup > diskon item.
 //  3. Diskon bertingkat dihitung berurutan; pembulatan 2 desimal (half up) hanya di akhir baris.
+//  4. Diskon nominal (promo Rp per satuan yang dijual): potongan = nominal x jumlah, harga baris tidak di bawah 0.
 import { Prisma } from "../../generated/prisma/client";
+import { rp } from "../core/format";
 import { checkDiscount } from "./discount";
 
 const D = Prisma.Decimal;
@@ -14,7 +16,12 @@ export type Num = Dec | string;
 export type PriceMode = "SINGLE" | "BY_QUANTITY" | "BY_LEVEL" | "BY_UNIT";
 export type PriceRow = { level: number; minQty: Num; price: Num };
 export type DiscountSource = "MANUAL" | "PROMO" | "GROUP_ITEM" | "GROUP" | "ITEM";
-export type DiscountInput = { source: DiscountSource; discount: string | null | undefined };
+/** discount = persen bertingkat; amount = potongan Rp per satuan yang dijual. Yang terisi lebih dulu dipakai, persen lebih dulu. */
+export type DiscountInput = {
+  source: DiscountSource;
+  discount: string | null | undefined;
+  amount?: Num | null;
+};
 
 export const SOURCE_ORDER: DiscountSource[] = ["MANUAL", "PROMO", "GROUP_ITEM", "GROUP", "ITEM"];
 
@@ -83,14 +90,29 @@ export function pickGroupItemDiscount(rows: GroupItemDiscountRow[], groupId: num
   return best ? best.discount : null;
 }
 
-/** Pilih satu sumber diskon (tidak ditumpuk) menurut SOURCE_ORDER. */
-export function pickDiscount(inputs: DiscountInput[]): { source: DiscountSource | null; tiers: string[] } {
+/** Potongan nominal per satuan: null bila kosong; lempar error bila bukan angka 0 atau lebih. */
+export function parseAmount(value: Num | null | undefined): Dec | null {
+  if (value === null || value === undefined || value === "") return null;
+  const v = new D(value);
+  if (!v.isFinite() || v.isNegative()) throw new Error("Potongan nominal harus 0 atau lebih.");
+  if (v.decimalPlaces() > 2) throw new Error("Potongan nominal maksimal 2 angka desimal.");
+  return v;
+}
+
+/** Pilih satu sumber diskon (tidak ditumpuk) menurut SOURCE_ORDER: persen bertingkat atau nominal per satuan. */
+export function pickDiscount(inputs: DiscountInput[]): {
+  source: DiscountSource | null;
+  tiers: string[];
+  perUnit: Dec | null;
+} {
   for (const source of SOURCE_ORDER) {
     const found = inputs.find((i) => i.source === source);
     const tiers = parseDiscount(found?.discount);
-    if (tiers.length > 0) return { source, tiers };
+    if (tiers.length > 0) return { source, tiers, perUnit: null };
+    const perUnit = parseAmount(found?.amount);
+    if (perUnit !== null) return { source, tiers: [], perUnit };
   }
-  return { source: null, tiers: [] };
+  return { source: null, tiers: [], perUnit: null };
 }
 
 export type LineInput = {
@@ -107,6 +129,7 @@ export type LineResult = {
   gross: Dec;
   discountSource: DiscountSource | null;
   discountTiers: string[];
+  discountPerUnit: Dec | null; // potongan nominal per satuan yang dijual; null bila diskon persen atau tanpa diskon
   discountAmount: Dec;
   net: Dec;
   baseQty: Dec;
@@ -117,18 +140,24 @@ export function computeLine(input: LineInput): LineResult {
   if (qty.lte(0)) throw new Error("Jumlah harus lebih dari 0.");
   const unitPrice = pickUnitPrice(input.prices, input.priceMode, input.level, qty);
   const gross = roundMoney(unitPrice.mul(qty));
-  const { source, tiers } = pickDiscount(input.discounts);
-  const net = roundMoney(applyDiscount(gross, tiers));
+  const { source, tiers, perUnit } = pickDiscount(input.discounts);
+  const net =
+    perUnit === null ? roundMoney(applyDiscount(gross, tiers)) : D.max(gross.minus(roundMoney(perUnit.mul(qty))), 0);
   return {
     unitPrice,
     gross,
     discountSource: source,
     discountTiers: tiers,
+    discountPerUnit: perUnit,
     discountAmount: gross.minus(net),
     net,
     baseQty: toBaseQty(qty, input.conversion),
   };
 }
+
+/** Teks diskon baris untuk layar: "10+5" (persen) atau "Rp2.000/satuan" (nominal). */
+export const discountLabel = (l: { discountTiers: string[]; discountPerUnit: Dec | null }) =>
+  l.discountPerUnit === null ? l.discountTiers.join("+") : `Rp${rp(l.discountPerUnit)}/satuan`;
 
 export type TaxMode = "NONE" | "EXCLUDE" | "INCLUDE";
 export type TotalsInput = {

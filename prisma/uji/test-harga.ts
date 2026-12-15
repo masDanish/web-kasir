@@ -10,6 +10,7 @@ import {
   scalePrices,
   toBaseQty,
   type PriceRow,
+  discountLabel,
 } from "../../src/lib/catalog/pricing";
 import { checkDiscount } from "../../src/lib/catalog/discount";
 
@@ -112,6 +113,46 @@ cek("grup 1 jumlah 10", String(pickGroupItemDiscount(gd, 1, "10")), "10+5");
 cek("grup 2 tanpa diskon", String(pickGroupItemDiscount(gd, 2, "10")), "null");
 cek("tanpa grup", String(pickGroupItemDiscount(gd, null, "10")), "null");
 cek("jumlah di bawah tingkat", String(pickGroupItemDiscount(gd, 1, "0.5")), "null");
+
+// 10. potongan nominal (promo Rp per satuan yang dijual)
+const satu = [{ level: 1, minQty: "0", price: "10000" }];
+const nom = (qty: string, amount: string, more: { source: "MANUAL" | "PROMO" | "ITEM"; discount: string }[] = []) =>
+  computeLine({
+    qty,
+    conversion: "1",
+    priceMode: "SINGLE",
+    level: 1,
+    prices: satu,
+    discounts: [{ source: "PROMO", discount: null, amount }, ...more],
+  });
+const n1 = nom("3", "2000");
+cek(
+  "nominal 2.000 x 3 dari 30.000",
+  `${n1.net.toFixed(2)} ${n1.discountAmount.toFixed(2)} ${n1.discountSource}`,
+  "24000.00 6000.00 PROMO",
+);
+cek("nominal: tingkat persen kosong", `${n1.discountTiers.length} ${n1.discountPerUnit?.toFixed(2)}`, "0 2000.00");
+cek("nominal tidak membuat harga minus", nom("2", "15000").net.toFixed(2), "0.00");
+cek("nominal x jumlah pecahan dibulatkan half-up (499,995 -> 500)", nom("1.5", "333.33").net.toFixed(2), "14500.00");
+cek(
+  "manual persen mengalahkan promo nominal",
+  nom("1", "2000", [{ source: "MANUAL", discount: "10" }]).net.toFixed(2),
+  "9000.00",
+);
+cek(
+  "manual 0 menolak promo nominal",
+  nom("1", "2000", [{ source: "MANUAL", discount: "0" }]).net.toFixed(2),
+  "10000.00",
+);
+cek(
+  "promo nominal mengalahkan diskon item",
+  nom("1", "500", [{ source: "ITEM", discount: "50" }]).net.toFixed(2),
+  "9500.00",
+);
+cek("label nominal", discountLabel(n1), "Rp2.000/satuan");
+cek("label persen", discountLabel({ discountTiers: ["10", "5"], discountPerUnit: null }), "10+5");
+cekError("nominal minus ditolak", () => nom("1", "-1"));
+cekError("nominal 3 desimal ditolak", () => nom("1", "1.005"));
 
 console.log(gagal === 0 ? "\nSEMUA LULUS" : `\n${gagal} UJI GAGAL`);
 process.exit(gagal === 0 ? 0 : 1);

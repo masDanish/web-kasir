@@ -27,7 +27,7 @@ async function tolak(nama: string, fn: () => unknown, potongan: string) {
 
 async function bersihkan() {
   const item = { code: { startsWith: "UJI5" } };
-  await prisma.promoItem.deleteMany({ where: { item } });
+  await prisma.promoItem.deleteMany({ where: { OR: [{ item }, { promo: { name: { startsWith: "UJI5" } } }] } });
   await prisma.promo.deleteMany({ where: { name: { startsWith: "UJI5" } } });
   await prisma.groupDiscount.deleteMany({ where: { item } });
   await prisma.itemPrice.deleteMany({ where: { itemUnit: { item } } });
@@ -36,6 +36,8 @@ async function bersihkan() {
   await prisma.customer.deleteMany({ where: { code: { startsWith: "UJI5" } } });
   await prisma.customerGroup.deleteMany({ where: { name: { startsWith: "UJI5" } } });
   await prisma.unit.deleteMany({ where: { name: { startsWith: "UJI5" } } });
+  await prisma.category.deleteMany({ where: { name: { startsWith: "UJI5" } } });
+  await prisma.brand.deleteMany({ where: { name: { startsWith: "UJI5" } } });
 }
 
 const at = new Date("2026-12-14T03:00:00Z"); // Senin 10:00 WIB
@@ -80,6 +82,28 @@ async function main() {
       startDate: new Date("2026-12-14"),
       endDate: new Date("2026-12-14"),
       items: { create: { itemId: P.id, discount: "20" } },
+    },
+  });
+
+  // promo per jenis (persen) dan per merek (nominal Rp per satuan yang dijual)
+  const jenis = await prisma.category.create({ data: { name: "UJI5-jenis" } });
+  const merek = await prisma.brand.create({ data: { name: "UJI5-merek" } });
+  const J = await mk("UJI5-J", { categoryId: jenis.id }, [{ price: "10000" }]);
+  const M = await mk("UJI5-MK", { brandId: merek.id, discount: "50" }, [{ price: "10000" }]);
+  const JM = await mk("UJI5-JM", { categoryId: jenis.id, brandId: merek.id }, [{ price: "10000" }]);
+  const X = await mk("UJI5-X", { categoryId: jenis.id }, [{ price: "1000" }]);
+  await prisma.promo.create({
+    data: {
+      name: "UJI5-promo-kelompok",
+      startDate: new Date("2026-12-14"),
+      endDate: new Date("2026-12-14"),
+      items: {
+        create: [
+          { categoryId: jenis.id, discount: "10" },
+          { brandId: merek.id, discountAmount: "1500" },
+          { itemId: X.id, discountAmount: "5000" },
+        ],
+      },
     },
   });
 
@@ -153,6 +177,64 @@ async function main() {
     "back office: manual 0 = tanpa diskon",
     await satu({ itemUnitId: P.pcs, qty: "1", discount: "0" }, { canDiscount: true }),
     "10000 MANUAL 10000.00",
+  );
+  cek("promo per jenis", await satu({ itemUnitId: J.pcs, qty: "2" }), "10000 PROMO 18000.00");
+  cek(
+    "promo per merek nominal mengalahkan diskon item",
+    await satu({ itemUnitId: M.pcs, qty: "2" }),
+    "10000 PROMO 17000.00",
+  );
+  cek("nominal per satuan yang dijual (dus)", await satu({ itemUnitId: M.dus, qty: "1" }), "120000 PROMO 118500.00");
+  cek("merek lebih khusus dari jenis", await satu({ itemUnitId: JM.pcs, qty: "1" }), "10000 PROMO 8500.00");
+  cek(
+    "promo per item mengalahkan jenis; nominal di atas harga = 0",
+    await satu({ itemUnitId: X.pcs, qty: "3" }),
+    "1000 PROMO 0.00",
+  );
+  const nominal = (await hitung([{ itemUnitId: M.pcs, qty: "1" }])).lines[0];
+  cek(
+    "potongan per satuan tercatat",
+    `${nominal.discountPerUnit?.toFixed(2)} [${nominal.discountTiers}]`,
+    "1500.00 []",
+  );
+  cek(
+    "di luar tanggal promo kelompok",
+    await satu({ itemUnitId: J.pcs, qty: "1" }, { at: new Date("2026-12-15T03:00:00Z") }),
+    "10000 - 10000.00",
+  );
+  cek(
+    "parseCart membuang potongan nominal dari browser",
+    JSON.stringify(parseCart({ lines: [{ itemUnitId: 1, qty: "1", discountPerUnit: "100" }] }).lines[0]),
+    '{"itemUnitId":1,"qty":"1","discount":null,"serials":[]}',
+  );
+  await tolak(
+    "kasir tidak bisa mengirim potongan nominal",
+    () =>
+      priceCart(
+        prisma,
+        {
+          customerId: null,
+          discount: null,
+          lines: [{ itemUnitId: A.pcs, qty: "1", discount: null, discountPerUnit: "100" }],
+        },
+        { timezone: "Asia/Jakarta", at, canDiscount: false },
+      ),
+    "hanya dari promo",
+  );
+  cek(
+    "back office: nominal terikat (dari pesanan) dipakai",
+    (
+      await priceCart(
+        prisma,
+        {
+          customerId: null,
+          discount: null,
+          lines: [{ itemUnitId: J.pcs, qty: "2", discount: null, discountPerUnit: "700" }],
+        },
+        { timezone: "Asia/Jakarta", at, canDiscount: true },
+      )
+    ).lines[0].net.toFixed(2),
+    "18600.00",
   );
   await tolak(
     "diskon baris dari kasir",
