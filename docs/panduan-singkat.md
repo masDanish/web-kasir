@@ -30,6 +30,7 @@ Kerjakan berurutan:
 | Menghitung stok fisik | Stok Opname |
 | Mencatat biaya | Kas Keluar |
 | Melihat hasil | Laporan, bisa dicetak dan diekspor ke CSV |
+| Mencetak dokumen | Buka rincian dokumen, tekan **Cetak** (pilih kertas A4 atau ½ A4). Opname draf mencetak lembar hitung kosong |
 
 Tombol di layar kasir: `F2` cari, `F3` pelanggan, `F4` jumlah, `F6` satuan, `F7` sales, `F8` nomor seri, `F10` bayar, `Ctrl+S` tahan nota, `Ctrl+O` buka nota yang ditahan. Ketik `3*kode` untuk tiga buah.
 

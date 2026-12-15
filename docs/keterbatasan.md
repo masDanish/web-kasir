@@ -8,13 +8,13 @@ Keadaan per 15 Desember 2026. Ditulis apa adanya untuk penilaian.
 | --- | --- | --- |
 | Tanggal mundur untuk semua keadaan | Transaksi bertanggal mundur diterima dan HPP sesudahnya dihitung ulang, tetapi ditolak bila sesudah tanggal itu ada retur, pembatalan, transfer, atau opname barang yang sama, untuk barang bernomor seri, dan untuk transfer gudang | Pakai tanggal hari ini, atau koreksi lewat item masuk dan keluar |
 | Customer display lewat port serial | Perangkat teks lama tidak didukung | Jendela browser di monitor kedua |
-| Cetak faktur, pesanan beli, dokumen persediaan, bukti kas dan pembayaran | Hanya struk, pesanan jual, penawaran, label, kartu stok, dan laporan yang bisa dicetak | Cetak dari laporan |
 | Menambah cabang dari layar | Cabang baru hanya lewat skrip | Dibuat saat pemasangan |
 | Server online | Panduan dan berkasnya siap, tetapi belum dijalankan karena VPS dan domain belum ada | Peragaan di komputer lokal |
 
 ## Belum pernah diuji dengan alat atau berkas asli
 
 - Printer struk, printer label, scanner barcode, dan monitor kedua. Cetakan dan barcode diuji lewat browser.
+- Cetak dokumen di printer dot matrix atau kertas continuous form. Cetakan dokumen hanya untuk A4 dan ½ A4 (210 × 148 mm) lewat browser.
 - Import iPos 3.x: memakai ekspor Excel yang kolomnya dipasangkan di layar. Berkas aslinya belum ada.
 - Pemasangan dan restore di Linux.
 - Restore dan laporan persediaan dengan data sangat besar. Buku besar dengan 200.000 baris jurnal perlu sekitar 6,5 detik.

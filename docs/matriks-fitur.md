@@ -60,30 +60,30 @@ Kolom peragaan menunjuk naskah dan bagiannya, misalnya `beli 3` = `docs/peragaan
 
 | No | Butir | Menu | Data | Status | Peragaan | Catatan |
 | ---: | --- | --- | --- | --- | --- | --- |
-| 24 | PO | Pesanan Pembelian | Document, DocumentLine | Selesai | `beli 1` |  |
+| 24 | PO | Pesanan Pembelian | Document, DocumentLine | Selesai | `beli 1` | Bisa dicetak untuk supplier |
 | 25 | DP PO | Rincian pesanan pembelian | Payment, DepositUsage | Selesai | `beli 2` |  |
-| 26 | Pembelian | Faktur Pembelian | Document, StockLayer | Selesai | `beli 3, 4` |  |
-| 27 | Retur Beli | Retur Pembelian | Document, ReturnOffset | Selesai | `beli 5` |  |
+| 26 | Pembelian | Faktur Pembelian | Document, StockLayer | Selesai | `beli 3, 4` | Bisa dicetak |
+| 27 | Retur Beli | Retur Pembelian | Document, ReturnOffset | Selesai | `beli 5` | Bisa dicetak |
 | 28 | History Harga Beli | History Harga Beli | DocumentLine | Selesai | `beli 6` |  |
 
 ## Penjualan (Modul 7)
 
 | No | Butir | Menu | Data | Status | Peragaan | Catatan |
 | ---: | --- | --- | --- | --- | --- | --- |
-| 29 | Pesanan Jual/Penawaran | Pesanan Penjualan | Document | Selesai | `jual 1, 2` |  |
+| 29 | Pesanan Jual/Penawaran | Pesanan Penjualan | Document | Selesai | `jual 1, 2` | Bisa dicetak |
 | 30 | DP Pesanan Jual | Rincian pesanan penjualan | Payment, DepositUsage | Selesai | `jual 3` |  |
-| 31 | Penjualan Back Office | Faktur Penjualan | Document | Selesai | `jual 4, 5` |  |
+| 31 | Penjualan Back Office | Faktur Penjualan | Document | Selesai | `jual 4, 5` | Bisa dicetak, dengan terbilang dan sisa tagihan |
 | 32 | History Harga Jual | History Harga Jual | DocumentLine | Selesai | `jual 7` |  |
-| 33 | Retur Jual | Retur Penjualan | Document, ReturnOffset | Selesai | `jual 6` |  |
+| 33 | Retur Jual | Retur Penjualan | Document, ReturnOffset | Selesai | `jual 6` | Bisa dicetak |
 
 ## Persediaan (Modul 8)
 
 | No | Butir | Menu | Data | Status | Peragaan | Catatan |
 | ---: | --- | --- | --- | --- | --- | --- |
-| 34 | Item Masuk | Item Masuk | StockDocument | Selesai | `stok 1` |  |
-| 35 | Item Keluar | Item Keluar | StockDocument | Selesai | `stok 2` |  |
-| 36 | Opname | Stok Opname | StockDocument | Selesai | `stok 5` |  |
-| 37 | Transfer Gudang | Transfer Gudang | StockDocument, StockLayer | Selesai | `stok 3, 4` |  |
+| 34 | Item Masuk | Item Masuk | StockDocument | Selesai | `stok 1` | Bisa dicetak |
+| 35 | Item Keluar | Item Keluar | StockDocument | Selesai | `stok 2` | Bisa dicetak |
+| 36 | Opname | Stok Opname | StockDocument | Selesai | `stok 5` | Lembar hitung kosong dan hasil bisa dicetak |
+| 37 | Transfer Gudang | Transfer Gudang | StockDocument, StockLayer | Selesai | `stok 3, 4` | Bisa dicetak, dengan kolom periksa |
 | 38 | Stok Minimum | Stok Minimum | Item, StockBalance | Selesai | `stok 6` |  |
 | 39 | Kontrol Mutasi | Mutasi Stok | StockMovement | Selesai | `stok 7` |  |
 
@@ -91,11 +91,11 @@ Kolom peragaan menunjuk naskah dan bagiannya, misalnya `beli 3` = `docs/peragaan
 
 | No | Butir | Menu | Data | Status | Peragaan | Catatan |
 | ---: | --- | --- | --- | --- | --- | --- |
-| 40 | Bayar Hutang | Pembayaran Hutang | Payment, PaymentAllocation | Selesai | `uang 3` |  |
-| 41 | Bayar Piutang | Pembayaran Piutang | Payment, PaymentAllocation | Selesai | `uang 4` |  |
-| 42 | Kas Masuk | Kas Masuk | CashTransaction | Selesai | `uang 5` |  |
-| 43 | Kas Keluar | Kas Keluar | CashTransaction | Selesai | `uang 5` |  |
-| 44 | Transfer Kas | Transfer Kas | CashTransaction | Selesai | `uang 5` |  |
+| 40 | Bayar Hutang | Pembayaran Hutang | Payment, PaymentAllocation | Selesai | `uang 3` | Bukti bisa dicetak |
+| 41 | Bayar Piutang | Pembayaran Piutang | Payment, PaymentAllocation | Selesai | `uang 4` | Bukti bisa dicetak |
+| 42 | Kas Masuk | Kas Masuk | CashTransaction | Selesai | `uang 5` | Bukti bisa dicetak |
+| 43 | Kas Keluar | Kas Keluar | CashTransaction | Selesai | `uang 5` | Bukti bisa dicetak |
+| 44 | Transfer Kas | Transfer Kas | CashTransaction | Selesai | `uang 5` | Bukti bisa dicetak |
 | 45 | Saldo Awal Perkiraan | Saldo Awal Perkiraan | Journal | Selesai | `uang 1` |  |
 | 46 | Saldo Awal Hutang Piutang | Saldo Awal Hutang, Saldo Awal Piutang | Document | Selesai | `uang 2` |  |
 | 47 | Proses Bulanan dan Tahunan | Proses Bulanan dan Tahunan | ClosedPeriod, ItemMonthlyBalance | Selesai | `uang 7` |  |
