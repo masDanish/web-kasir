@@ -65,7 +65,7 @@ async function Isi({ searchParams }: { searchParams: SP }) {
             cell: (r) => (r.weekdays.length ? r.weekdays.map((w) => WEEKDAY_LABEL[w]).join(", ") : "Setiap hari"),
           },
           { header: "Prioritas", className: "num", cell: (r) => r.priority },
-          { header: "Item", cell: (r) => <ChipLink href={`/promo/${r.id}/item`}>{r._count.items} item</ChipLink> },
+          { header: "Isi", cell: (r) => <ChipLink href={`/promo/${r.id}/item`}>{r._count.items} baris</ChipLink> },
           {
             header: "Status",
             className: "ipos-status-column",

@@ -6,8 +6,10 @@ import { AppShell } from "@/components/app-shell";
 import { TableCard } from "@/components/data-table";
 import { RowActions } from "@/components/row-actions";
 import { Skeleton } from "@/components/skeleton";
+import { Prisma } from "@/generated/prisma/client";
 import { can, requirePermission } from "@/lib/core/auth";
 import { applyDiscount, parseDiscount, roundMoney } from "@/lib/catalog/pricing";
+import { rp } from "@/lib/core/format";
 import { prisma } from "@/lib/core/prisma";
 import { submit } from "./actions";
 
@@ -31,30 +33,84 @@ async function Isi({ params, searchParams }: { params: P; searchParams: Promise<
       ? await prisma.promo.findUnique({
           where: { id: n },
           include: {
-            items: { include: { item: true, itemUnit: { include: { unit: true } } }, orderBy: { id: "asc" } },
+            items: {
+              include: { item: true, itemUnit: { include: { unit: true } }, category: true, brand: true },
+              orderBy: { id: "asc" },
+            },
           },
         })
       : null;
   if (!promo) notFound();
   const saved = (await searchParams).saved === "1";
+  // potongan nominal yang tidak kurang dari harga membuat harga baris 0: hitung item yang terkena
+  const over = new Map<number, number>();
+  for (const r of promo.items) {
+    if (r.discountAmount === null) continue;
+    const price = { some: { price: { lte: r.discountAmount } } };
+    const n = await prisma.item.count({
+      where: {
+        active: true,
+        ...(r.itemId !== null
+          ? { id: r.itemId }
+          : r.brandId !== null
+            ? { brandId: r.brandId }
+            : { categoryId: r.categoryId }),
+        units: { some: r.itemUnitId !== null ? { id: r.itemUnitId, prices: price } : { prices: price } },
+      },
+    });
+    if (n > 0) over.set(r.id, n);
+  }
 
   return (
     <div className="flex flex-col gap-4">
       {saved && (
         <p role="status" className="ipos-success">
-          Item ditambahkan ke promo.
+          Baris ditambahkan ke promo.
         </p>
       )}
       <TableCard
-        title={`Item pada promo ${promo.name}`}
+        title={`Isi promo ${promo.name}`}
         rows={promo.items}
-        empty="Belum ada item pada promo ini."
+        empty="Promo ini belum berisi item, jenis, atau merek."
         columns={[
-          { header: "Kode", cell: (r) => <span className="font-mono">{r.item?.code ?? "-"}</span> },
-          { header: "Item", cell: (r) => r.item?.name ?? "-" },
+          {
+            header: "Berlaku untuk",
+            cell: (r) =>
+              r.item ? (
+                <>
+                  Item <span className="font-mono">{r.item.code}</span> {r.item.name}
+                </>
+              ) : r.brand ? (
+                `Semua item merek ${r.brand.name}`
+              ) : (
+                `Semua item jenis ${r.category?.name ?? "-"}`
+              ),
+          },
           { header: "Satuan", cell: (r) => (r.itemUnit ? r.itemUnit.unit.name : "Semua satuan") },
-          { header: "Diskon", cell: (r) => <span className="font-mono">{r.discount ?? "-"}</span> },
-          { header: "Contoh Rp100.000", className: "num", cell: (r) => (r.discount ? preview(r.discount) : "-") },
+          {
+            header: "Potongan",
+            cell: (r) =>
+              r.discountAmount !== null ? (
+                <>
+                  Rp{rp(r.discountAmount)} per satuan
+                  {over.has(r.id) && (
+                    <small className="ipos-danger-text block">
+                      Tidak kurang dari harga {over.get(r.id)} item; harga barisnya menjadi 0.
+                    </small>
+                  )}
+                </>
+              ) : (
+                <span className="font-mono">{r.discount}%</span>
+              ),
+          },
+          {
+            header: "Contoh Rp100.000",
+            className: "num",
+            cell: (r) =>
+              r.discount
+                ? preview(r.discount)
+                : `${rp(Prisma.Decimal.max(new Prisma.Decimal(100000).sub(r.discountAmount ?? 0), 0))} per satuan`,
+          },
           {
             header: "Aksi",
             className: "text-right",
@@ -65,8 +121,8 @@ async function Isi({ params, searchParams }: { params: P; searchParams: Promise<
                     action={submit}
                     label="Keluarkan"
                     iconOnly
-                    itemKind="item dari promo"
-                    confirmMessage="Item ini tidak lagi mendapat diskon dari promo ini."
+                    itemKind="baris promo"
+                    confirmMessage="Item di baris ini tidak lagi mendapat potongan dari promo ini."
                   >
                     <input type="hidden" name="intent" value="delete" />
                     <input type="hidden" name="id" value={r.id} />
@@ -78,7 +134,9 @@ async function Isi({ params, searchParams }: { params: P; searchParams: Promise<
         ]}
       />
       <p className="ipos-muted text-xs">
-        Promo yang aktif mengalahkan diskon grup dan diskon item. Bila beberapa promo cocok, prioritas terbesar dipakai.
+        Promo yang aktif mengalahkan diskon grup dan diskon item. Bila beberapa promo cocok, prioritas terbesar dipakai;
+        bila prioritasnya sama, yang paling khusus menang: item dan satuan, lalu item, merek, kemudian jenis. Potongan
+        Rp dihitung per satuan yang dijual (1 dus = 1).
       </p>
     </div>
   );
@@ -94,7 +152,7 @@ async function Heading({ params }: { params: P }) {
       </Link>
       {can(user.role.permissions, "promo.update") && (
         <Link href={`/promo/${id}/item/baru`} className="ipos-btn ipos-btn-primary">
-          Tambah item
+          Tambah baris
         </Link>
       )}
     </div>
@@ -105,8 +163,8 @@ export default function Page({ params, searchParams }: { params: P; searchParams
   return (
     <AppShell
       active="/promo"
-      title="Item Promo"
-      description="Item yang ikut promo beserta diskonnya."
+      title="Isi Promo"
+      description="Item, jenis, atau merek yang ikut promo beserta potongannya."
       actions={
         <Suspense fallback={null}>
           <Heading params={params} />
