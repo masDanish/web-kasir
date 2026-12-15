@@ -162,7 +162,7 @@ Terakhir diperbarui: 2026-12-15. Tanda **[perlu dicek]** berarti belum terverifi
 - Fitur khusus: printer label sungguhan dan pemindaian dengan alat sungguhan belum dicoba; role selain admin perlu dicentang hak `serial`, `poin`, `tukarpoin`, `label`; `SerialHistory` tidak menyimpan pengguna (dilihat dari dokumennya); poin belum bisa dipakai di faktur penjualan; barcode 13 angka di label 33 mm hampir selebar label.
 - Laporan: role selain admin perlu dicentang hak `lapmaster`, `lappembelian`, `lappenjualan`, `laphutangpiutang`, `lappersediaan`, `lapakuntansi`; pemegang `lappenjualan` ikut melihat HPP dan laba. Laba Rugi dan Neraca dikelompokkan menurut tipe akun, akun induk belum menjadi subjudul. Halaman `persediaan/mutasi` tidak memuat baris penyesuaian HPP stok minus, Laporan Mutasi Stok memuatnya. Buku besar setahun dengan 200.000 baris jurnal perlu sekitar 6,5 detik; laporan persediaan belum diukur dengan data besar. CSV bisa salah baca pecahan di Excel berwilayah Inggris.
 - Keuangan: role selain admin perlu dicentang hak barunya (`bayarhutang`, `bayarpiutang`, `kasmasuk`, `kaskeluar`, `kastransfer`, `saldoakun`, `saldohutang`, `saldopiutang`, `tutupbuku`); Setting Perkiraan tiap cabang perlu `HU_POT`, `PI_POT`, `HISTORICAL`, `LABATAHAN`. Jurnal manual masih boleh menyentuh akun hutang, piutang, dan persediaan (hanya diberi peringatan). Membuka lagi bulan tidak meninggalkan catatan siapa yang membuka. Retur atas faktur yang dilunasi dengan potongan mengembalikan uang sebesar nilai retur penuh.
-- Nama aplikasi bawaan "Web Kasir" sampai pemilik menggantinya di Pengaturan Umum.
+- Nama aplikasi: **Kasirin** (keputusan pemilik 2026-12-15), bawaan di `APP_NAME` (`lib/core/app-settings.ts`), bisa diganti di Pengaturan Umum. Nama folder, repo, dan layanan di `deploy/` tetap `web-kasir`.
 - Utilitas: import iPos 3.x belum teruji dengan berkas asli; role selain admin perlu dicentang hak `umum`, `tampilan`, `import`, `backup`, `database`; backup terjadwal hanya lewat timer di `deploy/`, dan hanya berkas buatannya yang dibuang otomatis; restore belum diukur dengan data besar dan belum dicoba di Linux. Transaksi yang disimpan di antara backup pengaman dan penukaran hanya ada di database lama.
 - Daftar 68 butir bernomor dari pemilik ada di `docs/matriks-fitur.md`: 66 selesai, 2 sebagian (23 Customer Display: port serial; 66 Import iPos 3.x: belum teruji berkas asli).
 - Deploy ke VPS belum dijalankan karena server dan domain belum ada; langkah Linux di `docs/deploy.md` belum teruji.
@@ -177,6 +177,6 @@ Terakhir diperbarui: 2026-12-15. Tanda **[perlu dicek]** berarti belum terverifi
 
 ## 9. Tugas berikutnya (urut prioritas)
 1. Pemilik menyiapkan VPS dan domain, lalu deploy menurut `docs/deploy.md`.
-2. Pemilik memeriksa aturan bertanda **[perlu dicek di iPOS]**, mencoba printer bila ada, mengisi `BACKUP_SECRET`, mengganti nama aplikasi, dan mencocokkan arti "database" dengan pembimbing.
+2. Pemilik memeriksa aturan bertanda **[perlu dicek di iPOS]**, mencoba printer bila ada, dan mencocokkan arti "database" dengan pembimbing.
 3. Penyangga 25 sampai 31 Des: verifikasi aturan terhadap iPOS, rapikan tampilan.
 4. Peringatan jujur: kesamaan penuh dengan iPOS kecil kemungkinannya; prioritaskan alur inti (kasir, pembelian, penjualan, stok, laporan).

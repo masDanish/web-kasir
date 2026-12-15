@@ -1,6 +1,6 @@
 ![Web Kasir](docs/images/banner.png)
 
-# Web Kasir
+# Kasirin
 
 Aplikasi kasir (POS) dan manajemen toko berbasis web untuk usaha dengan beberapa cabang dan gudang. Dibangun dengan Next.js, Prisma, dan PostgreSQL.
 

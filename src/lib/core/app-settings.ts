@@ -2,7 +2,7 @@
 import { cache } from "react";
 import { prisma } from "./prisma";
 
-export const APP_NAME = "Web Kasir"; // dipakai sampai pemilik mengisi nama sendiri
+export const APP_NAME = "Kasirin"; // bawaan; bisa diganti di Pengaturan Umum
 export const PAGE_SIZES = [10, 20, 50, 100];
 export const DEFAULT_PAGE_SIZE = 20;
 
