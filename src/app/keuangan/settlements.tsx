@@ -1,6 +1,8 @@
 // Isi halaman daftar, pembayaran baru, dan rincian yang sama untuk hutang dan piutang.
 import Link from "next/link";
 import { DetailLink, EmptyRow, Fact, Info, SearchForm } from "@/components/list-parts";
+import { DocFilters } from "@/components/doc-filters";
+import { paymentOrder, readDocList, type DocListSP } from "@/lib/core/doc-list";
 import { Pager } from "@/components/pager";
 import { rp, tanggal, waktu } from "@/lib/core/format";
 import { notFound } from "next/navigation";
@@ -23,7 +25,7 @@ import { SettleForm } from "./settle-form";
 import { SETTLE } from "./sides";
 
 type Raw = string | string[] | undefined;
-export type ListSP = Promise<{ q?: Raw; page?: Raw }>;
+export type ListSP = Promise<DocListSP>;
 export type NewSP = Promise<{ pihak?: Raw; faktur?: Raw }>;
 export type Params = Promise<{ id: string }>;
 const zero = new Prisma.Decimal(0);
@@ -39,10 +41,13 @@ const scope = (side: Side, branchId: number): Prisma.PaymentWhereInput => ({
 export async function SettlementList({ side, searchParams }: { side: Side; searchParams: ListSP }) {
   const t = SETTLE[side];
   const { user, branch } = await requirePermission(`${t.menu}.view`);
-  const { q, page } = readParams(await searchParams);
+  const sp = await searchParams;
+  const { q, page } = readParams(sp);
+  const list = readDocList({ ...sp, gudang: undefined }, branch.timezone); // pembayaran tidak punya gudang
   const like = { contains: q, mode: "insensitive" as const };
   const where: Prisma.PaymentWhereInput = {
     ...scope(side, branch.id),
+    ...(list.since && { date: { gte: list.since } }),
     ...(q
       ? {
           OR: [
@@ -58,7 +63,7 @@ export async function SettlementList({ side, searchParams }: { side: Side; searc
   const info = await pageInfo(total, page);
   const rows = await prisma.payment.findMany({
     where,
-    orderBy: { id: "desc" },
+    orderBy: paymentOrder(list.sort, side === "hutang" ? "supplier" : "customer"),
     skip: info.skip,
     take: info.take,
     include: {
@@ -67,6 +72,7 @@ export async function SettlementList({ side, searchParams }: { side: Side; searc
       bank: { select: { name: true } },
       allocations: { select: { discount: true } },
       reversedBy: { select: { id: true } },
+      user: { select: { username: true } },
     },
   });
   return (
@@ -76,8 +82,10 @@ export async function SettlementList({ side, searchParams }: { side: Side; searc
           q={q}
           placeholder={`Nomor, faktur, referensi, atau ${t.party.toLowerCase()}`}
           label="Cari pembayaran"
-          resetHref={q ? t.path : undefined}
-        />
+          resetHref={q || list.active ? t.path : undefined}
+        >
+          <DocFilters value={list} party={t.party} />
+        </SearchForm>
         <div className="ipos-table-toolbar-end">
           <span className="ipos-table-count">{total.toLocaleString("id-ID")} pembayaran</span>
           {can(user.role.permissions, `${t.menu}.create`) && (
@@ -96,14 +104,16 @@ export async function SettlementList({ side, searchParams }: { side: Side; searc
               <th className="text-right">Faktur</th>
               <th className="text-right">{t.paid} (Rp)</th>
               <th className="text-right">Potongan (Rp)</th>
+              <th>Catatan</th>
+              <th>Dicatat oleh</th>
               <th>Status</th>
               <th>Aksi</th>
             </tr>
           </thead>
           <tbody>
             {rows.length === 0 ? (
-              <EmptyRow span={9} filtered={!!q}>
-                {q ? "Tidak ada pembayaran yang cocok." : "Belum ada pembayaran."}
+              <EmptyRow span={11} filtered={!!q || list.active}>
+                {q || list.active ? "Tidak ada pembayaran yang cocok." : "Belum ada pembayaran."}
               </EmptyRow>
             ) : (
               rows.map((p) => (
@@ -115,6 +125,8 @@ export async function SettlementList({ side, searchParams }: { side: Side; searc
                   <td className="num">{p.allocations.length}</td>
                   <td className="num">{rp(p.amount)}</td>
                   <td className="num">{rp(p.allocations.reduce((s, a) => s.add(a.discount), zero))}</td>
+                  <td>{p.note ?? "-"}</td>
+                  <td>{p.user.username}</td>
                   <td>
                     <DocStatus ok={!p.reversedBy} />
                   </td>
@@ -131,7 +143,7 @@ export async function SettlementList({ side, searchParams }: { side: Side; searc
         current={info.current}
         pages={info.pages}
         total={total}
-        link={(p) => `${t.path}?${new URLSearchParams({ ...(q && { q }), page: String(p) })}`}
+        link={(p) => `${t.path}?${new URLSearchParams({ ...(q && { q }), ...list.params, page: String(p) })}`}
       />
     </section>
   );

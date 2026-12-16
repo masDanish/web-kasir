@@ -14,13 +14,33 @@ import { prisma } from "@/lib/core/prisma";
 import { addDays } from "@/lib/stock/stock-card";
 
 type Raw = string | string[] | undefined;
-type SP = Promise<{ item?: Raw; supplier?: Raw; dari?: Raw; sampai?: Raw; page?: Raw }>;
+type SP = Promise<{ item?: Raw; supplier?: Raw; dari?: Raw; sampai?: Raw; urut?: Raw; page?: Raw }>;
+type Order = Prisma.DocumentLineOrderByWithRelationInput[];
+
+const newest: Order = [{ document: { date: "desc" } }, { id: "desc" }];
+const SORTS: Record<string, { label: string; by: Order }> = {
+  "": { label: "Tanggal terbaru", by: newest },
+  item: { label: "Barang, lalu tanggal", by: [{ item: { name: "asc" } }, { itemId: "asc" }, ...newest] },
+  supplier: {
+    label: "Supplier, barang, lalu tanggal",
+    by: [{ document: { supplier: { name: "asc" } } }, { item: { name: "asc" } }, { itemId: "asc" }, ...newest],
+  },
+  murah: { label: "Harga terendah", by: [{ price: "asc" }, ...newest] },
+  mahal: { label: "Harga tertinggi", by: [{ price: "desc" }, ...newest] },
+};
 
 async function Isi({ searchParams }: { searchParams: SP }) {
   const { branch } = await requirePermission("pembelian.view");
   const sp = await searchParams;
   const text = (v: Raw) => first(v).trim().slice(0, 100);
-  const f = { item: text(sp.item), supplier: text(sp.supplier), dari: text(sp.dari), sampai: text(sp.sampai) };
+  const f = {
+    item: text(sp.item),
+    supplier: text(sp.supplier),
+    dari: text(sp.dari),
+    sampai: text(sp.sampai),
+    urut: text(sp.urut),
+  };
+  if (!Object.hasOwn(SORTS, f.urut)) f.urut = "";
   const { page } = readParams(sp);
   const like = (v: string) => ({ contains: v, mode: "insensitive" as const });
   const from = f.dari ? startOfLocalDay(f.dari, branch.timezone) : null;
@@ -53,7 +73,7 @@ async function Isi({ searchParams }: { searchParams: SP }) {
   const info = await pageInfo(total, page);
   const rows = await prisma.documentLine.findMany({
     where,
-    orderBy: [{ document: { date: "desc" } }, { id: "desc" }],
+    orderBy: SORTS[f.urut].by,
     skip: info.skip,
     take: info.take,
     include: {
@@ -85,6 +105,16 @@ async function Isi({ searchParams }: { searchParams: SP }) {
           <label className="ipos-field">
             <span>Sampai tanggal</span>
             <input name="sampai" type="date" defaultValue={f.sampai} />
+          </label>
+          <label className="ipos-field">
+            <span>Urutkan menurut</span>
+            <select key={f.urut} name="urut" defaultValue={f.urut}>
+              {Object.entries(SORTS).map(([k, s]) => (
+                <option key={k} value={k}>
+                  {s.label}
+                </option>
+              ))}
+            </select>
           </label>
         </div>
         <div className="flex items-center gap-3">
@@ -157,7 +187,7 @@ export default function Page({ searchParams }: { searchParams: SP }) {
     <AppShell
       active="/pembelian/harga"
       title="History Harga Beli"
-      description="Harga tiap barang dari faktur pembelian cabang ini, terbaru di atas."
+      description="Harga tiap barang dari faktur pembelian cabang ini."
     >
       <Suspense fallback={<Skeleton />}>
         <Isi searchParams={searchParams} />
