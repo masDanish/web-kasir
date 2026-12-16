@@ -1,15 +1,16 @@
 import { Suspense } from "react";
-import { ArrowLeftRight, Trash2 } from "lucide-react";
+import { ArrowLeftRight, Eraser, Trash2 } from "lucide-react";
 import { ActionForm } from "@/components/action-form";
 import { AppShell } from "@/components/app-shell";
 import { Skeleton } from "@/components/skeleton";
 import { StatusBadge } from "@/components/status-badge";
+import { CLEAN_MODES, CLEAN_WORD } from "@/lib/backup/clean";
 import { listDatabases } from "@/lib/backup/databases";
 import { isAdmin, requirePermission } from "@/lib/core/auth";
 import { waktu } from "@/lib/core/format";
 import { DangerButton } from "../backup/danger-button";
 import { History, SecretNotice } from "../backup/parts";
-import { activateDatabase, addDatabase, dropDatabase } from "./actions";
+import { activateDatabase, addDatabase, dropDatabase, emptyDatabase } from "./actions";
 
 async function Isi() {
   const { user, branch } = await requirePermission("database.view");
@@ -135,6 +136,56 @@ async function Isi() {
                 sama. Daftar akun, satuan, dan data lain diisi dari awal.
               </p>
             </ActionForm>
+          </div>
+        </section>
+      )}
+      {admin && (
+        <section className="ipos-card">
+          <div className="ipos-card-title">Kosongkan data</div>
+          <div className="ipos-card-body flex flex-col gap-4">
+            <p className="ipos-muted">
+              Transaksi, stok, dan jurnal semua cabang dimulai dari awal. Barang, supplier, pelanggan, harga, akun,
+              pengguna, dan pengaturan tetap. Data yang sekarang tidak dihapus: tersimpan di daftar di atas dan bisa
+              dipakai lagi.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <DangerButton
+                action={emptyDatabase}
+                name="transaksi"
+                icon={<Eraser size={14} />}
+                label={CLEAN_MODES.transaksi}
+                title="Kosongkan semua transaksi?"
+                expected={CLEAN_WORD}
+                busyText="Menyalin dan mengosongkan data. Jangan tutup halaman ini..."
+                relogin
+                danger
+              >
+                <p>
+                  Stok, hutang, piutang, poin, dan saldo semua akun menjadi nol. Pastikan tidak ada yang sedang
+                  bertransaksi.
+                </p>
+              </DangerButton>
+              <DangerButton
+                action={emptyDatabase}
+                name="saldo"
+                icon={<Eraser size={14} />}
+                label={CLEAN_MODES.saldo}
+                title="Kosongkan transaksi dan pindahkan saldonya?"
+                expected={CLEAN_WORD}
+                busyText="Menyalin, mengosongkan, dan memindahkan saldo. Jangan tutup halaman ini..."
+                relogin
+                danger
+              >
+                <p>
+                  Sisa stok, hutang, piutang, poin, dan saldo akun hari ini menjadi saldo awal. Laba yang sudah berjalan
+                  masuk Laba Ditahan. Draf dan pesanan yang belum selesai tidak ikut.
+                </p>
+                <p>
+                  Ditolak bila ada stok minus, kiriman antar cabang yang belum diterima, BG/cek yang belum cair, atau DP
+                  yang belum terpakai.
+                </p>
+              </DangerButton>
+            </div>
           </div>
         </section>
       )}

@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import type { Result } from "@/components/action-form";
+import { CLEAN_MODES, CLEAN_WORD, cleanDatabase, type CleanMode } from "@/lib/backup/clean";
 import { createDatabase, removeDatabase, switchDatabase } from "@/lib/backup/databases";
 import { BackupError } from "@/lib/backup/pg";
 import { dangerous } from "../backup/guard";
@@ -47,5 +48,15 @@ export async function activateDatabase(_prev: Result, form: FormData): Promise<R
   return dangerous(form, async (user) => {
     await switchDatabase(user.username, text(form, "name"), text(form, "typed"));
     return `Aplikasi sekarang memakai database ${text(form, "typed")}.`;
+  });
+}
+
+/** Kosongkan transaksi. Data yang dipakai sekarang tidak dihapus, hanya diganti salinannya yang sudah kosong. */
+export async function emptyDatabase(_prev: Result, form: FormData): Promise<Result> {
+  return dangerous(form, async (user) => {
+    const mode = text(form, "name");
+    if (!Object.hasOwn(CLEAN_MODES, mode)) throw new BackupError("Pilihan tidak dikenal.");
+    if (text(form, "typed") !== CLEAN_WORD) throw new BackupError("Ketikan konfirmasi tidak sama.");
+    return (await cleanDatabase(user, mode as CleanMode)).summary;
   });
 }
