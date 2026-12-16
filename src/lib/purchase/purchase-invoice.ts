@@ -248,6 +248,10 @@ export async function postInvoice(
   return { number: doc.number, debt };
 }
 
+/** Ada retur berlaku yang memotong tagihan faktur ini. */
+export const hasReturnOffset = async (db: Tx, id: number) =>
+  (await db.returnOffset.count({ where: { targetDocumentId: id, returnDocument: { status: "POSTED" } } })) > 0;
+
 /** Batalkan faktur: stok ditarik, jurnal dibalik, uang kembali, dan DP serta jumlah pesanan dilepas lagi. */
 export async function voidInvoice(tx: Tx, ctx: PurchaseCtx, id: number, reason: string): Promise<void> {
   const { branch, userId } = ctx;
@@ -259,6 +263,8 @@ export async function voidInvoice(tx: Tx, ctx: PurchaseCtx, id: number, reason: 
   if (await tx.document.count({ where: { sourceId: id, type: "PURCHASE_RETURN", status: "POSTED" } })) {
     throw new PurchaseError("Faktur ini sudah punya retur. Batalkan returnya lebih dulu.");
   }
+  if (await hasReturnOffset(tx, id))
+    throw new PurchaseError("Hutang faktur ini sudah dipotong retur lain. Batalkan returnya lebih dulu.");
   const payments = await livePayments(tx, id);
   // pembayaran saat posting ikut jurnal faktur; pelunasan sesudahnya punya jurnal sendiri dan harus dibatalkan lebih dulu
   if (payments.some((x) => x.number !== `${doc.number}-1`))

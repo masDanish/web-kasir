@@ -1,8 +1,14 @@
 import { apiContext } from "@/lib/core/auth";
 
-/** Pencarian dan pratinjau pembelian: cukup salah satu hak membuat atau mengubah pesanan atau faktur. */
+/** Pencarian dan pratinjau pembelian: cukup salah satu hak membuat atau mengubah pesanan atau faktur, atau membuat retur. */
 export async function purchaseContext() {
-  for (const p of ["pesananbeli.create", "pesananbeli.update", "pembelian.create", "pembelian.update"]) {
+  for (const p of [
+    "pesananbeli.create",
+    "pesananbeli.update",
+    "pembelian.create",
+    "pembelian.update",
+    "returbeli.create",
+  ]) {
     const ctx = await apiContext(p);
     if (ctx) return ctx;
   }

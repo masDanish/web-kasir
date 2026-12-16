@@ -39,7 +39,10 @@ async function Isi({ params }: { params: Params }) {
         include: { payment: { include: { bank: { select: { name: true } } } } },
         orderBy: { paymentId: "asc" },
       },
-      offsetsAsReturn: { select: { amount: true } },
+      offsetsAsReturn: {
+        select: { amount: true, targetDocument: { select: { id: true, number: true, externalNo: true } } },
+        orderBy: { targetDocumentId: "asc" },
+      },
     },
   });
   if (!d) notFound();
@@ -74,6 +77,7 @@ async function Isi({ params }: { params: Params }) {
             <Fact label="Waktu">{waktu(d.date, branch.timezone)}</Fact>
             <Fact label="Gudang">{d.warehouse?.name ?? "-"}</Fact>
             <Fact label="Dibuat oleh">{d.user.username}</Fact>
+            {!d.source && <Fact label="Faktur">Tanpa faktur</Fact>}
             {d.source && (
               <Fact label="Faktur">
                 {allow("pembelian.view") ? (
@@ -119,6 +123,15 @@ async function Isi({ params }: { params: Params }) {
             <Fact label="Memotong hutang">{rp(offset)}</Fact>
             <Fact label="Uang kembali dari supplier">{rp(refund)}</Fact>
           </Info>
+          {d.offsetsAsReturn.length > 0 && (
+            <ul className="ipos-list">
+              {d.offsetsAsReturn.map(({ targetDocument: x, amount }) => (
+                <li key={x.id}>
+                  Hutang {x.externalNo ? `${x.externalNo} (saldo awal ${x.number})` : x.number} dipotong Rp{rp(amount)}
+                </li>
+              ))}
+            </ul>
+          )}
           {d.allocations.length > 0 && (
             <ul className="ipos-list">
               {d.allocations.map(({ payment: p, amount }) => (

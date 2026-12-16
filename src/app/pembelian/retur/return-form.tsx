@@ -7,7 +7,9 @@ import { AlertCircle, LoaderCircle } from "lucide-react";
 import { SerialField, serialNeed } from "@/components/serial-field";
 import { ItemImage } from "@/components/item-image";
 import type { SaveResult } from "../editor";
+import { senText, toSen } from "../../kasir/money";
 import { readQty, rupiah } from "../input";
+import { OffsetPicker, readCuts, RefundFields, refundPayload, type Bill, type Cuts, type RefundBy } from "./offsets";
 
 type Option = { id: number; name: string };
 /** image hanya diisi layar yang menampilkan gambar item. serials hanya diisi barang bernomor seri. */
@@ -65,6 +67,7 @@ export function ReturnForm({
   warehouseId,
   banks,
   refundNote,
+  bills = [],
 }: {
   side: "beli" | "jual";
   save: (payload: unknown) => Promise<SaveResult>;
@@ -74,6 +77,7 @@ export function ReturnForm({
   warehouseId: number;
   banks: Option[];
   refundNote?: string;
+  bills?: Bill[]; // hanya retur beli: hutang lain ke supplier yang sama
 }) {
   const t = TEXT[side];
   const router = useRouter();
@@ -81,9 +85,8 @@ export function ReturnForm({
   const [serials, setSerials] = useState<Record<number, string[]>>({});
   const [warehouse, setWarehouse] = useState(warehouseId);
   const [note, setNote] = useState("");
-  const [method, setMethod] = useState("CASH");
-  const [bankId, setBankId] = useState(banks[0]?.id ?? 0);
-  const [reference, setReference] = useState("");
+  const [refundBy, setRefundBy] = useState<RefundBy>({ method: "CASH", bankId: banks[0]?.id ?? 0, reference: "" });
+  const [cuts, setCuts] = useState<Cuts>({});
   const [tries, setTries] = useState(0); // naik setelah ditolak, supaya nilai dihitung dari keadaan terbaru
   const [quote, setQuote] = useState<{ key: string; data: Quote | null; error: string | null }>({
     key: "",
@@ -130,7 +133,10 @@ export function ReturnForm({
   }, [key, t.api]);
   const fresh = key !== "" && quote.key === key;
   const q = fresh ? quote.data : null;
-  const refund = q && Number(q.refund) > 0 ? q.refund : null;
+  const over = q ? (toSen(q.refund) ?? 0) : 0; // kelebihan di atas tagihan faktur ini
+  const cut = readCuts(bills, over > 0 ? cuts : {}, over);
+  const back = Math.max(over - cut.total, 0);
+  const refund = back > 0 ? senText(back) : null;
 
   const change = (patch: Record<number, string>) => {
     setState((s) => (s.error ? { ...s, error: null } : s));
@@ -141,7 +147,7 @@ export function ReturnForm({
     const message =
       used.length === 0
         ? "Isi jumlah barang yang diretur."
-        : (problem ?? (fresh ? quote.error : null) ?? (q ? null : "Tunggu sampai nilai retur selesai dihitung."));
+        : (problem ?? (fresh ? quote.error : null) ?? (q ? cut.error : "Tunggu sampai nilai retur selesai dihitung."));
     if (message) return setState({ busy: false, error: message });
     setState({ busy: true, error: null });
     clientKey.current ??= crypto.randomUUID(); // tetap sama bila tombol ditekan lagi setelah koneksi putus
@@ -156,14 +162,8 @@ export function ReturnForm({
         clientKey: clientKey.current,
         warehouseId: warehouse,
         note,
-        refund: refund
-          ? {
-              method,
-              amount: refund,
-              bankId: method === "TRANSFER" ? bankId : null,
-              reference: method === "TRANSFER" ? reference : null,
-            }
-          : null,
+        refund: refundPayload(back, refundBy),
+        ...(side === "beli" && { offsets: cut.payload }),
       });
       if (!r.ok) {
         setTries((n) => n + 1);
@@ -179,7 +179,7 @@ export function ReturnForm({
       });
     }
   };
-  const error = state.error ?? problem ?? (fresh ? quote.error : null);
+  const error = state.error ?? problem ?? (fresh ? quote.error : null) ?? (q ? cut.error : null);
 
   return (
     <div className="flex flex-col gap-5">
@@ -285,44 +285,27 @@ export function ReturnForm({
           </div>
         </div>
       </section>
+      {over > 0 && bills.length > 0 && (
+        <section className="ipos-card">
+          <div className="ipos-card-title">Potong hutang lain ke supplier ini</div>
+          <div className="ipos-card-body">
+            <OffsetPicker
+              bills={bills}
+              cuts={cuts}
+              limit={over}
+              onChange={(c) => {
+                setState((s) => (s.error ? { ...s, error: null } : s));
+                setCuts(c);
+              }}
+            />
+          </div>
+        </section>
+      )}
       <section className="ipos-card">
         <div className="ipos-card-body ipos-buy-foot">
           <div>
             {refund ? (
-              <div className="ipos-form-grid">
-                <label className="ipos-field">
-                  <span>{t.refund(rupiah(refund))}</span>
-                  <select value={method} onChange={(e) => setMethod(e.target.value)}>
-                    <option value="CASH">Tunai</option>
-                    <option value="TRANSFER" disabled={banks.length === 0}>
-                      Transfer bank{banks.length === 0 ? " (belum ada bank)" : ""}
-                    </option>
-                  </select>
-                </label>
-                {method === "TRANSFER" && (
-                  <>
-                    <label className="ipos-field">
-                      <span>Bank</span>
-                      <select value={bankId} onChange={(e) => setBankId(Number(e.target.value))}>
-                        {banks.map((b) => (
-                          <option key={b.id} value={b.id}>
-                            {b.name}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label className="ipos-field">
-                      <span>Referensi</span>
-                      <input
-                        value={reference}
-                        maxLength={60}
-                        autoComplete="off"
-                        onChange={(e) => setReference(e.target.value)}
-                      />
-                    </label>
-                  </>
-                )}
-              </div>
+              <RefundFields label={t.refund(rupiah(refund))} banks={banks} value={refundBy} onChange={setRefundBy} />
             ) : (
               <p className="ipos-muted">{t.hint}</p>
             )}
@@ -343,11 +326,11 @@ export function ReturnForm({
             </div>
             <div>
               <dt>Memotong {t.debt}</dt>
-              <dd>{rupiah(q?.offset)}</dd>
+              <dd>{rupiah(q ? senText((toSen(q.offset) ?? 0) + cut.total) : undefined)}</dd>
             </div>
             <div>
               <dt>Uang kembali</dt>
-              <dd>{rupiah(q?.refund)}</dd>
+              <dd>{rupiah(q ? senText(back) : undefined)}</dd>
             </div>
             {Number(q?.pointValue ?? 0) > 0 && (
               <div>

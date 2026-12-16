@@ -97,7 +97,7 @@ async function Isi({ searchParams }: { searchParams: SP }) {
                   <td>{d.number}</td>
                   <td>{tanggal(d.date, branch.timezone)}</td>
                   <td>{d.supplier?.name ?? "-"}</td>
-                  <td>{d.source?.number ?? "-"}</td>
+                  <td>{d.source?.number ?? "Tanpa faktur"}</td>
                   <td className="num">{rp(d.total)}</td>
                   <td>{d.note ?? "-"}</td>
                   <td>{d.user.username}</td>
@@ -123,7 +123,7 @@ export default function Page({ searchParams }: { searchParams: SP }) {
     <AppShell
       active="/pembelian/retur"
       title="Retur Pembelian"
-      description="Barang yang dikirim balik ke supplier, selalu dari sebuah faktur."
+      description="Barang yang dikirim balik ke supplier, dari sebuah faktur atau tanpa faktur."
     >
       <Suspense fallback={<Skeleton />}>
         <Isi searchParams={searchParams} />

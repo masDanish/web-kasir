@@ -18,7 +18,7 @@ import { advisoryLock } from "../core/lock";
 import { nextNumber } from "../core/numbering";
 import { localDate, startOfLocalDay } from "../core/dates";
 import { documentDate, dueDateOf, lockDocument, readKey } from "../purchase/purchase";
-import { livePayments } from "../purchase/purchase-invoice";
+import { hasReturnOffset, livePayments } from "../purchase/purchase-invoice";
 import type { Side } from "./settlement";
 
 const D = Prisma.Decimal;
@@ -293,6 +293,8 @@ export async function voidOpeningDebt(
   if (doc.status !== "POSTED") throw new FinanceError(`${s.label} ${doc.number} sudah dibatalkan.`);
   if ((await livePayments(tx, id)).length > 0)
     throw new FinanceError("Faktur lama ini sudah dibayar. Batalkan pembayarannya lebih dulu.");
+  if (await hasReturnOffset(tx, id))
+    throw new FinanceError("Hutang faktur lama ini sudah dipotong retur. Batalkan returnya lebih dulu.");
   await assertVoidable(tx, branch, doc.date);
   const date = new Date();
   await tx.document.update({

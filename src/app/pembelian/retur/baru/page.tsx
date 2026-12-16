@@ -6,6 +6,7 @@ import { Suspense } from "react";
 import { ArrowLeft } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { Skeleton } from "@/components/skeleton";
+import { openBills } from "@/lib/accounting/settlement";
 import { requirePermission } from "@/lib/core/auth";
 import { first, readParams } from "@/lib/core/paging";
 import { prisma } from "@/lib/core/prisma";
@@ -18,7 +19,7 @@ type Raw = string | string[] | undefined;
 type SP = Promise<{ faktur?: Raw; q?: Raw }>;
 type Cab = { id: number; timezone: string };
 
-/** Langkah pertama: pilih faktur. Retur tanpa faktur tidak didukung. */
+/** Langkah pertama: pilih faktur, atau pindah ke retur tanpa faktur. */
 async function PilihFaktur({ branch, q }: { branch: Cab; q: string }) {
   const like = { contains: q, mode: "insensitive" as const };
   const rows = await prisma.document.findMany({
@@ -44,6 +45,12 @@ async function PilihFaktur({ branch, q }: { branch: Cab; q: string }) {
     <section className="ipos-card">
       <div className="ipos-card-title">Pilih faktur yang diretur</div>
       <div className="ipos-card-body flex flex-col gap-4">
+        <p>
+          Tidak tahu faktur belinya?{" "}
+          <Link href="/pembelian/retur/tanpa-faktur" className="ipos-link">
+            Retur tanpa faktur
+          </Link>
+        </p>
         <SearchForm
           q={q}
           placeholder="Nomor faktur, supplier, atau barang"
@@ -113,6 +120,9 @@ async function Isi({ searchParams }: { searchParams: SP }) {
   if (id === null || !doc) notFound();
   const inv = await loadReturnable(prisma, branch.id, id);
   const warehouses = await editorWarehouses(branch.id);
+  const bills = inv.supplierId
+    ? await openBills(prisma, "hutang", { branchId: branch.id, partyId: inv.supplierId, take: 200 })
+    : [];
   const banks = await prisma.bank.findMany({
     where: { active: true, debitAccountId: { not: null } },
     select: { id: true, name: true },
@@ -160,6 +170,14 @@ async function Isi({ searchParams }: { searchParams: SP }) {
           warehouses={warehouses}
           warehouseId={warehouses.some((w) => w.id === inv.warehouseId) ? inv.warehouseId! : warehouses[0].id}
           banks={banks}
+          bills={bills
+            .filter((b) => b.id !== id)
+            .map((b) => ({
+              id: b.id,
+              number: b.externalNo ? `${b.externalNo} (${b.number})` : b.number,
+              due: b.dueDate ? tanggal(b.dueDate, branch.timezone) : "-",
+              balance: b.balance,
+            }))}
         />
       )}
     </div>

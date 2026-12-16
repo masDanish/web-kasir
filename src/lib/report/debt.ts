@@ -103,7 +103,7 @@ function debtEvents(d: Debt, ctx: ReportCtx): Sql {
         e."sign" * (d."total" - ${docMoney(s.forward)} - ${DEPOSIT}) AS "bill", 0::numeric AS "paid", 0::numeric AS "cut", 0::numeric AS "back"
       FROM ${branchTable(ctx)} JOIN "Document" d ON d."branchId" = b."id" ${twice(sql`d`)} ${from(sql`d`)}
       UNION ALL
-      SELECT 'R' || r."id" || ':' || e."sign", ${common}, 3, r."id", r."type", NULL, r."number",
+      SELECT 'R' || r."id" || ':' || d."id" || ':' || e."sign", ${common}, 3, r."id", r."type", NULL, r."number",
         CASE WHEN e."sign" = -1 THEN 'Batal retur' ELSE 'Retur' END, CASE WHEN e."sign" = -1 THEN r."voidReason" ELSE r."note" END,
         0, 0, 0, e."sign" * o."amount"
       FROM ${branchTable(ctx)} JOIN "Document" r ON r."branchId" = b."id" AND r."type" = ${s.back}::"DocType"

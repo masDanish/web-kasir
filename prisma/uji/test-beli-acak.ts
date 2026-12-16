@@ -10,7 +10,14 @@ import { PosError } from "../../src/lib/pos/pos-pricing";
 import { parseSale, postSale } from "../../src/lib/pos/pos-sale";
 import { voidSale } from "../../src/lib/pos/pos-void";
 import { prisma } from "../../src/lib/core/prisma";
-import { parseDraft, parseMoneyInput, PurchaseError, type PurchaseCtx } from "../../src/lib/purchase/purchase";
+import { openBills } from "../../src/lib/accounting/settlement";
+import {
+  parseDraft,
+  parseMoneyInput,
+  priceDraft,
+  PurchaseError,
+  type PurchaseCtx,
+} from "../../src/lib/purchase/purchase";
 import { payableOf, postInvoice, saveInvoice, voidInvoice } from "../../src/lib/purchase/purchase-invoice";
 import {
   closeOrder,
@@ -23,7 +30,9 @@ import {
 } from "../../src/lib/purchase/purchase-order";
 import {
   loadReturnable,
+  parseFreeReturn,
   parseReturn,
+  postFreeReturn,
   postReturn,
   quoteReturn,
   voidReturn,
@@ -289,6 +298,24 @@ async function main() {
         ),
       );
     },
+    returBebas: async () => {
+      const supplierId = pilih(supplier);
+      const draft = { ...kepala(), discount: "", otherCost: "0", supplierId, lines: baris().slice(0, 2) };
+      const { total } = await priceDraft(prisma, ctx, parseDraft(draft));
+      let left = total;
+      const offsets: { documentId: number; amount: string }[] = [];
+      for (const b of await openBills(prisma, "hutang", { branchId: cab.id, partyId: supplierId, take: 3 })) {
+        const amount = D.min(left, b.balance)
+          .mul(pilih([0, 0.5, 1]))
+          .toDecimalPlaces(2, D.ROUND_DOWN);
+        if (amount.isZero()) continue;
+        offsets.push({ documentId: b.id, amount: amount.toFixed(2) });
+        left = left.sub(amount);
+      }
+      return tx((t) =>
+        postFreeReturn(t, ctx, parseFreeReturn({ ...draft, clientKey: randomUUID(), offsets }), uang(left)),
+      );
+    },
     jual: () => {
       const b = pilih(barang);
       const qty = bulat(1, 30);
@@ -344,6 +371,9 @@ async function main() {
     "retur",
     "retur",
     "retur",
+    "returBebas",
+    "returBebas",
+    "returBebas",
     "jual",
     "jual",
     "jual",

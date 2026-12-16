@@ -32,7 +32,9 @@ import {
 } from "../../src/lib/purchase/purchase-order";
 import {
   loadReturnable,
+  parseFreeReturn,
   parseReturn,
+  postFreeReturn,
   postReturn,
   quoteReturn,
   voidReturn,
@@ -769,7 +771,145 @@ async function main() {
     ]);
   cek("7 retur kecil menghabiskan hutang tanpa sisa sen", await hutang(gf.id), "0");
 
-  const barang = [A.id, B.id, C.id, E.id];
+  // ---- 12. retur tanpa faktur, dan potong hutang faktur lain
+  const F = await mk("F", "GOODS");
+  const b1f = await faktur([{ itemUnitId: F.unit, qty: "10", price: "1000" }]);
+  const b2f = await faktur([{ itemUnitId: F.unit, qty: "10", price: "1200" }]);
+  const bebas = (
+    lines: { itemUnitId: number; qty: string; price: string; discount?: string; serials?: string[] }[],
+    offsets: { documentId: number; amount: string }[] = [],
+    refund: ReturnType<typeof tunai> | null = null,
+    o: { kunci?: string; gudang?: number; c?: PurchaseCtx; x?: object } = {},
+  ) =>
+    tx((t) =>
+      postFreeReturn(
+        t,
+        o.c ?? ctx,
+        parseFreeReturn({
+          clientKey: o.kunci ?? randomUUID(),
+          supplierId: sup.id,
+          warehouseId: o.gudang ?? gd.id,
+          date: hariIni,
+          lines,
+          discount: "",
+          otherCost: "0",
+          taxMode: "NONE",
+          note: "",
+          offsets,
+          ...o.x,
+        }),
+        refund,
+      ),
+    );
+  const empat = [{ itemUnitId: F.unit, qty: "4", price: "1100" }];
+  await tolak("tanpa faktur: uang kembali belum pas", () => bebas(empat, [], tunai("4000")), "harus 4400.00");
+  await tolak(
+    "tanpa faktur: potongan melebihi nilai retur",
+    () => bebas(empat, [{ documentId: b2f.id, amount: "4401" }]),
+    "melebihi nilai retur",
+  );
+  await tolak(
+    "tanpa faktur: potongan melebihi sisa hutang",
+    () =>
+      bebas(
+        [{ itemUnitId: F.unit, qty: "15", price: "1000" }],
+        [{ documentId: b1f.id, amount: "10001" }],
+        tunai("4999"),
+      ),
+    "melebihi sisa hutang (10000.00)",
+  );
+  await tolak(
+    "tanpa faktur: stok kurang",
+    () => bebas([{ itemUnitId: F.unit, qty: "21", price: "1" }], [], tunai("21")),
+    "kurang untuk diretur 21",
+  );
+  await tolak(
+    "tanpa faktur: faktur supplier lain",
+    async () => {
+      const s2 = await prisma.supplier.create({ data: { code: "UJI6-S2", name: "Supplier lain" } });
+      return bebas(empat, [{ documentId: b1f.id, amount: "4400" }], null, { x: { supplierId: s2.id } });
+    },
+    "bukan milik supplier",
+  );
+  await tolak(
+    "tanpa faktur: faktur yang sama dua kali",
+    () =>
+      bebas(empat, [
+        { documentId: b1f.id, amount: "1" },
+        { documentId: b1f.id, amount: "1" },
+      ]),
+    "dua kali",
+  );
+  await tolak("tanpa faktur: biaya lain", () => bebas(empat, [], null, { x: { otherCost: "5" } }), "biaya lain");
+  await tolak(
+    "tanpa faktur: gudang cabang lain",
+    () => bebas(empat, [], tunai("4400"), { gudang: gdLain.id }),
+    "bukan milik cabang",
+  );
+  // 4 x 1.100 = 4.400: 3.000 memotong faktur kedua, 1.400 tunai; biaya FIFO 4 x 1.000, selisih 400 mengurangi HPP
+  let bebasId = 0;
+  const kb = randomUUID();
+  cek(
+    "tanpa faktur: jurnal",
+    await beda(async () => {
+      const r = await Promise.all(
+        [1, 2].map(() => bebas(empat, [{ documentId: b2f.id, amount: "3000" }], tunai("1400"), { kunci: kb })),
+      );
+      cek("tanpa faktur: klik dua kali satu retur", new Set(r.map((x) => x.id)).size, 1);
+      bebasId = r[0].id;
+    }),
+    "BELI_KREDIT 3000, RB_TUNAI 1400, ITEM_PERS -4000, ITEM_HPP -400",
+  );
+  cek(
+    "tanpa faktur: hutang dan stok",
+    `${await hutang(b1f.id)} ${await hutang(b2f.id)} stok ${await stok(F.id)} asal ${(await dok(bebasId)).sourceId}`,
+    "10000 9000 stok 16 asal null",
+  );
+  await tolak("faktur yang dipotong retur lain tidak bisa dibatalkan", () => batalkan(b2f.id), "dipotong retur lain");
+  await batalRetur(bebasId);
+  cek(
+    "tanpa faktur: batal mengembalikan hutang dan stok",
+    `${await hutang(b2f.id)} stok ${await stok(F.id)}`,
+    "12000 stok 20",
+  );
+  // pajak 11% di atas harga: 1.000 + 110
+  const pj = await bebas(
+    [{ itemUnitId: F.unit, qty: "1", price: "1000" }],
+    [{ documentId: b1f.id, amount: "1110" }],
+    null,
+    {
+      x: { taxMode: "EXCLUDE", taxRate: "11" },
+    },
+  );
+  cek("tanpa faktur: pajak ikut", `${pj.total} ${(await dok(pj.id)).tax} ${await hutang(b1f.id)}`, "1110 110 8890");
+  // retur dari faktur lunas memotong faktur lain
+  const l1 = await faktur([{ itemUnitId: F.unit, qty: "5", price: "1000" }], {}, "0", tunai("5000"));
+  const [bl] = await baris(l1.id);
+  const dari1 = (offsets: { documentId: number; amount: string }[], refund: ReturnType<typeof tunai> | null) =>
+    tx((t) =>
+      postReturn(
+        t,
+        ctx,
+        parseReturn({
+          clientKey: randomUUID(),
+          invoiceId: l1.id,
+          warehouseId: gd.id,
+          lines: [{ sourceLineId: bl, qty: "3" }],
+          note: "",
+          offsets,
+        }),
+        refund,
+      ),
+    );
+  await tolak(
+    "faktur asal tidak boleh dipilih lagi",
+    () => dari1([{ documentId: l1.id, amount: "1000" }], tunai("2000")),
+    "faktur asal",
+  );
+  await dari1([{ documentId: b2f.id, amount: "2500" }], tunai("500"));
+  cek("retur faktur lunas memotong faktur lain", `${await hutang(l1.id)} ${await hutang(b2f.id)}`, "0 9500");
+
+  const barang = [A.id, B.id, C.id, E.id, F.id];
   cek(
     "saldo dan lapisan stok konsisten",
     `${(await verifyBalances(prisma, barang)).length} ${(await verifyLayers(prisma, barang)).length}`,

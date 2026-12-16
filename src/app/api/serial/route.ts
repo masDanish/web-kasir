@@ -11,6 +11,7 @@ const PERMISSIONS = [
   "transfer.create",
   "transfer.update",
   "tukarpoin.create",
+  "returbeli.create",
 ];
 
 export async function GET(req: Request) {

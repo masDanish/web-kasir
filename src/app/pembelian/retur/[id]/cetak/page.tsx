@@ -62,7 +62,7 @@ async function Isi({ params, searchParams }: Props) {
         ["Waktu", waktu(d.date, branch.timezone)],
         ["Cabang", branch.name],
         ["Kepada", <Party key="s" name={s?.name} lines={[s?.address, s?.city, s?.phone]} />],
-        ["Faktur", d.source?.number],
+        ["Faktur", d.source?.number ?? "Tanpa faktur"],
         ["Dari gudang", d.warehouse?.name],
       ]}
     >
