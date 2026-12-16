@@ -14,7 +14,7 @@ import { prisma } from "@/lib/core/prisma";
 import { addDays } from "@/lib/stock/stock-card";
 
 type Raw = string | string[] | undefined;
-type SP = Promise<{ item?: Raw; pelanggan?: Raw; dari?: Raw; sampai?: Raw; urut?: Raw; page?: Raw }>;
+type SP = Promise<{ item?: Raw; pelanggan?: Raw; sales?: Raw; dari?: Raw; sampai?: Raw; urut?: Raw; page?: Raw }>;
 type Order = Prisma.DocumentLineOrderByWithRelationInput[];
 
 const newest: Order = [{ document: { date: "desc" } }, { id: "desc" }];
@@ -36,6 +36,7 @@ async function Isi({ searchParams }: { searchParams: SP }) {
   const f = {
     item: text(sp.item),
     pelanggan: text(sp.pelanggan),
+    sales: /^\d{1,9}$/.test(text(sp.sales)) ? text(sp.sales) : "",
     dari: text(sp.dari),
     sampai: text(sp.sampai),
     urut: text(sp.urut),
@@ -62,6 +63,7 @@ async function Isi({ searchParams }: { searchParams: SP }) {
       status: "POSTED",
       ...(from || to ? { date: { ...(from && { gte: from }), ...(to && { lt: to }) } } : {}),
       ...(f.pelanggan ? { customer: { OR: [{ name: like(f.pelanggan) }, { code: like(f.pelanggan) }] } } : {}),
+      ...(f.sales ? { sales: { some: { salespersonId: Number(f.sales) } } } : {}),
     },
     ...(exact
       ? { itemId: exact.id }
@@ -69,6 +71,10 @@ async function Isi({ searchParams }: { searchParams: SP }) {
         ? { item: { OR: [{ code: like(f.item) }, { name: like(f.item) }] } }
         : {}),
   };
+  const salespeople = await prisma.salesperson.findMany({
+    select: { id: true, name: true },
+    orderBy: [{ name: "asc" }, { id: "asc" }],
+  });
   const total = await prisma.documentLine.count({ where });
   const info = await pageInfo(total, page);
   const rows = await prisma.documentLine.findMany({
@@ -88,6 +94,7 @@ async function Isi({ searchParams }: { searchParams: SP }) {
           type: true,
           userId: true,
           customer: { select: { name: true } },
+          sales: { select: { salesperson: { select: { name: true } } }, orderBy: { position: "asc" } },
         },
       },
     },
@@ -113,6 +120,17 @@ async function Isi({ searchParams }: { searchParams: SP }) {
           <label className="ipos-field">
             <span>Pelanggan</span>
             <input name="pelanggan" defaultValue={f.pelanggan} maxLength={100} placeholder="Kode atau nama" />
+          </label>
+          <label className="ipos-field">
+            <span>Sales</span>
+            <select key={f.sales} name="sales" defaultValue={f.sales}>
+              <option value="">Semua sales</option>
+              {salespeople.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
           </label>
           <label className="ipos-field">
             <span>Dari tanggal</span>
@@ -152,6 +170,7 @@ async function Isi({ searchParams }: { searchParams: SP }) {
               <th>Tanggal</th>
               <th>Faktur atau nota</th>
               <th>Pelanggan</th>
+              <th>Sales</th>
               <th className="text-right">Jumlah</th>
               <th className="text-right">Harga (Rp)</th>
               <th>Diskon (%)</th>
@@ -160,7 +179,7 @@ async function Isi({ searchParams }: { searchParams: SP }) {
           </thead>
           <tbody>
             {rows.length === 0 ? (
-              <EmptyRow span={8}>Belum ada penjualan yang cocok.</EmptyRow>
+              <EmptyRow span={9}>Belum ada penjualan yang cocok.</EmptyRow>
             ) : (
               rows.map((l) => {
                 const to = href(l.document);
@@ -180,6 +199,7 @@ async function Isi({ searchParams }: { searchParams: SP }) {
                       )}
                     </td>
                     <td>{l.document.customer?.name ?? "Umum"}</td>
+                    <td>{l.document.sales.map((s) => s.salesperson.name).join(", ") || "-"}</td>
                     <td className="num">
                       {Number(l.qty).toLocaleString("id-ID", { maximumFractionDigits: 4 })} {l.itemUnit.unit.name}
                     </td>

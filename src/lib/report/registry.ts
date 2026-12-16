@@ -8,6 +8,7 @@ import { purchasePerItem } from "./purchase-items";
 import { SALES_CHART_REPORTS } from "./sales-charts";
 import { SALES_GROUP_REPORTS } from "./sales-groups";
 import { SALES_MONEY_REPORTS } from "./sales-money";
+import { shiftReport } from "./sales-shifts";
 import { SALES_SUMMARY_REPORTS } from "./sales-summary";
 import { STATEMENT_REPORTS } from "./statements";
 import { STOCK_DOC_REPORTS } from "./stock-docs";
@@ -33,7 +34,7 @@ export const REPORT_GROUPS: ReportGroup[] = [
     slug: "penjualan",
     title: "Laporan Penjualan",
     description:
-      "Pesanan, nota kasir, faktur, dan retur penjualan, rekap per item, supplier, dan wilayah, laba kotor, grafik, poin, komisi sales, serta pembayaran kartu.",
+      "Pesanan, nota kasir, faktur, dan retur penjualan, rekap per item, supplier, dan wilayah, laba kotor, grafik, poin, komisi sales, pembayaran kartu, serta kasir per shift.",
     permission: "lappenjualan.view",
     reports: [
       ...SALES_REPORTS,
@@ -41,6 +42,7 @@ export const REPORT_GROUPS: ReportGroup[] = [
       ...SALES_GROUP_REPORTS,
       ...SALES_CHART_REPORTS,
       ...SALES_MONEY_REPORTS,
+      shiftReport,
     ],
   },
   {

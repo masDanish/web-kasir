@@ -39,7 +39,7 @@ export function Receipt({
       <div>No: {d.number}</div>
       <div>Tgl: {d.date}</div>
       <div>Kasir: {d.cashier}</div>
-      {d.customer && <div>Pelanggan: {d.customer}</div>}
+      {s.showCustomer && d.customer && <div>Pelanggan: {d.customer}</div>}
       {s.showSales && d.sales.length > 0 && <div>Sales: {d.sales.join(", ")}</div>}
       {d.note && <div>Catatan: {d.note}</div>}
       <hr />
@@ -85,6 +85,7 @@ export function Receipt({
           <footer className="ipos-struk-text">{s.footer}</footer>
         </>
       )}
+      {s.feed > 0 && <div aria-hidden style={{ height: `${s.feed * 1.35}em` }} />}
     </article>
   );
 }

@@ -15,6 +15,8 @@ export type PosSettings = {
   footer: string;
   taxMode: TaxMode;
   taxRate: string; // persen
+  showCustomer: boolean;
+  feed: number; // baris kosong di akhir struk, supaya teks terakhir tidak terpotong alat pemotong
   displayType: string; // id tipe layar pelanggan, "" = bawaan
 };
 
@@ -27,10 +29,13 @@ export const DEFAULT_POS_SETTINGS: PosSettings = {
   footer: "Terima kasih",
   taxMode: "NONE",
   taxRate: "0",
+  showCustomer: true,
+  feed: 0,
   displayType: "",
 };
 const MAX_TEXT = 200;
 const MAX_LINES = 5;
+export const MAX_FEED = 15;
 
 const keyOf = (branchId: number) => `pos:${branchId}`;
 
@@ -46,6 +51,9 @@ export function parsePosSettings(raw: Record<string, unknown>): PosSettings {
   if (!paper) throw new PosError("Pilih lebar kertas 58 atau 80 mm.");
   const copies = Number(raw.copies);
   if (!Number.isInteger(copies) || copies < 1 || copies > 3) throw new PosError("Jumlah lembar harus 1 sampai 3.");
+  const feed = Number(raw.feed ?? 0);
+  if (!Number.isInteger(feed) || feed < 0 || feed > MAX_FEED)
+    throw new PosError(`Baris kosong di akhir struk harus 0 sampai ${MAX_FEED}.`);
   const taxMode = TAX_MODES.find((m) => m === raw.taxMode);
   if (!taxMode) throw new PosError("Pilih cara menghitung pajak.");
   const rate = String(raw.taxRate ?? "")
@@ -61,6 +69,8 @@ export function parsePosSettings(raw: Record<string, unknown>): PosSettings {
     taxRate: taxMode === "NONE" ? "0" : rate,
     autoPrint: raw.autoPrint === true || raw.autoPrint === "on",
     showSales: raw.showSales === true || raw.showSales === "on",
+    showCustomer: raw.showCustomer === true || raw.showCustomer === "on",
+    feed,
     header: text(raw.header, "Teks atas"),
     footer: text(raw.footer, "Teks bawah"),
     displayType: typeof raw.displayType === "string" ? raw.displayType.slice(0, 40) : "",

@@ -2,6 +2,7 @@
 import { Prisma } from "../../src/generated/prisma/client";
 import { localDate, startOfLocalDay } from "../../src/lib/core/dates";
 import { prisma } from "../../src/lib/core/prisma";
+import { shiftSummary } from "../../src/lib/pos/shift";
 import { orderState } from "../../src/lib/purchase/orders";
 import { findReport } from "../../src/lib/report/registry";
 import type { Db, ReportCtx, Row } from "../../src/lib/report/types";
@@ -207,6 +208,16 @@ export async function laporanJualTidakCocok(ctx: ReportCtx): Promise<string[]> {
   const nontunai = await lapor("penjualan", "pembayaran-kartu", { ...ctx, values: { cara: "NONTUNAI" } });
   sama("pembayaran nontunai", nontunai.total.Bersih, await besar(ctx, UANG, "BANK"));
   if (nontunai.baris.some((b) => !b.Asal || !b["Cara bayar"])) beda.push("pembayaran nontunai: asal tidak dikenal");
+  // tiap shift: angkanya sama dengan ringkasan di layar shift
+  for (const { id, cells } of (await lapor("penjualan", "shift-kasir", ctx)).rows) {
+    const s = await shiftSummary(prisma, Number(id));
+    const lain = s.nonCash.reduce((t, x) => t.add(x.amount), new D(0));
+    const harus = [s.posted, s.voided, null, s.cashSales, lain, s.openingCash, s.drawerIn, s.drawerOut, s.expectedCash];
+    harus.forEach((h, i) => {
+      if (h !== null) sama(`shift ${id} kolom ${i + 4}`, new D(cells[i + 4]!), new D(h));
+    });
+  }
+
   // komisi: laporan sama dengan dokumennya dan dengan akun bebannya
   const berkomisi = await prisma.document.findMany({
     where: {

@@ -455,6 +455,7 @@ async function main() {
     ["copies", "9", "1 sampai 3"],
     ["taxMode", "X", "pajak"],
     ["footer", "1\n2\n3\n4\n5\n6", "5 baris"],
+    ["feed", "99", "0 sampai 15"],
   ]) {
     await tolak(`pengaturan ${k}=${JSON.stringify(v)}`, async () => parsePosSettings({ ...isian, [k]: v }), pesan);
   }

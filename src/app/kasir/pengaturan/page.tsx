@@ -8,7 +8,7 @@ import { Skeleton } from "@/components/skeleton";
 import { can, requirePermission } from "@/lib/core/auth";
 import { DEFAULT_DISPLAY } from "@/lib/pos/display-layout";
 import { listDisplayTypes } from "@/lib/pos/display-types";
-import { readPosSettings } from "@/lib/pos/pos-settings";
+import { MAX_FEED, readPosSettings } from "@/lib/pos/pos-settings";
 import { prisma } from "@/lib/core/prisma";
 import { readCompany, sampleReceipt } from "@/lib/pos/receipt";
 import { Receipt } from "../struk/receipt";
@@ -32,6 +32,17 @@ async function Isi() {
         <Field label="Lembar per cetak *">
           <input name="copies" type="number" min={1} max={3} required defaultValue={s.copies} className={inputClass} />
         </Field>
+        <Field label="Baris kosong di akhir struk">
+          <input
+            name="feed"
+            type="number"
+            min={0}
+            max={MAX_FEED}
+            required
+            defaultValue={s.feed}
+            className={inputClass}
+          />
+        </Field>
         <Field label="Teks atas (di bawah alamat)">
           <textarea name="header" rows={3} maxLength={200} defaultValue={s.header} className={inputClass} />
         </Field>
@@ -44,6 +55,9 @@ async function Isi() {
       </label>
       <label className="flex items-center gap-2">
         <input type="checkbox" name="showSales" defaultChecked={s.showSales} /> Tampilkan nama sales di struk
+      </label>
+      <label className="flex items-center gap-2">
+        <input type="checkbox" name="showCustomer" defaultChecked={s.showCustomer} /> Tampilkan nama pelanggan di struk
       </label>
       <div className="ipos-form-grid">
         <Field label="Pajak penjualan kasir *">
