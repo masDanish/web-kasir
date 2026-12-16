@@ -38,6 +38,7 @@ async function Isi() {
         sales: [],
         warehouseId: warehouses[0].id,
         date: today,
+        deliveryDate: "",
         note: "",
         discount: "",
         otherCost: "",

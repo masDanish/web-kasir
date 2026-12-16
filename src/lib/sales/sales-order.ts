@@ -3,6 +3,7 @@
 import type { Prisma } from "../../generated/prisma/client";
 import { assertPeriodOpen } from "../accounting/journal";
 import {
+  deliveryDateOf,
   moveOrderDeposit,
   readDeposit,
   setOrderClosed,
@@ -47,10 +48,11 @@ export const lockSalesOrder = (tx: Tx, ctx: SalesCtx, id: number) => lockSales(t
 export function saveSalesOrder(
   tx: Tx,
   ctx: SalesCtx,
-  p: { id: number | null; clientKey: string; input: SalesDraftInput },
+  p: { id: number | null; clientKey: string; input: SalesDraftInput; deliveryDate?: string | null },
 ) {
   return saveSalesDraft(tx, ctx, SALES_ORDER, {
     ...p,
+    extra: async (date) => ({ deliveryDate: deliveryDateOf(SIDE, p.deliveryDate, date, ctx.branch.timezone) }),
     input: { ...p.input, lines: p.input.lines.map((l) => ({ ...l, sourceLineId: null })) },
   });
 }

@@ -296,6 +296,15 @@ async function main() {
       ),
     "Kunci dokumen",
   );
+  const kirim = (deliveryDate: string | null, id: number | null = null) =>
+    tx((t) => saveSalesOrder(t, ctx, { id, clientKey: randomUUID(), input: isi([b1]), deliveryDate }));
+  const tk = await kirim(geser(3));
+  const tglKirim = async () => (await dok(tk.id)).deliveryDate;
+  cek("tanggal kirim boleh sesudah hari ini", localDate((await tglKirim())!, cab.timezone), geser(3));
+  await kirim(null, tk.id);
+  cek("tanggal kirim bisa dikosongkan lagi", await tglKirim(), null);
+  await tolak("tanggal kirim sebelum tanggal pesanan", () => kirim(geser(-1), tk.id), "Tanggal kirim");
+  await tx((t) => deleteSalesOrder(t, ctx, tk.id));
   await prisma.salesperson.update({ where: { id: orang[4] }, data: { active: false } });
   await tolak("sales nonaktif", () => simpan([b1], { sales: [orang[4]] }), "Sales tidak ditemukan atau nonaktif");
   const buang = await simpan([b1], { sales: [orang[0]] });

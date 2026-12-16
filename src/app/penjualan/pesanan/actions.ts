@@ -26,6 +26,7 @@ export async function savePesanan(raw: unknown): Promise<SaveResult> {
       id: isNew ? null : readId(r.id),
       clientKey: readKey(r.clientKey),
       input: parseSalesDraft(raw),
+      deliveryDate: typeof r.deliveryDate === "string" ? r.deliveryDate : null,
     });
     return { id: d.id, message: `Draf pesanan ${d.number} disimpan.` };
   });

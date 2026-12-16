@@ -93,6 +93,7 @@ async function Isi({ params, searchParams }: Props) {
       facts={[
         ["Nomor", d.number],
         ["Tanggal", tanggal(d.date, branch.timezone)],
+        ["Tanggal kirim", d.deliveryDate && tanggal(d.deliveryDate, branch.timezone)],
         ["Cabang", branch.name],
         ["Kepada", <Party key="c" name={c?.name} lines={[c?.address, c?.city, c?.phone]} />],
         ["Sales", d.sales.map((s) => s.salesperson.name).join(", ")],

@@ -1,8 +1,15 @@
 // Pesanan pembelian (PO). PO tidak mengubah stok dan tidak menimbulkan hutang. Aturan DP, tutup, dan batal ada di orders.ts.
 import type { Prisma } from "../../generated/prisma/client";
 import { assertPeriodOpen } from "../accounting/journal";
-import { localDate, startOfLocalDay } from "../core/dates";
-import { moveOrderDeposit, readDeposit, setOrderClosed, voidOrderDoc, type OrderSide, type OrderState } from "./orders";
+import {
+  moveOrderDeposit,
+  deliveryDateOf,
+  readDeposit,
+  setOrderClosed,
+  voidOrderDoc,
+  type OrderSide,
+  type OrderState,
+} from "./orders";
 import {
   deleteDraft,
   lockDraft,
@@ -38,15 +45,6 @@ const SIDE: OrderSide = {
 export const depositOf = (db: Tx, orderId: number) => readDeposit(db, SIDE, orderId);
 export const lockOrder = (tx: Tx, ctx: PurchaseCtx, id: number) => lockDraft(tx, ctx, ORDER, id);
 
-/** Tanggal kirim yang diminta ke supplier; boleh kosong, boleh sesudah hari ini, tidak boleh sebelum tanggal pesanan. */
-function deliveryDateOf(text: string | null | undefined, date: Date, timezone: string): Date | null {
-  if (!text) return null;
-  const day = startOfLocalDay(text, timezone);
-  if (!day) throw new PurchaseError("Tanggal kirim tidak valid.");
-  if (text < localDate(date, timezone)) throw new PurchaseError("Tanggal kirim tidak boleh sebelum tanggal pesanan.");
-  return day;
-}
-
 export function saveOrder(
   tx: Tx,
   ctx: PurchaseCtx,
@@ -54,7 +52,7 @@ export function saveOrder(
 ) {
   return saveDraft(tx, ctx, ORDER, {
     ...p,
-    extra: async (date) => ({ deliveryDate: deliveryDateOf(p.deliveryDate, date, ctx.branch.timezone) }),
+    extra: async (date) => ({ deliveryDate: deliveryDateOf(SIDE, p.deliveryDate, date, ctx.branch.timezone) }),
     input: { ...p.input, lines: p.input.lines.map((l) => ({ ...l, sourceLineId: null })) },
   });
 }

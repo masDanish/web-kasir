@@ -4,6 +4,7 @@
 // Semua fungsi yang mengubah data menerima pesanan yang SUDAH dikunci pemanggil.
 import { Prisma, type PayDirection } from "../../generated/prisma/client";
 import { assertVoidable, mappedAccounts, postJournal, type BranchRef } from "../accounting/journal";
+import { localDate, startOfLocalDay } from "../core/dates";
 import { moneyAccount, type MoneyInput } from "./purchase";
 
 const D = Prisma.Decimal;
@@ -183,4 +184,18 @@ export function matchOrder(order: OrderDoc, lines: FromOrder[], fail: (message: 
     taken.set(src.id, sum);
   });
   return taken;
+}
+
+/** Tanggal kirim yang diminta; boleh kosong, boleh sesudah hari ini, tidak boleh sebelum tanggal pesanan. */
+export function deliveryDateOf(
+  side: OrderSide,
+  text: string | null | undefined,
+  date: Date,
+  timezone: string,
+): Date | null {
+  if (!text) return null;
+  const day = startOfLocalDay(text, timezone);
+  if (!day) throw side.fail("Tanggal kirim tidak valid.");
+  if (text < localDate(date, timezone)) throw side.fail("Tanggal kirim tidak boleh sebelum tanggal pesanan.");
+  return day;
 }

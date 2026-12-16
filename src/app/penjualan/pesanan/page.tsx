@@ -105,6 +105,7 @@ async function Isi({ searchParams }: { searchParams: SP }) {
             <tr>
               <th>Nomor</th>
               <th>Tanggal</th>
+              <th>Tanggal kirim</th>
               <th>Pelanggan</th>
               <th className="text-right">Dipesan</th>
               <th className="text-right">Dikirim</th>
@@ -115,7 +116,7 @@ async function Isi({ searchParams }: { searchParams: SP }) {
           </thead>
           <tbody>
             {rows.length === 0 ? (
-              <EmptyRow span={8} filtered={!!(q || status || list.active)}>
+              <EmptyRow span={9} filtered={!!(q || status || list.active)}>
                 {q || status || list.active ? "Tidak ada pesanan yang cocok." : "Belum ada pesanan penjualan."}
               </EmptyRow>
             ) : (
@@ -126,6 +127,7 @@ async function Isi({ searchParams }: { searchParams: SP }) {
                     <small className="ipos-muted block">oleh {d.user.username}</small>
                   </td>
                   <td>{tanggal(d.date, branch.timezone)}</td>
+                  <td>{d.deliveryDate ? tanggal(d.deliveryDate, branch.timezone) : "-"}</td>
                   <td>
                     {d.customer?.name ?? "-"}
                     {d.note && <small className="ipos-muted block">{d.note}</small>}

@@ -38,6 +38,7 @@ export type SalesEditorDoc = {
   warehouseId: number;
   date: string;
   dueDate?: string; // hanya faktur; kosong = menurut lama kredit pelanggan
+  deliveryDate?: string; // hanya pesanan; boleh kosong
   note: string;
   discount: string;
   otherCost: string;
@@ -283,6 +284,7 @@ export function SalesEditor({
         commissions: invoice ? commissionsOf(doc.sales) : null,
         note: doc.note,
         dueDate: doc.dueDate || null,
+        deliveryDate: doc.deliveryDate || null,
       });
       if (!r.ok) return setState({ busy: false, error: r.message });
       setDirty(false);
@@ -366,6 +368,17 @@ export function SalesEditor({
                   value={doc.dueDate}
                   min={doc.date}
                   onChange={(e) => patch({ dueDate: e.target.value })}
+                />
+              </label>
+            )}
+            {doc.deliveryDate !== undefined && (
+              <label className="ipos-field">
+                <span>Tanggal kirim (boleh kosong)</span>
+                <input
+                  type="date"
+                  value={doc.deliveryDate}
+                  min={doc.date}
+                  onChange={(e) => patch({ deliveryDate: e.target.value })}
                 />
               </label>
             )}

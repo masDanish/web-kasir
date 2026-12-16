@@ -46,6 +46,7 @@ async function Isi({ params }: { params: Params }) {
         sales: d.sales.map((s) => salesRow(s.salesperson, s.commission)),
         warehouseId,
         date: localDate(d.date, branch.timezone),
+        deliveryDate: d.deliveryDate ? localDate(d.deliveryDate, branch.timezone) : "",
         note: d.note ?? "",
         ...editorTerms(d),
         lines: await salesEditorLines(warehouseId, d.lines),

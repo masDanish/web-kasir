@@ -110,7 +110,8 @@ const orderPrices = (order: SalesDoc | null): Map<number, OrderPrice> | undefine
 
 /**
  * Simpan draf. id null = dokumen baru; kunci yang sama tidak membuat dokumen kedua.
- * extra = data milik faktur, dijalankan setelah dokumen dikunci: pesanan asal (sudah dikunci) dan jatuh tempo.
+ * extra = data milik satu jenis dokumen, dijalankan setelah dokumen dikunci: pesanan asal (sudah dikunci) dan jatuh tempo
+ * faktur, atau tanggal kirim pesanan.
  */
 export async function saveSalesDraft(
   tx: Tx,
@@ -120,7 +121,9 @@ export async function saveSalesDraft(
     id: number | null;
     clientKey: string;
     input: SalesDraftInput;
-    extra?: (date: Date) => Promise<{ order: SalesDoc | null; dueDate: Date }>;
+    extra?: (
+      date: Date,
+    ) => Promise<{ order: SalesDoc | null; dueDate: Date } | { order?: null; deliveryDate: Date | null }>;
   },
 ): Promise<{ id: number; number: string }> {
   const { branch, userId } = ctx;
@@ -159,7 +162,8 @@ export async function saveSalesDraft(
     orderLines: orderPrices(extra?.order ?? null),
   });
   const data = {
-    ...(extra ? { sourceId: extra.order?.id ?? null, dueDate: extra.dueDate } : {}),
+    ...(extra && "dueDate" in extra ? { sourceId: extra.order?.id ?? null, dueDate: extra.dueDate } : {}),
+    ...(extra && "deliveryDate" in extra ? { deliveryDate: extra.deliveryDate } : {}),
     customerId: input.customerId,
     warehouseId: input.warehouseId,
     date,
