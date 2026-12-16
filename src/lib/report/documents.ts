@@ -107,8 +107,8 @@ const itemWhere = (v: Record<string, string>) => sql`
   ${contains(v.barang, sql`i."code"`, sql`i."name"`)} ${v.jenis ? sql`AND i."categoryId" = ${Number(v.jenis)}` : none}`;
 const partyJoin = (side: Side) => sql`LEFT JOIN ${side.partySql.table} p ON p."id" = ${side.partySql.id}`;
 
-/** Nilai barang setelah semua diskon, tanpa pajak dan biaya lain; sama dengan jumlah netTotal barisnya. */
-export const NET = sql`(d."total" - d."tax" - d."otherCost")`;
+/** Nilai barang setelah semua diskon, tanpa pajak, biaya lain, dan pembulatan; sama dengan jumlah netTotal barisnya. */
+export const NET = sql`(d."total" - d."tax" - d."otherCost" - d."rounding")`;
 /** Uang yang ikut jurnal dokumen ini (bernomor "<nomor dokumen>-n"), bukan pelunasan sesudahnya. */
 export const docMoney = (direction: "IN" | "OUT", method: Sql = sql`y."method" <> 'POINT'`) => sql`
   COALESCE((SELECT SUM(a."amount") FROM "PaymentAllocation" a JOIN "Payment" y ON y."id" = a."paymentId"
@@ -158,6 +158,7 @@ export function invoiceReport(
       money("net", "Nilai barang"),
       money("tax", "Pajak"),
       money("other", "Biaya lain"),
+      ...(side.forward === "IN" ? [money("round", "Pembulatan")] : []),
       money("total", "Total"),
       money("paid", "Dibayar"),
       ...(more.points ? [money("points", "Poin")] : []),
@@ -175,7 +176,7 @@ export function invoiceReport(
           d."number", ${dayOf(more.time)} AS "day", COALESCE(p."name", 'Umum') AS "party",
           CASE d."type" WHEN 'POS_SALE' THEN 'Kasir' ELSE 'Faktur' END AS "kind",
           e."sign" * (d."subtotal" - ${NET} - CASE WHEN d."taxMode" = 'INCLUDE' THEN d."tax" ELSE 0 END) AS "cut",
-          e."sign" * ${NET} AS "net", e."sign" * d."tax" AS "tax", e."sign" * d."otherCost" AS "other", e."sign" * d."total" AS "total",
+          e."sign" * ${NET} AS "net", e."sign" * d."tax" AS "tax", e."sign" * d."otherCost" AS "other", e."sign" * d."rounding" AS "round", e."sign" * d."total" AS "total",
           e."sign" * ${paid} AS "paid", e."sign" * ${points} AS "points", e."sign" * ${DEPOSIT} AS "deposit", ${REMARK}
         FROM ${docEvents({ ...ctx, values }, side.invoices)} e JOIN "Document" d ON d."id" = e."docId" ${partyJoin(side)}
         WHERE TRUE ${docWhere(values)}

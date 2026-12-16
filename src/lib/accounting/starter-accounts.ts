@@ -41,7 +41,7 @@ export const STARTER_ACCOUNTS: readonly {
   { code: "4103", name: "Potongan Penjualan", type: "REVENUE", keys: ["KSR_POT", "JUAL_POT", "RJ_POT"] },
   { code: "4104", name: "Pendapatan Biaya Lain", type: "REVENUE", keys: ["JUAL_BIAYA"] },
   { code: "4105", name: "Potongan Pelunasan Hutang", type: "REVENUE", keys: ["HU_POT"] },
-  { code: "4201", name: "Pendapatan Lain-lain", type: "REVENUE", keys: [] },
+  { code: "4201", name: "Pendapatan Lain-lain", type: "REVENUE", keys: ["KSR_BULAT", "JUAL_BULAT"] },
   { code: "5101", name: "Harga Pokok Penjualan", type: "COGS", keys: ["ITEM_HPP"] },
   {
     code: "5201",

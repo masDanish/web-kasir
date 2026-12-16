@@ -180,7 +180,7 @@ export async function loadTaxInvoices(
     ${contains(f.number, sql`d."number"`, sql`d."taxInvoiceNo"`)} ${contains(f.customer, sql`c."code"`, sql`c."name"`)}`;
   const from = sql`FROM "Document" d LEFT JOIN "Customer" c ON c."id" = d."customerId" WHERE ${where}`;
   const [n] = await db.$queryRaw<{ n: number; base: Dec; vat: Dec }[]>`
-    SELECT COUNT(*)::int AS "n", COALESCE(SUM(d."total" - d."tax" - d."otherCost"), 0) AS "base", COALESCE(SUM(d."tax"), 0) AS "vat" ${from}`;
+    SELECT COUNT(*)::int AS "n", COALESCE(SUM(d."total" - d."tax" - d."otherCost" - d."rounding"), 0) AS "base", COALESCE(SUM(d."tax"), 0) AS "vat" ${from}`;
   const ids = await db.$queryRaw<{ id: number }[]>`
     SELECT d."id" ${from} ORDER BY d."date", d."id" LIMIT ${page?.take ?? MAX_TAX_ROWS} OFFSET ${page?.skip ?? 0}`;
   const docs = await db.document.findMany({

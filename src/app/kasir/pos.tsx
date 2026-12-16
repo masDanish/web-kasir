@@ -778,6 +778,12 @@ export function Pos({
                   <dd>{rp(quote.tax)}</dd>
                 </>
               )}
+              {quote && Number(quote.rounding) > 0 && (
+                <>
+                  <dt>Pembulatan</dt>
+                  <dd>{rp(quote.rounding)}</dd>
+                </>
+              )}
             </dl>
             <div className="ipos-pos-total" aria-live="polite">
               <span>Total</span>

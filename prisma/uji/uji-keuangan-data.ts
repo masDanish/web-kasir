@@ -17,6 +17,8 @@ const TAMBAHAN: Record<string, AccountType> = {
   JUAL_POT: "REVENUE",
   JUAL_PAJAK: "LIABILITY",
   JUAL_BIAYA: "REVENUE",
+  JUAL_BULAT: "REVENUE",
+  KSR_BULAT: "REVENUE",
   PO_KAS: "ASSET",
   PO_DP: "ASSET",
   SO_KAS: "ASSET",

@@ -145,7 +145,7 @@ export async function laporanJualTidakCocok(ctx: ReportCtx): Promise<string[]> {
     sama(`${nama}: dibayar`, t.Dibayar, (await akun(`${KODE}_TUNAI`)).add(await besar(ctx, J, "BANK")));
     sama(`${nama}: nilai barang`, t["Nilai barang"], (await akun(...PENDAPATAN, `${KODE}_POT`)).neg().add(t.Poin));
     sama(`${nama}: potongan nota dan poin`, t["Potongan nota"].add(t.Poin), await akun(`${KODE}_POT`));
-    sama(`${nama}: jumlah`, t["Nilai barang"].add(t.Pajak).add(t["Biaya lain"]), t.Total);
+    sama(`${nama}: jumlah`, t["Nilai barang"].add(t.Pajak).add(t["Biaya lain"]).add(t.Pembulatan), t.Total);
     sama(
       `${nama}: rincian = rekap`,
       (await lapor("penjualan", "penjualan-rincian", c)).total["Nilai bersih"],

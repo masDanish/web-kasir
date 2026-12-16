@@ -65,6 +65,7 @@ export async function holdSale(
     canDiscount: ctx.canDiscount,
     taxMode: ctx.taxMode,
     taxRate: ctx.taxRate,
+    round: true,
   });
 
   const head = {
@@ -77,6 +78,7 @@ export async function holdSale(
     tax: cart.tax,
     taxMode: cart.taxMode,
     taxRate: cart.taxRate,
+    rounding: cart.rounding,
     total: cart.total,
     note: input.note,
   };

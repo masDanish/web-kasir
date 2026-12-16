@@ -13,7 +13,12 @@ export async function POST(req: Request) {
   const ctx = await salesContext();
   if (!ctx) return denied();
   try {
-    const raw = (await req.json().catch(() => null)) as { date?: unknown; orderId?: unknown; gudang?: unknown } | null;
+    const raw = (await req.json().catch(() => null)) as {
+      date?: unknown;
+      orderId?: unknown;
+      gudang?: unknown;
+      faktur?: unknown;
+    } | null;
     const at = documentDate(typeof raw?.date === "string" ? raw.date : "", ctx.branch.timezone);
     const int = (v: unknown) =>
       typeof v === "number" && Number.isSafeInteger(v) && v > 0 && v <= 2147483647 ? v : null;
@@ -40,6 +45,7 @@ export async function POST(req: Request) {
       timezone: ctx.branch.timezone,
       at,
       canPrice: true,
+      round: raw?.faktur === true,
       orderLines: order ? new Map(order.lines.map((l) => [l.id, l])) : undefined,
     });
     return reply({
@@ -55,6 +61,7 @@ export async function POST(req: Request) {
       discountText: r.discount,
       tax: r.tax.toFixed(2),
       otherCost: r.otherCost.toFixed(2),
+      rounding: r.rounding.toFixed(2),
       total: r.total.toFixed(2),
       warnings: warehouse ? (await stockWarnings(r, warehouse.id)).warnings : [],
     });

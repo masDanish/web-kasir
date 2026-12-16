@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { ActionForm } from "@/components/action-form";
 import { AppShell } from "@/components/app-shell";
 import { Skeleton } from "@/components/skeleton";
-import { PAGE_SIZES, readGeneral } from "@/lib/core/app-settings";
+import { MAX_ROUND, PAGE_SIZES, readGeneral, STOCK_CHECKS } from "@/lib/core/app-settings";
 import { can, requirePermission } from "@/lib/core/auth";
 import { saveGeneral } from "./actions";
 
@@ -46,6 +46,47 @@ async function Isi() {
         Jatuh tempo penjualan (hari)
         <input name="dueDaysSale" type="number" min={0} max={3650} defaultValue={general.dueDaysSale} />
         <small className="ipos-muted font-normal">Untuk pelanggan yang terminnya 0.</small>
+      </label>
+      <label className="ipos-field">
+        Pembulatan total penjualan (Rp)
+        <input
+          name="roundTo"
+          type="number"
+          min={0}
+          max={MAX_ROUND}
+          list="pilihan-pembulatan"
+          defaultValue={general.roundTo}
+        />
+        <datalist id="pilihan-pembulatan">
+          {[0, 10, 50, 100, 500, 1000].map((n) => (
+            <option key={n} value={n} />
+          ))}
+        </datalist>
+        <small className="ipos-muted font-normal">
+          Total nota kasir dan faktur dibulatkan ke atas ke kelipatan ini, misalnya 100. Isi 0 untuk tidak membulatkan.
+        </small>
+      </label>
+      <label className="ipos-field">
+        Stok saat menjual
+        <select name="stockCheck" defaultValue={general.stockCheck}>
+          {STOCK_CHECKS.map((c) => (
+            <option key={c.value} value={c.value}>
+              {c.label}
+            </option>
+          ))}
+        </select>
+        <small className="ipos-muted font-normal">Barang bernomor seri selalu ditolak bila nomornya tidak ada.</small>
+      </label>
+      <label className="ipos-field">
+        Pengingat jatuh tempo (hari sebelumnya)
+        <input name="remindDays" type="number" min={0} max={365} defaultValue={general.remindDays} />
+        <small className="ipos-muted font-normal">
+          Hutang dan piutang muncul di dashboard sekian hari sebelum jatuh tempo. 0 = sesudah lewat saja.
+        </small>
+      </label>
+      <label className="flex items-center gap-2">
+        <input type="checkbox" name="warnBelowCost" defaultChecked={general.warnBelowCost} />
+        <span>Beri peringatan bila harga jual di bawah harga pokok</span>
       </label>
     </fieldset>
   );

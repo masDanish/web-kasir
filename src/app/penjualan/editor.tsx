@@ -54,6 +54,7 @@ type Quote = {
   discountText: string | null;
   tax: string;
   otherCost: string;
+  rounding: string;
   total: string;
   warnings: string[];
 };
@@ -214,7 +215,7 @@ export function SalesEditor({
           customerId: doc.customer?.id ?? null,
           date: doc.date,
           orderId: order?.id ?? null,
-          ...(invoice && { gudang: doc.warehouseId }),
+          ...(invoice && { faktur: true, gudang: doc.warehouseId }),
           lines: used.map((r) => ({
             itemUnitId: r.itemUnitId,
             qty: readQty(r.qty),
@@ -678,6 +679,12 @@ export function SalesEditor({
               <dt>Biaya lain</dt>
               <dd>{rupiah(q?.otherCost)}</dd>
             </div>
+            {Number(q?.rounding ?? 0) > 0 && (
+              <div>
+                <dt>Pembulatan</dt>
+                <dd>{rupiah(q?.rounding)}</dd>
+              </div>
+            )}
             <div className="ipos-buy-grand">
               <dt>Total</dt>
               <dd>{rupiah(q?.total)}</dd>

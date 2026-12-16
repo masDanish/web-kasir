@@ -3,14 +3,18 @@ import { AlertTriangle, ArrowDownRight, ArrowUpRight, Calculator, Minus, Receipt
 import { AppShell } from "@/components/app-shell";
 import { TableCard } from "@/components/data-table";
 import { Skeleton } from "@/components/skeleton";
-import { requireBranch } from "@/lib/core/auth";
+import { readGeneral } from "@/lib/core/app-settings";
+import { can, requireBranch } from "@/lib/core/auth";
 import { localDate, startOfLocalDay } from "@/lib/core/dates";
 import { prisma } from "@/lib/core/prisma";
 import { openBills } from "@/lib/accounting/settlement";
 import { countLowStock, listLowStock } from "@/lib/stock/stock-report";
 
+type Bill = { id: number; number: string; party: string; days: number; remaining: number };
+
 async function DashboardData() {
-  const { branch } = await requireBranch();
+  const { user, branch } = await requireBranch();
+  const { remindDays } = await readGeneral();
   // batas hari mengikuti zona waktu cabang, bukan jam server
   const DAY = 86_400_000;
   const dayStart = (at: number) => startOfLocalDay(localDate(new Date(at), branch.timezone), branch.timezone)!;
@@ -20,7 +24,9 @@ async function DashboardData() {
   const yesterdayEnd = new Date(start);
   const everywhere = { branchId: branch.id, warehouseId: null, categoryId: null, q: "" };
 
-  const [sales, yesterdaySales, itemCount, lowRows, lowCount, overdue] = await Promise.all([
+  const dueBefore = remindDays === 0 ? start : new Date(start.getTime() + (remindDays + 1) * DAY); // 0 = hanya yang sudah lewat
+  const seesDebt = can(user.role.permissions, "bayarhutang.view");
+  const [sales, yesterdaySales, itemCount, lowRows, lowCount, overdue, debts] = await Promise.all([
     prisma.document.aggregate({
       where: {
         branchId: branch.id,
@@ -44,7 +50,8 @@ async function DashboardData() {
     prisma.item.count({ where: { active: true } }),
     listLowStock(prisma, everywhere, { skip: 0, take: 5 }),
     countLowStock(prisma, everywhere),
-    openBills(prisma, "piutang", { branchId: branch.id, dueBefore: start, take: 5 }),
+    openBills(prisma, "piutang", { branchId: branch.id, dueBefore, take: 5 }),
+    seesDebt ? openBills(prisma, "hutang", { branchId: branch.id, dueBefore, take: 5 }) : [],
   ]);
 
   const todayTotal = Number(sales._sum.total ?? 0);
@@ -56,15 +63,27 @@ async function DashboardData() {
   // daftarnya hanya 5 teratas, jumlahnya dari semua barang
   const lowStock = lowRows.map((r) => ({ id: r.id, name: r.name, stock: Number(r.stock), minimum: Number(r.minimum) }));
 
-  const overdueRows = overdue.map((doc) => ({
-    number: doc.externalNo ?? doc.number,
-    customer: doc.party,
-    days: Math.round((start.getTime() - (doc.dueDate?.getTime() ?? start.getTime())) / DAY),
-    remaining: Number(doc.balance),
-  }));
+  const billRows = (bills: typeof overdue) =>
+    bills.map((doc, i) => ({
+      id: i + 1,
+      number: doc.externalNo ?? doc.number,
+      party: doc.party,
+      days: doc.dueDate ? Math.round((start.getTime() - dayStart(doc.dueDate.getTime()).getTime()) / DAY) : 0,
+      remaining: Number(doc.balance),
+    }));
 
   const rupiah = (value: number) =>
     new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(value);
+  const billColumns = (party: string) => [
+    { header: party, cell: (doc: Bill) => doc.party },
+    { header: "Faktur", cell: (doc: Bill) => doc.number },
+    {
+      header: "Jatuh tempo",
+      cell: (doc: Bill) =>
+        doc.days > 0 ? `lewat ${doc.days} hr` : doc.days === 0 ? "hari ini" : `${-doc.days} hr lagi`,
+    },
+    { header: "Sisa", className: "num", cell: (doc: Bill) => rupiah(doc.remaining) },
+  ];
   const average = transactionCount > 0 ? rupiah(todayTotal / transactionCount) : "—";
 
   return (
@@ -152,15 +171,18 @@ async function DashboardData() {
         />
         <TableCard
           title="Piutang jatuh tempo"
-          rows={overdueRows.map((doc, i) => ({ ...doc, id: i + 1 }))}
+          rows={billRows(overdue)}
           empty="Tidak ada piutang jatuh tempo."
-          columns={[
-            { header: "Pelanggan", cell: (doc) => doc.customer },
-            { header: "Faktur", cell: (doc) => doc.number },
-            { header: "Umur", cell: (doc) => `${doc.days} hr` },
-            { header: "Sisa", className: "num", cell: (doc) => rupiah(doc.remaining) },
-          ]}
+          columns={billColumns("Pelanggan")}
         />
+        {seesDebt && (
+          <TableCard
+            title="Hutang jatuh tempo"
+            rows={billRows(debts)}
+            empty="Tidak ada hutang jatuh tempo."
+            columns={billColumns("Supplier")}
+          />
+        )}
       </div>
     </div>
   );

@@ -12,8 +12,25 @@ export type General = {
   /** jatuh tempo (hari) untuk supplier dan pelanggan yang terminnya 0 */
   dueDaysPurchase: number;
   dueDaysSale: number;
+  /** total nota dibulatkan ke atas ke kelipatan ini; 0 = tanpa pembulatan */
+  roundTo: number;
+  stockCheck: StockCheck;
+  /** beri tahu saat harga jual di bawah harga pokok */
+  warnBelowCost: boolean;
+  /** hutang dan piutang muncul di dashboard sekian hari sebelum jatuh tempo */
+  remindDays: number;
 };
-const days = (v: unknown) => (Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 3650 ? (v as number) : 0);
+export const STOCK_CHECKS = [
+  { value: "WARN", label: "Beri peringatan bila stok kurang" },
+  { value: "MIN", label: "Beri peringatan bila stok menyentuh batas minimum" },
+  { value: "BLOCK", label: "Tolak penjualan bila stok kurang" },
+  { value: "NONE", label: "Tidak diperiksa" },
+] as const;
+export type StockCheck = (typeof STOCK_CHECKS)[number]["value"];
+export const MAX_ROUND = 100_000;
+const whole = (v: unknown, max: number) =>
+  Number.isInteger(v) && (v as number) >= 0 && (v as number) <= max ? (v as number) : 0;
+const days = (v: unknown) => whole(v, 3650);
 
 /** Bentuk yang sah dari isi Setting. Nilai yang rusak kembali ke bawaan, supaya halaman tidak ikut rusak. */
 export function toGeneral(value: unknown): General {
@@ -23,6 +40,10 @@ export function toGeneral(value: unknown): General {
     pageSize: PAGE_SIZES.includes(v.pageSize as number) ? (v.pageSize as number) : DEFAULT_PAGE_SIZE,
     dueDaysPurchase: days(v.dueDaysPurchase),
     dueDaysSale: days(v.dueDaysSale),
+    roundTo: whole(v.roundTo, MAX_ROUND),
+    stockCheck: STOCK_CHECKS.find((c) => c.value === v.stockCheck)?.value ?? "WARN",
+    warnBelowCost: v.warnBelowCost === true,
+    remindDays: whole(v.remindDays, 365),
   };
 }
 
@@ -33,7 +54,12 @@ export async function termOf(
   creditDays: number,
 ): Promise<number> {
   if (creditDays > 0) return creditDays;
-  return toGeneral((await db.setting.findUnique({ where: { key: "umum" } }))?.value)[side];
+  return (await generalOf(db))[side];
+}
+
+/** Pengaturan Umum di dalam transaksi. Halaman memakai readGeneral. */
+export async function generalOf(db: Pick<typeof prisma, "setting">): Promise<General> {
+  return toGeneral((await db.setting.findUnique({ where: { key: "umum" } }))?.value);
 }
 
 /** Dibaca sekali saja untuk setiap halaman yang dibuka. */

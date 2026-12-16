@@ -9,6 +9,7 @@ type Doc = {
   taxRate: Dec;
   tax: Dec;
   otherCost: Dec;
+  rounding: Dec;
   total: Dec;
 };
 
@@ -26,10 +27,12 @@ export function DocTotals({ doc: d, span }: { doc: Doc; span: number }) {
   return (
     <tfoot>
       {row("Subtotal", rp(d.subtotal))}
-      {d.discount && row(`Diskon nota ${d.discount}%`, `-${rp(d.subtotal.sub(beforeTax.sub(d.otherCost)))}`)}
+      {d.discount &&
+        row(`Diskon nota ${d.discount}%`, `-${rp(d.subtotal.sub(beforeTax.sub(d.otherCost).sub(d.rounding)))}`)}
       {d.taxMode !== "NONE" &&
         row(`${d.taxMode === "INCLUDE" ? "Termasuk pajak" : "Pajak"} ${d.taxRate.toString()}%`, rp(d.tax))}
       {!d.otherCost.isZero() && row("Biaya lain", rp(d.otherCost))}
+      {!d.rounding.isZero() && row("Pembulatan", rp(d.rounding))}
       {row(<b>Total</b>, <b>{rp(d.total)}</b>)}
     </tfoot>
   );

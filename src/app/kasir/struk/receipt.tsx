@@ -54,11 +54,14 @@ export function Receipt({
         </div>
       ))}
       <hr />
-      {(Number(d.discount) !== 0 || d.taxMode === "EXCLUDE") && <Row label="Subtotal" value={rp(d.subtotal)} />}
+      {(Number(d.discount) !== 0 || Number(d.rounding) !== 0 || d.taxMode === "EXCLUDE") && (
+        <Row label="Subtotal" value={rp(d.subtotal)} />
+      )}
       {Number(d.discount) !== 0 && (
         <Row label={`Diskon${d.discountText ? ` ${d.discountText}%` : ""}`} value={`-${rp(d.discount)}`} />
       )}
       {d.taxMode === "EXCLUDE" && <Row label={`Pajak ${num(d.taxRate)}%`} value={rp(d.tax)} />}
+      {Number(d.rounding) !== 0 && <Row label="Pembulatan" value={rp(d.rounding)} />}
       <Row label="TOTAL" value={rp(d.total)} strong />
       {d.payments.map((p, i) => (
         <Row key={i} label={p.label} value={rp(p.amount)} />

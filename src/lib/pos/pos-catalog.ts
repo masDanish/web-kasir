@@ -4,7 +4,8 @@ import { commissionText } from "../sales/commission";
 import { searchItems } from "../catalog/item-search";
 import { pricesOfUnit, priceCart, type Cart, type PricedCart } from "./pos-pricing";
 import { stockNeeds } from "../sales/sale-goods";
-import { discountLabel, pickUnitPrice, type TaxMode } from "../catalog/pricing";
+import { discountLabel, pickUnitPrice, splitTotals, type TaxMode } from "../catalog/pricing";
+import { generalOf } from "../core/app-settings";
 import { prisma } from "../core/prisma";
 import { SERIAL_STATUS } from "../stock/serial";
 
@@ -166,6 +167,7 @@ export type Quote = {
   tax: string;
   taxMode: TaxMode;
   taxRate: string;
+  rounding: string;
   total: string;
   warnings: string[];
 };
@@ -181,6 +183,7 @@ export async function quoteCart(
     canDiscount: ctx.canDiscount,
     taxMode: ctx.taxMode,
     taxRate: ctx.taxRate,
+    round: true,
   });
   const { warnings, shortLines } = await stockWarnings(priced, ctx.warehouseId);
   return {
@@ -198,31 +201,73 @@ export async function quoteCart(
     tax: priced.tax.toFixed(2),
     taxMode: priced.taxMode,
     taxRate: priced.taxRate.toString(),
+    rounding: priced.rounding.toFixed(2),
     total: priced.total.toFixed(2),
     warnings,
   };
 }
 
-/** Barang yang stoknya kurang di satu gudang, dengan isi rakitan diurai. Hanya peringatan; penjualan tetap boleh. */
+/**
+ * Barang yang stoknya kurang di satu gudang, dengan isi rakitan diurai, dan harga di bawah harga pokok bila dinyalakan.
+ * Hanya peringatan; yang menolak penjualan (setelan BLOCK) adalah issueGoods.
+ */
 export async function stockWarnings(
-  priced: Pick<PricedCart, "lines">,
+  priced: PricedCart,
   warehouseId: number,
 ): Promise<{ warnings: string[]; shortLines: Set<number> }> {
+  const { stockCheck, warnBelowCost } = await generalOf(prisma);
+  const cheap = warnBelowCost ? await belowCost(priced) : [];
+  if (stockCheck === "NONE") return { warnings: cheap, shortLines: new Set() };
   const needs = (await stockNeeds(prisma, priced)).filter((n) => n.stocked);
   const need = new Map<number, Prisma.Decimal>();
   for (const n of needs) need.set(n.itemId, (need.get(n.itemId) ?? new D(0)).add(n.qty));
   const items = await prisma.item.findMany({
     where: { id: { in: [...need.keys()] } },
-    select: { id: true, code: true, name: true, balances: { where: { warehouseId } } },
+    select: { id: true, code: true, name: true, minStock: true, balances: { where: { warehouseId } } },
   });
   const short = items.filter((i) => need.get(i.id)!.gt(i.balances[0]?.qty ?? 0));
+  const low =
+    stockCheck === "MIN"
+      ? items.filter(
+          (i) =>
+            !short.includes(i) &&
+            i.minStock.gt(0) &&
+            new D(i.balances[0]?.qty ?? 0).sub(need.get(i.id)!).lte(i.minStock),
+        )
+      : [];
   const shortIds = new Set(short.map((i) => i.id));
   const shortLines = new Set(needs.filter((n) => shortIds.has(n.itemId)).map((n) => n.line));
   return {
     shortLines,
-    warnings: short.map(
-      (i) =>
-        `Stok ${i.name} (${i.code}) tersisa ${(i.balances[0]?.qty ?? new D(0)).toString()}, dibutuhkan ${need.get(i.id)!.toString()}.`,
-    ),
+    warnings: [
+      ...short.map(
+        (i) =>
+          `Stok ${i.name} (${i.code}) tersisa ${(i.balances[0]?.qty ?? new D(0)).toString()}, dibutuhkan ${need.get(i.id)!.toString()}.`,
+      ),
+      ...low.map(
+        (i) =>
+          `Stok ${i.name} (${i.code}) tinggal ${new D(i.balances[0]?.qty ?? 0).sub(need.get(i.id)!).toString()} sesudah dijual, batas minimumnya ${i.minStock.toString()}.`,
+      ),
+      ...cheap,
+    ],
   };
+}
+
+/** Baris yang nilainya setelah semua diskon, tanpa pajak, lebih kecil dari harga pokok master. Angka pokoknya tidak disebut. */
+async function belowCost(priced: PricedCart): Promise<string[]> {
+  const items = await prisma.item.findMany({
+    where: { id: { in: priced.lines.map((l) => l.itemId) } },
+    select: { id: true, costPrice: true },
+  });
+  const cost = new Map(items.map((i) => [i.id, i.costPrice]));
+  const values = splitTotals(
+    priced.lines.map((l) => l.net),
+    priced,
+    priced.taxMode,
+  );
+  return priced.lines.flatMap((l, i) =>
+    values[i].goods.lt(cost.get(l.itemId)!.mul(l.baseQty))
+      ? [`Harga jual ${l.name} (${l.code}) di bawah harga pokok.`]
+      : [],
+  );
 }

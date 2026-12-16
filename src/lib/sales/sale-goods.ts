@@ -4,6 +4,7 @@ import { explodeAssembly, type Parts } from "../catalog/assembly";
 import { mappedAccounts, type BranchRef, type JournalLineInput } from "../accounting/journal";
 import { PosError, type PricedCart } from "../pos/pos-pricing";
 import { allocate } from "../catalog/pricing";
+import { generalOf } from "../core/app-settings";
 import { postStockOut } from "../stock/stock";
 import { itemAccounts } from "../stock/stock-journal";
 
@@ -152,6 +153,10 @@ export async function issueGoods(
     where: { id: { in: short.map((d) => d.itemId) } },
     select: { id: true, code: true },
   });
+  if (short.length > 0 && (await generalOf(tx)).stockCheck === "BLOCK")
+    throw new PosError(
+      `Stok tidak cukup: ${codes.map((c) => c.code).join(", ")}. Penjualan ditolak oleh Pengaturan Umum.`,
+    );
   return {
     leaves,
     costOf,
@@ -226,14 +231,16 @@ export async function saleJournalLines(
   cart: PricedCart,
   goods: Issued,
 ): Promise<JournalLineInput[]> {
-  const [discountKey, taxKey] = [`${side}_POT`, `${side}_PAJAK`];
+  const [discountKey, taxKey, roundKey] = [`${side}_POT`, `${side}_PAJAK`, `${side}_BULAT`];
   const map = await mappedAccounts(tx, branchId, [
     ...(cart.discountAmount.isZero() ? [] : [discountKey]),
     ...(cart.tax.isZero() ? [] : [taxKey]),
+    ...(cart.rounding.isZero() ? [] : [roundKey]),
   ]);
   const journal: JournalLineInput[] = [];
   if (!cart.discountAmount.isZero()) journal.push({ accountId: map[discountKey], debit: cart.discountAmount });
   if (!cart.tax.isZero()) journal.push({ accountId: map[taxKey], credit: cart.tax });
+  if (!cart.rounding.isZero()) journal.push({ accountId: map[roundKey], credit: cart.rounding });
   // pajak termasuk harga: dikeluarkan dari pendapatan tiap baris secara proporsional
   const inside = allocate(
     cart.taxMode === "INCLUDE" ? cart.tax : new D(0),

@@ -159,6 +159,7 @@ export async function saveSalesDraft(
     at: date,
     canPrice: ctx.canPrice,
     approved,
+    round: kind.type === "SALE",
     orderLines: orderPrices(extra?.order ?? null),
   });
   const data = {
@@ -174,6 +175,7 @@ export async function saveSalesDraft(
     subtotal: priced.subtotal,
     tax: priced.tax,
     otherCost: priced.otherCost,
+    rounding: priced.rounding,
     total: priced.total,
     lines: {
       create: priced.lines.map((l, i) => ({
@@ -243,6 +245,7 @@ export async function previewSalesDraft(db: Tx, timezone: string, doc: SalesDoc,
       timezone,
       at: doc.date,
       canPrice: true,
+      round: doc.type === "SALE",
       orderLines: orderPrices(order),
     });
     if (!priced.total.eq(doc.total))
@@ -283,6 +286,7 @@ export async function settleSalesDraft(
     timezone: ctx.branch.timezone,
     at: doc.date,
     canPrice: true,
+    round: kind.type === "SALE",
     orderLines: orderPrices(order),
   });
   doc.lines.forEach((l, i) => {
@@ -298,8 +302,11 @@ export async function settleSalesDraft(
   }
   const netTotal = netTotals(priced);
   // potongan grup per faktur diberikan otomatis, jadi baru tersimpan di sini
-  if (priced.discount !== doc.discount)
-    await tx.document.update({ where: { id: doc.id }, data: { discount: priced.discount } });
+  if (priced.discount !== doc.discount || !priced.rounding.eq(doc.rounding))
+    await tx.document.update({
+      where: { id: doc.id },
+      data: { discount: priced.discount, rounding: priced.rounding },
+    });
   for (const [i, l] of priced.lines.entries()) {
     await tx.documentLine.update({
       where: { id: doc.lines[i].id },

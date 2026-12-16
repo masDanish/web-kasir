@@ -166,13 +166,18 @@ export type TotalsInput = {
   otherCost?: Num;
   taxMode: TaxMode;
   taxRate: Num; // persen
+  roundTo?: number; // total dibulatkan ke atas ke kelipatan ini; 0 = tidak
 };
-export type Totals = { subtotal: Dec; discountAmount: Dec; tax: Dec; total: Dec };
+export type Totals = { subtotal: Dec; discountAmount: Dec; tax: Dec; rounding: Dec; total: Dec };
+
+/** Tambahan supaya total menjadi kelipatan roundTo. Dibulatkan ke atas, seperti di iPOS 4.0.9.0. */
+export const roundingOf = (total: Dec, roundTo = 0): Dec =>
+  roundTo > 0 ? total.div(roundTo).toDecimalPlaces(0, D.ROUND_CEIL).mul(roundTo).sub(total) : new D(0);
 
 /**
  * Total nota. Pajak dihitung dari nilai setelah diskon nota (biaya lain tidak kena pajak).
  * EXCLUDE: pajak ditambahkan. INCLUDE: total tetap, pajak hanya dipisahkan dari dalamnya.
- * Tanpa pembulatan total (belum diverifikasi di iPOS).
+ * Pembulatan total hanya bila roundTo diisi (Pengaturan Umum), dan tercatat terpisah di rounding.
  */
 export function computeTotals(input: TotalsInput): Totals {
   const subtotal = input.nets.reduce<Dec>((s, n) => s.add(new D(n)), new D(0));
@@ -183,7 +188,9 @@ export function computeTotals(input: TotalsInput): Totals {
   if (input.taxMode === "EXCLUDE") tax = roundMoney(base.mul(rate).div(100));
   if (input.taxMode === "INCLUDE") tax = roundMoney(base.mul(rate).div(rate.add(100)));
   const withTax = input.taxMode === "EXCLUDE" ? base.add(tax) : base;
-  return { subtotal, discountAmount: subtotal.sub(base), tax, total: withTax.add(new D(input.otherCost ?? 0)) };
+  const total = withTax.add(new D(input.otherCost ?? 0));
+  const rounding = roundingOf(total, input.roundTo);
+  return { subtotal, discountAmount: subtotal.sub(base), tax, rounding, total: total.add(rounding) };
 }
 
 /** Uraikan total nota ke tiap baris: goods = nilai setelah diskon nota tanpa pajak, tax = bagian pajaknya. Tepat sampai sen. */
@@ -194,7 +201,7 @@ export function splitTotals(nets: Dec[], totals: Totals, taxMode: TaxMode): { go
   return bases.map((b, i) => ({ goods: taxMode === "INCLUDE" ? b.sub(taxes[i]) : b, tax: taxes[i] }));
 }
 
-/** DocumentLine.netTotal tiap baris. Jumlahnya selalu = total - pajak - biaya lain. */
+/** DocumentLine.netTotal tiap baris. Jumlahnya selalu = total - pajak - biaya lain - pembulatan. */
 export const netTotals = (priced: Totals & { taxMode: TaxMode; lines: { net: Dec }[] }): Dec[] =>
   splitTotals(
     priced.lines.map((l) => l.net),

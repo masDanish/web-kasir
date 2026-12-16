@@ -1,5 +1,6 @@
 // Harga keranjang kasir. Browser hanya mengirim satuan dan jumlah; harga, promo, dan diskon otomatis selalu dibaca
 // dari database di sini. Diskon manual hanya untuk penjualan back office (`canDiscount`), layar kasir selalu ditolak.
+import { generalOf } from "../core/app-settings";
 import { Prisma } from "../../generated/prisma/client";
 import { checkDiscount } from "../catalog/discount";
 import { baseUnitOf } from "../catalog/item";
@@ -119,6 +120,8 @@ export async function priceCart(
     taxMode?: TaxMode;
     taxRate?: Prisma.Decimal | string;
     otherCost?: string;
+    /** true = total dibulatkan menurut Pengaturan Umum (nota kasir dan faktur, bukan pesanan atau retur) */
+    round?: boolean;
     /** false = potongan grup per faktur tidak diberikan otomatis, misalnya faktur dari pesanan yang harganya sudah terkunci */
     groupInvoiceDiscount?: boolean;
   },
@@ -223,6 +226,7 @@ export async function priceCart(
     otherCost: ctx.otherCost,
     taxMode,
     taxRate,
+    roundTo: ctx.round ? (await generalOf(db)).roundTo : 0,
   });
   return { ...totals, customerId: cart.customerId, discount: invoiceDiscount, taxMode, taxRate, lines };
 }

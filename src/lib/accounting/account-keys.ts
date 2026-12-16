@@ -18,6 +18,7 @@ export const ACCOUNT_KEYS: AccountKey[] = [
   k("Penjualan", "JUAL_PAJAK", "Pajak"),
   k("Penjualan", "JUAL_BIAYA", "Biaya lain"),
   k("Penjualan", "JUAL_KOMISI", "Komisi"),
+  k("Penjualan", "JUAL_BULAT", "Pembulatan total"),
 
   k("Kasir", "KSR_TUNAI", "Tunai"),
   k("Kasir", "KSR_KREDIT", "Kredit (piutang)"),
@@ -27,6 +28,7 @@ export const ACCOUNT_KEYS: AccountKey[] = [
   k("Kasir", "KSR_PAJAK", "Pajak"),
   k("Kasir", "KSR_BIAYA", "Biaya lain"),
   k("Kasir", "KSR_KOMISI", "Komisi"),
+  k("Kasir", "KSR_BULAT", "Pembulatan total"),
 
   k("Retur beli", "RB_TUNAI", "Tunai"),
   k("Retur beli", "RB_KREDIT", "Kredit (hutang)"),
@@ -43,10 +45,10 @@ export const ACCOUNT_KEYS: AccountKey[] = [
 
   k("Pesanan beli dan jual", "PO_KAS", "Kas pesanan beli"),
   k("Pesanan beli dan jual", "PO_DP", "Uang muka pesanan beli"),
-  k("Pesanan beli dan jual", "BLPO_DP", "Belum jelas (BLPO_DP), cocokkan dengan iPOS"),
+  k("Pesanan beli dan jual", "BLPO_DP", "Uang muka pesanan di pembelian (belum dipakai)"),
   k("Pesanan beli dan jual", "SO_KAS", "Kas pesanan jual"),
   k("Pesanan beli dan jual", "SO_DP", "Uang muka pesanan jual"),
-  k("Pesanan beli dan jual", "JLSO_DP", "Belum jelas (JLSO_DP), cocokkan dengan iPOS"),
+  k("Pesanan beli dan jual", "JLSO_DP", "Uang muka pesanan di penjualan (belum dipakai)"),
 
   k("Item dan stok", "ITEM_PERS", "Persediaan (bawaan item baru)"),
   k("Item dan stok", "ITEM_HPP", "HPP (bawaan item baru)"),
@@ -76,5 +78,5 @@ export const ACCOUNT_KEYS: AccountKey[] = [
   k("Belum jelas (cocokkan dengan iPOS)", "RKI_KREDIT", "RKI_KREDIT"),
   k("Belum jelas (cocokkan dengan iPOS)", "RKI_PAJAK", "RKI_PAJAK"),
   k("Belum jelas (cocokkan dengan iPOS)", "RKI_BIAYA", "RKI_BIAYA"),
-  k("Belum jelas (cocokkan dengan iPOS)", "BIAYA_POTONG", "BIAYA_POTONG"),
+  k("Belum jelas (cocokkan dengan iPOS)", "BIAYA_POTONG", "Biaya lain diambil dari (belum dipakai)"),
 ];

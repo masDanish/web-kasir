@@ -127,7 +127,7 @@ async function Isi({ params }: { params: Params }) {
                     <td colSpan={4} className="text-right">
                       Diskon nota {d.discount}%
                     </td>
-                    <td className="text-right">-{rp(d.subtotal.sub(beforeTax))}</td>
+                    <td className="text-right">-{rp(d.subtotal.sub(beforeTax.sub(d.rounding)))}</td>
                   </tr>
                 )}
                 {d.taxMode !== "NONE" && (
@@ -136,6 +136,14 @@ async function Isi({ params }: { params: Params }) {
                       {d.taxMode === "INCLUDE" ? "Termasuk pajak" : "Pajak"} {d.taxRate.toString()}%
                     </td>
                     <td className="text-right">{rp(d.tax)}</td>
+                  </tr>
+                )}
+                {!d.rounding.isZero() && (
+                  <tr>
+                    <td colSpan={4} className="text-right">
+                      Pembulatan
+                    </td>
+                    <td className="text-right">{rp(d.rounding)}</td>
                   </tr>
                 )}
                 <tr>

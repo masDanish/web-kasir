@@ -53,8 +53,11 @@ export type CommissionLine = { qty: Dec; net: Dec; salesCommission: Dec };
 type SoldCommissionLine = CommissionLine & { goods: Dec; returnedQty: Dec };
 
 /** Nilai barang tanpa pajak dan biaya lain, dasar hitungan poin. */
-export const goodsValue = (t: { total: Dec; tax: Dec; otherCost?: Dec }): Dec =>
-  t.total.sub(t.tax).sub(t.otherCost ?? 0);
+export const goodsValue = (t: { total: Dec; tax: Dec; otherCost?: Dec; rounding?: Dec }): Dec =>
+  t.total
+    .sub(t.tax)
+    .sub(t.otherCost ?? 0)
+    .sub(t.rounding ?? 0);
 
 const paidLines = <T extends CommissionLine>(lines: T[]) => lines.filter((l) => l.net.gt(0));
 

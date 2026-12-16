@@ -210,6 +210,7 @@ export async function postSale(
     canDiscount: ctx.canDiscount,
     taxMode: ctx.taxMode,
     taxRate: ctx.taxRate,
+    round: true,
   });
   if (!cart.total.eq(input.expectedTotal)) {
     throw new PosError(
@@ -254,6 +255,7 @@ export async function postSale(
     subtotal: cart.subtotal,
     discount: cart.discount,
     tax: cart.tax,
+    rounding: cart.rounding,
     total: cart.total,
     taxMode: cart.taxMode,
     taxRate: cart.taxRate,

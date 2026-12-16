@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import type { Result } from "@/components/action-form";
-import { PAGE_SIZES } from "@/lib/core/app-settings";
+import { MAX_ROUND, PAGE_SIZES, STOCK_CHECKS, type General } from "@/lib/core/app-settings";
 import { requirePermission } from "@/lib/core/auth";
 import { prisma } from "@/lib/core/prisma";
 
@@ -18,7 +18,43 @@ export async function saveGeneral(_prev: Result, form: FormData): Promise<Result
   if (days.some((d) => !/^\d{1,4}$/.test(d) || Number(d) > 3650))
     return { ok: false, message: "Jatuh tempo bawaan 0 sampai 3650 hari." };
 
-  const value = { appName, pageSize, dueDaysPurchase: Number(days[0]), dueDaysSale: Number(days[1]) };
+  const number = (key: string, max: number) => {
+    const t = String(form.get(key) || "0").trim();
+    return /^\d{1,6}$/.test(t) && Number(t) <= max ? Number(t) : null;
+  };
+  const roundTo = number("roundTo", MAX_ROUND);
+  if (roundTo === null)
+    return { ok: false, message: `Pembulatan 0 sampai ${MAX_ROUND.toLocaleString("id-ID")}, tanpa titik.` };
+  const remindDays = number("remindDays", 365);
+  if (remindDays === null) return { ok: false, message: "Pengingat jatuh tempo 0 sampai 365 hari." };
+  const stockCheck = STOCK_CHECKS.find((c) => c.value === form.get("stockCheck"))?.value;
+  if (!stockCheck) return { ok: false, message: "Pilih cara memeriksa stok." };
+  if (roundTo > 0) {
+    // tanpa akunnya, semua penjualan yang dibulatkan akan ditolak
+    const missing = await prisma.branch.findMany({
+      where: {
+        active: true,
+        OR: ["KSR_BULAT", "JUAL_BULAT"].map((key) => ({ accountMappings: { none: { key } } })),
+      },
+      select: { name: true },
+    });
+    if (missing.length > 0)
+      return {
+        ok: false,
+        message: `Isi dulu akun Pembulatan total (bagian Penjualan dan Kasir) di Setting Perkiraan cabang ${missing.map((b) => b.name).join(", ")}.`,
+      };
+  }
+
+  const value: General = {
+    appName,
+    pageSize,
+    dueDaysPurchase: Number(days[0]),
+    dueDaysSale: Number(days[1]),
+    roundTo,
+    stockCheck,
+    warnBelowCost: form.get("warnBelowCost") === "on",
+    remindDays,
+  };
   await prisma.setting.upsert({ where: { key: "umum" }, update: { value }, create: { key: "umum", value } });
   revalidatePath("/", "layout");
   return { ok: true, message: "Tersimpan." };

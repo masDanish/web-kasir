@@ -1,5 +1,6 @@
 // Data uji bersama untuk test-persediaan.ts dan test-persediaan-acak.ts: dua cabang lengkap dengan akun, gudang, dan barang.
 import { Prisma } from "../../src/generated/prisma/client";
+import { toGeneral, type General } from "../../src/lib/core/app-settings";
 import { prisma } from "../../src/lib/core/prisma";
 import { savePointRule, type PointRule } from "../../src/lib/points/points";
 import type { StockCtx } from "../../src/lib/stock/stock-doc";
@@ -218,6 +219,19 @@ export const denganPoin = <T>(rule: PointRule, fn: (t: Tx) => Promise<T>): Promi
     const where = { key: "poin" };
     const old = await t.setting.findUnique({ where });
     await savePointRule(t, rule);
+    const hasil = await fn(t);
+    if (old) await t.setting.update({ where, data: { value: old.value as Prisma.InputJsonValue } });
+    else await t.setting.delete({ where });
+    return hasil;
+  });
+
+/** Seperti denganPoin, untuk Pengaturan Umum: hanya isian yang disebut yang diganti selama transaksi ini. */
+export const denganUmum = <T>(ubah: Partial<General>, fn: (t: Tx) => Promise<T>): Promise<T> =>
+  tx(async (t) => {
+    const where = { key: "umum" };
+    const old = await t.setting.findUnique({ where });
+    const value = { ...toGeneral(old?.value), ...ubah };
+    await t.setting.upsert({ where, update: { value }, create: { key: "umum", value } });
     const hasil = await fn(t);
     if (old) await t.setting.update({ where, data: { value: old.value as Prisma.InputJsonValue } });
     else await t.setting.delete({ where });

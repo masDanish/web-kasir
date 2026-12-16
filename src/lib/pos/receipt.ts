@@ -32,6 +32,7 @@ export type ReceiptData = {
   taxMode: TaxMode;
   taxRate: string;
   tax: string;
+  rounding: string;
   total: string;
   payments: { label: string; amount: string }[]; // tunai = uang yang diterima
   change: string;
@@ -112,11 +113,12 @@ export async function loadReceipt(
       serials: l.serialNos,
     })),
     subtotal: d.subtotal.toFixed(2),
-    discount: d.subtotal.sub(beforeTax).toFixed(2),
+    discount: d.subtotal.sub(beforeTax.sub(d.rounding)).toFixed(2),
     discountText: d.discount,
     taxMode: d.taxMode,
     taxRate: d.taxRate.toString(),
     tax: d.tax.toFixed(2),
+    rounding: d.rounding.toFixed(2),
     total: d.total.toFixed(2),
     payments: paid.map((p) => ({
       label: [METHOD_LABEL[p.method], p.bank?.name ?? p.eMoney?.name].filter(Boolean).join(" "),
@@ -171,6 +173,7 @@ export function sampleReceipt(
     taxMode: tax.mode,
     taxRate: rate.toString(),
     tax: value.toFixed(2),
+    rounding: "0.00",
     total: total.toFixed(2),
     payments: [{ label: "Tunai", amount: "100000.00" }],
     change: new D(100000).sub(total).toFixed(2),

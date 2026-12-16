@@ -105,7 +105,14 @@ function checkRight(input: SalesPricingInput, approved: Approved | undefined) {
 export async function priceSale(
   db: Db,
   input: SalesPricingInput,
-  ctx: { timezone: string; at: Date; canPrice: boolean; approved?: Approved; orderLines?: Map<number, OrderPrice> },
+  ctx: {
+    timezone: string;
+    at: Date;
+    canPrice: boolean;
+    approved?: Approved;
+    orderLines?: Map<number, OrderPrice>;
+    round?: boolean;
+  },
 ): Promise<PricedSale> {
   if (!ctx.canPrice) checkRight(input, ctx.approved);
   const lines = input.lines.map((l, i) => {
@@ -136,6 +143,7 @@ export async function priceSale(
       taxMode: input.taxMode,
       taxRate: input.taxRate,
       otherCost: input.otherCost,
+      round: ctx.round,
       groupInvoiceDiscount: !ctx.orderLines, // faktur dari pesanan memakai diskon nota pesanannya
     },
   );

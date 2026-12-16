@@ -37,7 +37,7 @@ async function Isi({ params }: { params: Params }) {
           <Info>
             <Fact label="Pelanggan">{d.customer?.name ?? "Umum"}</Fact>
             <Fact label="Tanggal">{tanggal(d.date, branch.timezone)}</Fact>
-            <Fact label="DPP">{rp(d.total.sub(d.tax).sub(d.otherCost))}</Fact>
+            <Fact label="DPP">{rp(d.total.sub(d.tax).sub(d.otherCost).sub(d.rounding))}</Fact>
             <Fact label="PPN">{rp(d.tax)}</Fact>
           </Info>
           <ActionForm key={`${d.taxInvoiceNo}-${d.taxCode}`} action={simpanNomorPajak} label="Simpan">
