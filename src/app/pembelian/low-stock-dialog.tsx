@@ -88,14 +88,13 @@ export function LowStockDialog({
           )}
         </div>
         <div className="ipos-table-wrap ipos-table-scroll" style={{ maxHeight: "45vh", overflowY: "auto" }}>
-          <table className="ipos-table" aria-label="Barang di stok minimum">
+          <table className="ipos-table" style={{ minWidth: 0 }} aria-label="Barang di stok minimum">
             <thead>
               <tr>
                 <th>Pilih</th>
                 <th>Item</th>
                 <th className="text-right">Stok</th>
                 <th className="text-right">Minimum</th>
-                <th>Supplier</th>
               </tr>
             </thead>
             <tbody>
@@ -110,13 +109,16 @@ export function LowStockDialog({
                     />
                   </td>
                   <td>
-                    {r.item.name} <small className="ipos-muted block">{r.item.code}</small>
+                    {r.item.name}{" "}
+                    <small className="ipos-muted block">
+                      {r.item.code}
+                      {r.supplier && ` · ${r.supplier}`}
+                    </small>
                   </td>
                   <td className="num">{angka(r.stock)}</td>
                   <td className="num">
                     {angka(r.minimum)} {r.unit}
                   </td>
-                  <td>{r.supplier ?? "-"}</td>
                 </tr>
               ))}
             </tbody>

@@ -36,38 +36,40 @@ export function PriceDialog({ item, onClose }: { item: { id: number; name: strin
         {!rows && !error && <p className="ipos-muted">Memuat...</p>}
         {rows && (
           <ActionForm action={save} label="Simpan harga jual">
-            <table className="ipos-table" aria-label="Harga jual">
-              <thead>
-                <tr>
-                  <th>Satuan</th>
-                  <th>Berlaku untuk</th>
-                  <th className="text-right">Harga pokok</th>
-                  <th className="text-right">Harga jual (Rp)</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((r, i) => (
-                  <tr key={r.key}>
-                    <td>{r.unit}</td>
-                    <td>{r.label}</td>
-                    <td className="num">{rupiah(r.cost)}</td>
-                    <td className="num">
-                      <input type="hidden" name={`o:${r.key}`} value={r.price} />
-                      <input
-                        name={`p:${r.key}`}
-                        type="number"
-                        step="0.01"
-                        min={0}
-                        defaultValue={r.price}
-                        autoFocus={i === 0}
-                        className="ipos-input w-36 text-right"
-                        aria-label={`Harga jual ${r.unit} ${r.label}`}
-                      />
-                    </td>
+            <div className="ipos-table-wrap ipos-table-scroll">
+              <table className="ipos-table" style={{ minWidth: 0 }} aria-label="Harga jual">
+                <thead>
+                  <tr>
+                    <th>Satuan</th>
+                    <th>Berlaku untuk</th>
+                    <th className="text-right">Harga pokok</th>
+                    <th className="text-right">Harga jual (Rp)</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {rows.map((r, i) => (
+                    <tr key={r.key}>
+                      <td>{r.unit}</td>
+                      <td>{r.label}</td>
+                      <td className="num">{rupiah(r.cost)}</td>
+                      <td className="num">
+                        <input type="hidden" name={`o:${r.key}`} value={r.price} />
+                        <input
+                          name={`p:${r.key}`}
+                          type="number"
+                          step="0.01"
+                          min={0}
+                          defaultValue={r.price}
+                          autoFocus={i === 0}
+                          className="ipos-input w-36 text-right"
+                          aria-label={`Harga jual ${r.unit} ${r.label}`}
+                        />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </ActionForm>
         )}
         <button type="button" className="ipos-btn self-end" onClick={onClose}>

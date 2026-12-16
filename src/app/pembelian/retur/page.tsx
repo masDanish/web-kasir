@@ -80,27 +80,29 @@ async function Isi({ searchParams }: { searchParams: SP }) {
               <th>Supplier</th>
               <th>Faktur</th>
               <th className="text-right">Total (Rp)</th>
-              <th>Catatan</th>
-              <th>Dibuat oleh</th>
               <th>Status</th>
               <th>Aksi</th>
             </tr>
           </thead>
           <tbody>
             {rows.length === 0 ? (
-              <EmptyRow span={9} filtered={!!q || list.active}>
+              <EmptyRow span={7} filtered={!!q || list.active}>
                 {q || list.active ? "Tidak ada retur yang cocok." : "Belum ada retur pembelian."}
               </EmptyRow>
             ) : (
               rows.map((d) => (
                 <tr key={d.id}>
-                  <td>{d.number}</td>
+                  <td>
+                    {d.number}
+                    <small className="ipos-muted block">oleh {d.user.username}</small>
+                  </td>
                   <td>{tanggal(d.date, branch.timezone)}</td>
-                  <td>{d.supplier?.name ?? "-"}</td>
+                  <td>
+                    {d.supplier?.name ?? "-"}
+                    {d.note && <small className="ipos-muted block">{d.note}</small>}
+                  </td>
                   <td>{d.source?.number ?? "Tanpa faktur"}</td>
                   <td className="num">{rp(d.total)}</td>
-                  <td>{d.note ?? "-"}</td>
-                  <td>{d.user.username}</td>
                   <td>
                     <StatusBadge active={d.status === "POSTED"} activeLabel="Terposting" inactiveLabel="Dibatalkan" />
                   </td>

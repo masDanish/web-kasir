@@ -108,15 +108,13 @@ async function Isi({ searchParams }: { searchParams: SP }) {
               <th className="text-right">Total (Rp)</th>
               <th className="text-right">Sisa hutang (Rp)</th>
               <th>Jatuh tempo</th>
-              <th>Catatan</th>
-              <th>Dibuat oleh</th>
               <th>Status</th>
               <th>Aksi</th>
             </tr>
           </thead>
           <tbody>
             {rows.length === 0 ? (
-              <EmptyRow span={10} filtered={!!(q || status || list.active)}>
+              <EmptyRow span={8} filtered={!!(q || status || list.active)}>
                 {q || status || list.active ? "Tidak ada faktur yang cocok." : "Belum ada faktur pembelian."}
               </EmptyRow>
             ) : (
@@ -124,14 +122,18 @@ async function Isi({ searchParams }: { searchParams: SP }) {
                 const { balance } = payableFrom(d);
                 return (
                   <tr key={d.id}>
-                    <td>{d.number}</td>
+                    <td>
+                      {d.number}
+                      <small className="ipos-muted block">oleh {d.user.username}</small>
+                    </td>
                     <td>{tanggal(d.date, branch.timezone)}</td>
-                    <td>{d.supplier?.name ?? "-"}</td>
+                    <td>
+                      {d.supplier?.name ?? "-"}
+                      {d.note && <small className="ipos-muted block">{d.note}</small>}
+                    </td>
                     <td className="num">{rp(d.total)}</td>
                     <td className="num">{d.status === "POSTED" ? rp(balance) : "-"}</td>
                     <td>{balance.gt(0) && d.dueDate ? tanggal(d.dueDate, branch.timezone) : "-"}</td>
-                    <td>{d.note ?? "-"}</td>
-                    <td>{d.user.username}</td>
                     <td>
                       <InvoiceBadge status={d.status} balance={balance} />
                     </td>

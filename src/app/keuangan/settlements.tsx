@@ -105,29 +105,31 @@ export async function SettlementList({ side, searchParams }: { side: Side; searc
               <th className="text-right">Faktur</th>
               <th className="text-right">{t.paid} (Rp)</th>
               <th className="text-right">Potongan (Rp)</th>
-              <th>Catatan</th>
-              <th>Dicatat oleh</th>
               <th>Status</th>
               <th>Aksi</th>
             </tr>
           </thead>
           <tbody>
             {rows.length === 0 ? (
-              <EmptyRow span={11} filtered={!!q || list.active}>
+              <EmptyRow span={9} filtered={!!q || list.active}>
                 {q || list.active ? "Tidak ada pembayaran yang cocok." : "Belum ada pembayaran."}
               </EmptyRow>
             ) : (
               rows.map((p) => (
                 <tr key={p.id}>
-                  <td>{p.number}</td>
+                  <td>
+                    {p.number}
+                    <small className="ipos-muted block">oleh {p.user.username}</small>
+                  </td>
                   <td>{tanggal(p.date, branch.timezone)}</td>
-                  <td>{(p.supplier ?? p.customer)?.name}</td>
+                  <td>
+                    {(p.supplier ?? p.customer)?.name}
+                    {p.note && <small className="ipos-muted block">{p.note}</small>}
+                  </td>
                   <td>{methodText(p)}</td>
                   <td className="num">{p.allocations.length}</td>
                   <td className="num">{rp(p.amount)}</td>
                   <td className="num">{rp(p.allocations.reduce((s, a) => s.add(a.discount), zero))}</td>
-                  <td>{p.note ?? "-"}</td>
-                  <td>{p.user.username}</td>
                   <td>
                     <DocStatus ok={!p.reversedBy} />
                   </td>

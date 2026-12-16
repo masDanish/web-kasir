@@ -109,29 +109,31 @@ async function Isi({ searchParams }: { searchParams: SP }) {
               <th className="text-right">Dipesan</th>
               <th className="text-right">Diterima</th>
               <th className="text-right">Total (Rp)</th>
-              <th>Catatan</th>
-              <th>Dibuat oleh</th>
               <th>Status</th>
               <th>Aksi</th>
             </tr>
           </thead>
           <tbody>
             {rows.length === 0 ? (
-              <EmptyRow span={11} filtered={!!(q || status || list.active)}>
+              <EmptyRow span={9} filtered={!!(q || status || list.active)}>
                 {q || status || list.active ? "Tidak ada pesanan yang cocok." : "Belum ada pesanan pembelian."}
               </EmptyRow>
             ) : (
               rows.map((d) => (
                 <tr key={d.id}>
-                  <td>{d.number}</td>
+                  <td>
+                    {d.number}
+                    <small className="ipos-muted block">oleh {d.user.username}</small>
+                  </td>
                   <td>{tanggal(d.date, branch.timezone)}</td>
                   <td>{d.deliveryDate ? tanggal(d.deliveryDate, branch.timezone) : "-"}</td>
-                  <td>{d.supplier?.name ?? "-"}</td>
+                  <td>
+                    {d.supplier?.name ?? "-"}
+                    {d.note && <small className="ipos-muted block">{d.note}</small>}
+                  </td>
                   <td className="num">{jumlah(sumOf(d.lines.map((l) => l.qty)))}</td>
                   <td className="num">{jumlah(sumOf(d.lines.map((l) => l.fulfilledQty)))}</td>
                   <td className="num">{rp(d.total)}</td>
-                  <td>{d.note ?? "-"}</td>
-                  <td>{d.user.username}</td>
                   <td>
                     <OrderBadge state={orderState(d)} />
                   </td>
