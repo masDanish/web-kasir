@@ -1,6 +1,6 @@
 # Matriks fitur
 
-Keadaan per 15 Desember 2026. Nomornya mengikuti daftar 68 butir dari Modul 1 sampai 12. Butir yang disebut di beberapa modul (gambar item, Multi Diskon, 4 Sales, Jurnal) dihitung sekali.
+Keadaan per 16 Desember 2026. Nomornya mengikuti daftar 68 butir dari Modul 1 sampai 12. Butir yang disebut di beberapa modul (gambar item, Multi Diskon, 4 Sales, Jurnal) dihitung sekali.
 
 - **Selesai**: bisa diperagakan dari layar menurut aturan yang dipakai proyek ini.
 - **Sebagian**: ada bagian yang belum berjalan atau belum bisa dibuktikan; alasannya di kolom catatan.
@@ -70,11 +70,11 @@ Kolom peragaan menunjuk naskah dan bagiannya, misalnya `beli 3` = `docs/peragaan
 
 | No | Butir | Menu | Data | Status | Peragaan | Catatan |
 | ---: | --- | --- | --- | --- | --- | --- |
-| 29 | Pesanan Jual/Penawaran | Pesanan Penjualan | Document | Selesai | `jual 1, 2` | Bisa dicetak |
+| 29 | Pesanan Jual/Penawaran | Pesanan Penjualan | Document | Selesai | `jual 1, 2` | Bisa dicetak; tanggal kirim |
 | 30 | DP Pesanan Jual | Rincian pesanan penjualan | Payment, DepositUsage | Selesai | `jual 3` |  |
-| 31 | Penjualan Back Office | Faktur Penjualan | Document | Selesai | `jual 4, 5` | Bisa dicetak, dengan terbilang dan sisa tagihan |
+| 31 | Penjualan Back Office | Faktur Penjualan | Document | Selesai | `jual 4, 5` | Bisa dicetak, dengan terbilang dan sisa tagihan; bayar campuran; faktur pajak dan ekspor Coretax |
 | 32 | History Harga Jual | History Harga Jual | DocumentLine | Selesai | `jual 7` |  |
-| 33 | Retur Jual | Retur Penjualan | Document, ReturnOffset | Selesai | `jual 6` | Bisa dicetak |
+| 33 | Retur Jual | Retur Penjualan | Document, ReturnOffset | Selesai | `jual 6` | Bisa dicetak; dari faktur atau tanpa faktur |
 
 ## Persediaan (Modul 8)
 
@@ -82,7 +82,7 @@ Kolom peragaan menunjuk naskah dan bagiannya, misalnya `beli 3` = `docs/peragaan
 | ---: | --- | --- | --- | --- | --- | --- |
 | 34 | Item Masuk | Item Masuk | StockDocument | Selesai | `stok 1` | Bisa dicetak |
 | 35 | Item Keluar | Item Keluar | StockDocument | Selesai | `stok 2` | Bisa dicetak |
-| 36 | Opname | Stok Opname | StockDocument | Selesai | `stok 5` | Lembar hitung kosong dan hasil bisa dicetak |
+| 36 | Opname | Stok Opname | StockDocument | Selesai | `stok 5` | Lembar hitung kosong dan hasil bisa dicetak; bisa diisi dari Excel |
 | 37 | Transfer Gudang | Transfer Gudang | StockDocument, StockLayer | Selesai | `stok 3, 4` | Bisa dicetak, dengan kolom periksa |
 | 38 | Stok Minimum | Stok Minimum | Item, StockBalance | Selesai | `stok 6` |  |
 | 39 | Kontrol Mutasi | Mutasi Stok | StockMovement | Selesai | `stok 7` |  |
@@ -131,10 +131,10 @@ Kolom peragaan menunjuk naskah dan bagiannya, misalnya `beli 3` = `docs/peragaan
 | ---: | --- | --- | --- | --- | --- | --- |
 | 63 | Pengaturan Umum dan Background | Pengaturan Umum, Tema & Background | Setting, AppImage | Selesai | `util 1` |  |
 | 64 | Tema Window | Tema & Background | Setting | Selesai | `util 1` |  |
-| 65 | Import Excel | Import Excel | ImportBatch | Selesai | `util 2` |  |
+| 65 | Import Excel | Import Excel | ImportBatch | Selesai | `util 2` | Item, supplier, dan pelanggan juga bisa diekspor |
 | 66 | Import iPos 3.x | Import iPos 3.x | ImportBatch | **Sebagian** | `util 3` | Lewat ekspor Excel; belum teruji dengan berkas asli |
 | 67 | Backup dan Restore | Backup & Restore | berkas .wkb | Selesai | `util 4` |  |
-| 68 | Pengaturan database | Pengaturan Database | database PostgreSQL | Selesai | `util 5` | Diartikan satu data usaha lengkap; perlu dipastikan ke pembimbing |
+| 68 | Pengaturan database | Pengaturan Database | database PostgreSQL | Selesai | `util 5` | Diartikan satu data usaha lengkap, sama dengan di iPOS; ada Kosongkan Data |
 
 ## Ringkasan
 
@@ -145,4 +145,4 @@ Kolom peragaan menunjuk naskah dan bagiannya, misalnya `beli 3` = `docs/peragaan
 | Belum | 0 |
 | **Jumlah** | **68** |
 
-Aturan yang belum dicocokkan dengan iPOS dicatat di `docs/keterbatasan.md`.
+Aturan yang belum dicocokkan dengan iPOS dicatat di `docs/keterbatasan.md`. Perbandingan tiap menu: `banding-ipos-master.md`, `banding-ipos-pembelian.md`, dan `banding-ipos-lainnya.md`.

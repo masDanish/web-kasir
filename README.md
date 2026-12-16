@@ -16,7 +16,7 @@ Aplikasi kasir (POS) dan manajemen toko berbasis web untuk usaha dengan beberapa
 - **Persediaan.** HPP FIFO, item masuk dan keluar, transfer antar gudang dan cabang, opname, kartu stok, mutasi, dan stok minimum.
 - **Akuntansi.** Daftar akun, Setting Perkiraan per cabang, kas, jurnal otomatis dan manual, saldo awal, serta proses bulanan dan tahunan.
 - **Nomor transaksi.** Format bisa diatur, misalnya `[CNT]/KSR/[DEPT]/[BLNTHN]`, dengan reset bulanan.
-- **Laporan.** 47 laporan dengan cetak dan ekspor CSV.
+- **Laporan.** 67 laporan dengan cetak dan ekspor CSV.
 - **Utilitas.** Nama aplikasi, tema dan background, import Excel, backup dan restore, serta beberapa database usaha.
 - **Cetak.** Daftar master bisa dicetak dari halamannya.
 
