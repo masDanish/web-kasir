@@ -87,6 +87,13 @@ enum LabelPaper {
   SHEET // kertas stiker inkjet atau laser
 }
 
+enum TaxDocument {
+  TIN // NPWP
+  NATIONAL_ID // NIK
+  PASSPORT
+  OTHER_ID
+}
+
 enum PayMethod {
   CASH
   TRANSFER
@@ -332,6 +339,15 @@ model Customer {
   bankAccountName String?
   nik             String?
   birthDate       DateTime?
+
+  // --- Data pajak untuk Coretax (2026-12-16) ---
+  taxDocument TaxDocument @default(TIN) // dokumen identitas yang dipakai di faktur pajak
+  passportNo  String?
+  otherDocNo  String?
+  nitku       String? // 22 angka; kosong = NPWP + 000000
+  taxName     String? // nama menurut NPWP; kosong = nama pelanggan
+  taxAddress  String? // alamat menurut NPWP; kosong = alamat pelanggan
+  taxCountry  String      @default("IDN") // kode negara tiga huruf
 
   // --- Modul 6 ---
   payments Payment[]
@@ -581,6 +597,10 @@ model Document {
   // --- Modul 9 ---
   deliveryDate DateTime? // pesanan: tanggal kirim yang diminta
   externalNo   String? // saldo awal hutang dan piutang: nomor faktur lama
+
+  // --- Faktur pajak (2026-12-16) ---
+  taxInvoiceNo String? // nomor seri faktur pajak dari Coretax, diisi sesudah diposting
+  taxCode      String? // kode transaksi pajak 01 sampai 10; kosong = menurut tarifnya
 
   @@index([branchId, type, date])
   @@index([branchId, voidedAt])

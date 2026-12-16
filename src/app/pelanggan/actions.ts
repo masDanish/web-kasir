@@ -6,6 +6,7 @@ import { requirePermission } from "@/lib/core/auth";
 import { checkCode, readParty } from "@/lib/core/party";
 import { prisma } from "@/lib/core/prisma";
 import { DISCOUNT_TYPES } from "@/lib/catalog/discount";
+import { readTaxParty } from "@/lib/sales/tax-party";
 
 const fail = (message: string): Result => ({ ok: false, message });
 const errCode = (e: unknown) => (e as { code?: string }).code;
@@ -37,6 +38,9 @@ export async function submit(_prev: Result, form: FormData): Promise<Result> {
       return fail("Limit hari piutang 0 sampai 3650 hari.");
     const nik = String(form.get("nik") ?? "").trim();
     if (nik && !/^\d{16}$/.test(nik)) return fail("NIK harus 16 digit angka.");
+
+    const tax = readTaxParty(form);
+    if (typeof tax === "string") return fail(tax);
 
     const rawBirth = String(form.get("birthDate") ?? "").trim();
     let birthDate: Date | null = null;
@@ -83,6 +87,7 @@ export async function submit(_prev: Result, form: FormData): Promise<Result> {
 
     const data = {
       ...party.data,
+      ...tax,
       discountType: discountType as keyof typeof DISCOUNT_TYPES,
       taxNumber: taxNumber || null,
       creditDays,

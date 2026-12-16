@@ -36,6 +36,8 @@ export const MENUS = [
   "returjual",
   // hargajual: update = ubah harga dan diskon manual di pesanan dan faktur penjualan (aksi lain tidak dipakai)
   "hargajual",
+  // fakturpajak: view = lihat dan ekspor faktur pajak keluaran, update = isi nomor seri dan kode transaksi (aksi lain tidak dipakai)
+  "fakturpajak",
   // limitkredit: update = izinkan faktur melewati limit kredit pelanggan (aksi lain tidak dipakai)
   "limitkredit",
   // persediaan: view = lihat, create = buat, hitung, dan posting, update = ubah draf, delete = hapus draf dan batalkan

@@ -66,6 +66,7 @@ import {
   SlidersHorizontal,
   SlidersVertical,
   Sparkles,
+  Stamp,
   Store,
   Tag,
   TrendingUp,
@@ -110,6 +111,7 @@ const ICONS = {
   // pembelian dan penjualan
   order: ClipboardList,
   invoice: FileText,
+  taxInvoice: Stamp,
   return: Undo2,
   payOut: BanknoteArrowUp,
   payIn: BanknoteArrowDown,

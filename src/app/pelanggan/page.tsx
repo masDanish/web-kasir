@@ -1,3 +1,4 @@
+import { TAX_DOCUMENTS } from "@/lib/sales/tax-party";
 import { Skeleton } from "@/components/skeleton";
 import { rp } from "@/lib/core/format";
 import Link from "next/link";
@@ -203,6 +204,58 @@ export async function Isi({ searchParams, formOnly = false }: { searchParams: SP
                   </Field>
                   <Field label="NIK (16 digit)">
                     <input name="nik" defaultValue={editing?.nik ?? ""} maxLength={16} className={inputClass} />
+                  </Field>
+                  <Field label="Dokumen di faktur pajak">
+                    <select name="taxDocument" defaultValue={editing?.taxDocument ?? "TIN"} className={inputClass}>
+                      {Object.entries(TAX_DOCUMENTS).map(([value, d]) => (
+                        <option key={value} value={value}>
+                          {d.label}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                  <Field label="Nama di NPWP (kosong = nama pelanggan)">
+                    <input
+                      name="taxName"
+                      defaultValue={editing?.taxName ?? ""}
+                      maxLength={150}
+                      className={inputClass}
+                    />
+                  </Field>
+                  <Field label="Alamat di NPWP (kosong = alamat pelanggan)">
+                    <input
+                      name="taxAddress"
+                      defaultValue={editing?.taxAddress ?? ""}
+                      maxLength={300}
+                      className={inputClass}
+                    />
+                  </Field>
+                  <Field label="NITKU (22 angka, kosong = pusat)">
+                    <input name="nitku" defaultValue={editing?.nitku ?? ""} maxLength={30} className={inputClass} />
+                  </Field>
+                  <Field label="Nomor paspor">
+                    <input
+                      name="passportNo"
+                      defaultValue={editing?.passportNo ?? ""}
+                      maxLength={30}
+                      className={inputClass}
+                    />
+                  </Field>
+                  <Field label="Nomor dokumen lain">
+                    <input
+                      name="otherDocNo"
+                      defaultValue={editing?.otherDocNo ?? ""}
+                      maxLength={50}
+                      className={inputClass}
+                    />
+                  </Field>
+                  <Field label="Kode negara pajak (3 huruf)">
+                    <input
+                      name="taxCountry"
+                      defaultValue={editing?.taxCountry ?? "IDN"}
+                      maxLength={3}
+                      className={inputClass}
+                    />
                   </Field>
                   <Field label="Tanggal lahir">
                     <input

@@ -10,7 +10,10 @@ const FIELDS = [
   ["name", "Nama perusahaan"],
   ["address", "Alamat"],
   ["phone", "Telepon"],
+  ["fax", "Fax"],
   ["taxNumber", "NPWP"],
+  ["nitku", "NITKU (22 angka, kosong = kantor pusat)"],
+  ["pkpDate", "Tanggal pengukuhan PKP"],
 ] as const;
 async function Isi() {
   await requirePermission("perusahaan.view");
@@ -33,6 +36,7 @@ async function Isi() {
                 {label}
                 <input
                   name={key}
+                  type={key === "pkpDate" ? "date" : "text"}
                   defaultValue={company[key]}
                   maxLength={200}
                   required={key === "name" || key === "address"}
@@ -47,7 +51,11 @@ async function Isi() {
 }
 export default function Page() {
   return (
-    <AppShell active="/perusahaan" title="Data Perusahaan" description="Informasi identitas dan kontak perusahaan.">
+    <AppShell
+      active="/perusahaan"
+      title="Data Perusahaan"
+      description="Informasi identitas, kontak, dan pajak perusahaan."
+    >
       <Suspense fallback={<Skeleton />}>
         <Isi />
       </Suspense>

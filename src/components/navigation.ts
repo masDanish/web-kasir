@@ -53,6 +53,12 @@ export const NAVIGATION: NavSection[] = [
       { label: "Retur Penjualan", href: "/penjualan/retur", icon: "return", permission: "returjual.view" },
       { label: "Pembayaran Piutang", href: "/penjualan/pembayaran", icon: "payIn", permission: "bayarpiutang.view" },
       { label: "Status BG/Cek Piutang", href: "/penjualan/giro", icon: "giro", permission: "bayarpiutang.view" },
+      {
+        label: "Faktur Pajak Keluaran",
+        href: "/penjualan/faktur-pajak",
+        icon: "taxInvoice",
+        permission: "fakturpajak.view",
+      },
       { label: "Poin Pelanggan", href: "/poin", icon: "points", permission: "poin.view" },
       { label: "Tukar Poin", href: "/poin/tukar", icon: "reward", permission: "poin.view" },
       { label: "Aturan Poin & Hadiah", href: "/poin/aturan", icon: "pointRule", permission: "poin.view" },

@@ -141,6 +141,7 @@ async function Isi({ params }: { params: Params }) {
             {d.creditApprovedBy && (
               <Fact label="Melewati limit kredit, diizinkan oleh">{d.creditApprovedBy.username}</Fact>
             )}
+            {d.taxInvoiceNo && <Fact label="Nomor faktur pajak">{d.taxInvoiceNo}</Fact>}
             <PointFacts rows={d.points} side="sale" />
             {d.note && <Fact label="Catatan">{d.note}</Fact>}
           </Info>
