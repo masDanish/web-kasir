@@ -22,7 +22,7 @@ Dijalankan lewat layar Chrome pada 14 Desember 2026. Angka di bawah dari data co
 
 1. **Supplier**, **Wilayah**, **Sales**, **Satuan** `lusin`, **Jenis**, **Bank**, dan **Gudang**: tambah satu data di masing-masing.
 2. Tambah satuan `LUSIN` lagi: ditolak karena namanya sudah ada.
-3. **Grup Pelanggan** `Grup Uji`: level harga `2`, diskon `10+5`. **Pelanggan** `Pelanggan Uji` di grup itu.
+3. **Grup Pelanggan** `Grup Uji`: level harga `2`, diskon `10+5`. **Pelanggan** `Pelanggan Uji` di grup itu, tipe potongan **Potongan grup di tiap barang**.
 
 ## 4. Akun dan Setting Perkiraan
 

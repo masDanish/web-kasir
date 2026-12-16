@@ -21,7 +21,7 @@ Kolom peragaan menunjuk naskah dan bagiannya, misalnya `beli 3` = `docs/peragaan
 | No | Butir | Menu | Data | Status | Peragaan | Catatan |
 | ---: | --- | --- | --- | --- | --- | --- |
 | 4 | Supplier | Supplier | Supplier | Selesai | `master 3` |  |
-| 5 | Pelanggan dan Grup | Pelanggan, Grup Pelanggan, Wilayah | Customer, CustomerGroup, Region | Selesai | `master 3` |  |
+| 5 | Pelanggan dan Grup | Pelanggan, Grup Pelanggan, Wilayah | Customer, CustomerGroup, Region | Selesai | `master 3` | Tiga tipe potongan grup, dicocokkan dengan iPOS 4.0.9.0 |
 | 6 | Sales | Sales | Salesperson | Selesai | `master 3, 9` | Empat sistem komisi, angkanya dicocokkan dengan iPOS 4.0.9.0 |
 | 7 | Satuan, Jenis, Bank, Gudang | Satuan, Jenis, Bank, Gudang | Unit, Category, Bank, Warehouse | Selesai | `master 3` |  |
 | 8 | Daftar Akun | Daftar Akun | Account | Selesai | `master 4` |  |
@@ -105,8 +105,8 @@ Kolom peragaan menunjuk naskah dan bagiannya, misalnya `beli 3` = `docs/peragaan
 | No | Butir | Menu | Data | Status | Peragaan | Catatan |
 | ---: | --- | --- | --- | --- | --- | --- |
 | 48 | Multi Serial | Nomor Seri | ItemSerial, SerialHistory | Selesai | `khusus 2, 3` |  |
-| 49 | Cetak Barcode | Cetak Barcode | LabelTemplate, ItemUnit | Selesai | `khusus 8` | Belum dicoba di printer label |
-| 50 | Point Pelanggan | Poin Pelanggan, Tukar Poin, Aturan Poin & Hadiah | PointMovement, PointReward | Selesai | `khusus 1, 4, 5` |  |
+| 49 | Cetak Barcode | Cetak Barcode, Sandi Harga Pokok | LabelTemplate, ItemUnit | Selesai | `khusus 8` | Belum dicoba di printer label |
+| 50 | Point Pelanggan | Poin Pelanggan, Tukar Poin, Aturan Poin & Hadiah | PointMovement, PointReward | Selesai | `khusus 1, 4, 5` | Masa berlaku, masa pengumpulan, dan masa tukar bisa diatur |
 
 ## Laporan (Modul 11)
 

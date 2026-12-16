@@ -21,7 +21,7 @@ Dicek 16 Desember 2026 pada iPOS 4.0 Pro FE versi 4.0.9.0 (database latihan) den
 | Data Umum: Mata Uang | - | **Belum ada**, menyangkut semua transaksi (kurs, selisih kurs) |
 | Data Umum: Dept / Gudang | - | **Belum ada**, artinya perlu dicek di iPOS |
 | Satuan Salah: daftar konversi satuan yang salah | - | Tidak perlu; konversi yang salah sudah ditolak saat disimpan |
-| Pilihan: Serial, Tidak dapat point | Memakai nomor seri | "Tidak dapat point" **belum ada** |
+| Pilihan: Serial, Tidak dapat point | Memakai nomor seri, Tidak dapat poin | Ada; yang kedua ditambahkan 2026-12-16 |
 
 ## Sudah dibandingkan: daftar layar lain
 
@@ -39,8 +39,8 @@ Yang dibandingkan baru nama layar dan tombolnya. Isian formulir tambah atau ubah
 | Barcode: pilih item, satuan, tipe harga, jumlah, ukuran label, preview | Cetak Barcode | Ada; desainer label bebas tidak ada, ukuran diatur lewat angka |
 | Barcode: Print dari BarTender | - | **Belum ada**, perlu program BarTender |
 | Kartu Stok: gudang, periode, saldo awal, total masuk dan keluar, saldo akhir, cetak | Kartu Stok Barang | Ada |
-| Kartu Stok: Buka Transaksi | - | **Belum ada**, nomor transaksi belum bisa diklik |
-| Sandi: tabel angka 0 sampai 9 ke huruf | - | **Belum ada**; pemakaiannya belum dilihat |
+| Kartu Stok: Buka Transaksi | Nomor transaksi bisa diklik | Ditambahkan 2026-12-16 |
+| Sandi: tabel angka 0 sampai 9 ke huruf, dipakai kolom sandi harga pokok di label | Sandi Harga Pokok dan bagian label "Sandi harga pokok" | Ditambahkan 2026-12-16 |
 
 ## Sudah dibandingkan: isian formulir
 
@@ -52,7 +52,7 @@ Yang dibandingkan baru nama layar dan tombolnya. Isian formulir tambah atau ubah
 | Pelanggan: Limit Hari Piutang | Limit hari piutang | Ditambahkan 2026-12-16; umur dihitung dari tanggal faktur, perlu dicek di iPOS |
 | Pelanggan: Sales Kordinator | Sales koordinator | Ditambahkan 2026-12-16; hanya dicatat, pengaruhnya ke komisi perlu dicek di iPOS |
 | Pelanggan: "0 = tanpa limit" di bawah kedua limit | Batas kredit 0 = tanpa limit | Disamakan 2026-12-16 (di iPOS kredit 29.000 diterima untuk pelanggan berlimit jumlah 0) |
-| Pelanggan: Tipe Potongan (Pot. Grup Per Item, Pot. Grup Per Faktur, Pot. Daftar Item) | - | **Belum ada** |
+| Pelanggan: Tipe Potongan (Pot. Grup Per Item, Pot. Grup Per Faktur, Pot. Daftar Item) | Pelanggan, tipe potongan grup | Disamakan 2026-12-16, lihat percobaan di bawah |
 | Sales: data diri dan rekening | Sales | Ada |
 | Sales: Sistem Komisi (Tidak Aktif, Perbarang Harga Jual, Total Faktur, Per Item) dengan Prosentase atau Nominal | Sales, sistem komisi | Disamakan 2026-12-16, lihat percobaan di bawah |
 | Dept/Gudang: kode, keterangan, alamat, telepon, fax | Gudang | Ada; fax ditambahkan 2026-12-16 |
@@ -61,7 +61,7 @@ Yang dibandingkan baru nama layar dan tombolnya. Isian formulir tambah atau ubah
 | Mata Uang di supplier, pelanggan, dan sales | - | **Belum ada** |
 
 | Grup Pelanggan: potongan dan level harga | Grup Pelanggan | Ada |
-| Point: tukar hadiah atau menjadi potongan, masa pengumpulan, masa tukar, masa berlaku per transaksi, kalimat di struk | Aturan Poin & Hadiah | Sebagian; masa pengumpulan, masa tukar, dan masa berlaku **belum ada** |
+| Point: tukar hadiah atau menjadi potongan, masa pengumpulan, masa tukar, masa berlaku per transaksi | Aturan Poin & Hadiah | Ada; masa-masanya ditambahkan 2026-12-16. Kalimat poin di struk belum bisa diubah, dan pelanggan umum tidak bisa mendapat poin |
 
 ## Percobaan di iPOS (16 Desember 2026)
 
@@ -73,6 +73,17 @@ Faktur jasa 3 x 10.000, potongan baris 10% (27.000), potongan nota 2.000, pajak 
 | Total Faktur | 10% | 2.900 | total akhir; 2.500 tanpa pajak dan biaya, 2.800 dengan pajak |
 | Per Item | komisi item 500 | 1.500 | komisi item x jumlah |
 | Tidak Aktif | diketik | 777 | bebas |
+
+
+Tipe Potongan, pelanggan di grup berpotongan 10% dan item yang punya potongan 7% untuk grup itu, jual 3 x 10.000:
+
+| Tipe | Potongan baris | Potongan nota | Total |
+| --- | ---: | ---: | ---: |
+| Pot. Grup Per Item | 10% | 0 | 27.000 |
+| Pot. Grup Per Faktur | 0 | 10% | 27.000 |
+| Pot. Daftar Item | 7% | 0 | 27.900 |
+
+Catatan komisi:
 
 - Keempatnya sales di faktur yang sama; tidak ada yang dibagi.
 - Nominal, faktur 3 barang: Perbarang Rp100 menjadi 300, Total Faktur Rp1.000 tetap 1.000.

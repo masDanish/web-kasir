@@ -68,5 +68,5 @@ Nomor seri, poin pelanggan, dan label barcode. Angka di bawah dihitung dari data
 
 - Printer label sungguhan belum dicoba. Barcode sudah dirender Chrome pada kerapatan 203 dan 300 dpi, lalu dibaca lagi oleh pembaca buatan sendiri dan hasilnya sama dengan data.
 - Barcode 13 angka di label selebar 33 mm hampir memenuhi label, karena itu layar meminta mencoba satu label dulu.
-- Poin tidak punya masa berlaku. Poin sebagai potongan hanya ada di kasir, tidak di faktur penjualan.
+- Masa berlaku poin bisa diatur dan bawaannya tidak hangus. Poin sebagai potongan hanya ada di kasir, tidak di faktur penjualan.
 - Barang rakitan yang berisi barang berseri ditolak.
