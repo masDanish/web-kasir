@@ -1,6 +1,7 @@
 // Piutang pelanggan dan limit kredit. Aturan sementara (belum terverifikasi di iPOS): limit berlaku untuk semua cabang;
-// yang dihitung adalah sisa piutang faktur terposting, pesanan tidak dihitung; limit 0 berarti tidak boleh kredit.
+// yang dihitung adalah sisa piutang faktur terposting, pesanan tidak dihitung; limit 0 berarti tidak boleh kredit. Limit hari: 0 berarti tanpa limit, sesuai layar iPOS.
 import { Prisma } from "../../generated/prisma/client";
+import { localDate, startOfLocalDay } from "../core/dates";
 import { advisoryLock } from "../core/lock";
 import { payableFrom, payableSelect } from "../purchase/purchase-invoice";
 import { SalesError } from "./sales-pricing";
@@ -15,9 +16,17 @@ export const receivableFrom = (doc: Parameters<typeof payableFrom>[0]) => payabl
 export const receivableOf = async (db: Tx, invoiceId: number) =>
   receivableFrom(await db.document.findUniqueOrThrow({ where: { id: invoiceId }, select: receivableSelect }));
 
-/** Jumlah sisa piutang pelanggan di semua cabang. Dijumlahkan di database, jadi tidak melambat karena faktur lama. */
-export async function customerReceivable(db: Tx, customerId: number): Promise<Dec> {
-  const doc: Prisma.DocumentWhereInput = { customerId, status: "POSTED", type: { in: ["SALE", "OPENING_RECEIVABLE"] } };
+/**
+ * Jumlah sisa piutang pelanggan di semua cabang. Dijumlahkan di database, jadi tidak melambat karena faktur lama.
+ * `before` diisi = hanya faktur yang bertanggal sebelum waktu itu.
+ */
+export async function customerReceivable(db: Tx, customerId: number, before?: Date): Promise<Dec> {
+  const doc: Prisma.DocumentWhereInput = {
+    customerId,
+    status: "POSTED",
+    type: { in: ["SALE", "OPENING_RECEIVABLE"] },
+    ...(before && { date: { lt: before } }),
+  };
   const zero = new D(0);
   const total = (await db.document.aggregate({ where: doc, _sum: { total: true } }))._sum.total ?? zero;
   const settled = async (direction: "IN" | "OUT") => {
@@ -41,6 +50,19 @@ export async function customerReceivable(db: Tx, customerId: number): Promise<De
   return total.sub(paid).add(back).sub(deposit).sub(returned);
 }
 
+/** Sisa piutang dari faktur yang umurnya lebih dari maxDays hari, dihitung dari tanggal fakturnya. 0 = tanpa limit hari. */
+export async function oldReceivable(
+  db: Tx,
+  customerId: number,
+  maxDays: number,
+  timezone: string,
+  now = new Date(),
+): Promise<Dec> {
+  if (maxDays === 0) return new D(0);
+  const oldest = localDate(new Date(now.getTime() - maxDays * 86_400_000), timezone);
+  return customerReceivable(db, customerId, startOfLocalDay(oldest, timezone)!);
+}
+
 /** Faktur melewati limit. Layar memakai kelas ini untuk menawarkan persetujuan kepada pemegang hak. */
 export class CreditLimitError extends SalesError {}
 
@@ -50,7 +72,7 @@ export class CreditLimitError extends SalesError {}
  */
 export async function checkCredit(
   tx: Tx,
-  p: { customerId: number | null; debt: Dec; override: boolean },
+  p: { customerId: number | null; debt: Dec; override: boolean; timezone: string },
 ): Promise<boolean> {
   if (!p.debt.gt(0)) return false;
   if (p.customerId === null)
@@ -58,11 +80,17 @@ export async function checkCredit(
   await advisoryLock(tx, `kredit:${p.customerId}`);
   const customer = await tx.customer.findUniqueOrThrow({
     where: { id: p.customerId },
-    select: { name: true, creditLimit: true },
+    select: { name: true, creditLimit: true, maxDebtDays: true },
   });
   const current = await customerReceivable(tx, p.customerId);
-  if (current.add(p.debt).lte(customer.creditLimit)) return false;
+  const old = await oldReceivable(tx, p.customerId, customer.maxDebtDays, p.timezone);
+  const within = current.add(p.debt).lte(customer.creditLimit);
+  if (within && !old.gt(0)) return false;
   if (p.override) return true;
+  if (within)
+    throw new CreditLimitError(
+      `${customer.name} masih punya piutang ${old.toFixed(2)} yang umurnya lebih dari ${customer.maxDebtDays} hari. Lunasi dulu, atau minta izin pemegang hak limit kredit.`,
+    );
   throw new CreditLimitError(
     customer.creditLimit.isZero()
       ? `Pelanggan ${customer.name} tidak punya limit kredit. Sisa tagihan ${p.debt.toFixed(2)} harus dilunasi atau diizinkan pemegang hak limit kredit.`

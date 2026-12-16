@@ -13,6 +13,7 @@ import {
   type FinanceCtx,
 } from "./finance";
 import { assertPeriodOpen, assertVoidable, mappedAccounts, postJournal, reverseJournal } from "./journal";
+import { termOf } from "../core/app-settings";
 import { advisoryLock } from "../core/lock";
 import { nextNumber } from "../core/numbering";
 import { localDate, startOfLocalDay } from "../core/dates";
@@ -231,7 +232,12 @@ export async function postOpeningDebt(
     throw new FinanceError(`Faktur ${input.externalNo} milik ${party.name} sudah dicatat sebagai ${same.number}.`);
   const date = documentDate(input.date, branch.timezone);
   await assertPeriodOpen(tx, branch, date);
-  const dueDate = dueDateOf(input.dueDate, date, party.creditDays, branch.timezone);
+  const dueDate = dueDateOf(
+    input.dueDate,
+    date,
+    await termOf(tx, side === "hutang" ? "dueDaysPurchase" : "dueDaysSale", party.creditDays),
+    branch.timezone,
+  );
   const account = await mappedAccounts(tx, branch.id, [s.debtKey, "HISTORICAL"]);
   if (account[s.debtKey] === account.HISTORICAL)
     throw new FinanceError(

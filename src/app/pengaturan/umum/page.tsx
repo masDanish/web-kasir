@@ -37,6 +37,16 @@ async function Isi() {
         </select>
         <small className="ipos-muted font-normal">Berlaku di semua daftar, kecuali halaman Laporan.</small>
       </label>
+      <label className="ipos-field">
+        Jatuh tempo pembelian (hari)
+        <input name="dueDaysPurchase" type="number" min={0} max={3650} defaultValue={general.dueDaysPurchase} />
+        <small className="ipos-muted font-normal">Untuk supplier yang terminnya 0.</small>
+      </label>
+      <label className="ipos-field">
+        Jatuh tempo penjualan (hari)
+        <input name="dueDaysSale" type="number" min={0} max={3650} defaultValue={general.dueDaysSale} />
+        <small className="ipos-muted font-normal">Untuk pelanggan yang terminnya 0.</small>
+      </label>
     </fieldset>
   );
   const links = LAIN.filter(([, , , permission]) => can(permissions, permission));
@@ -78,7 +88,7 @@ export default function Page() {
     <AppShell
       active="/pengaturan/umum"
       title="Pengaturan Umum"
-      description="Nama aplikasi dan kebiasaan tampilan daftar."
+      description="Nama aplikasi, tampilan daftar, dan jatuh tempo bawaan."
     >
       <Suspense fallback={<Skeleton />}>
         <Isi />

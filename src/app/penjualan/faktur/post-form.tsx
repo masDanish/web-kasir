@@ -28,7 +28,7 @@ export function PostForm({
   total: string;
   depositLeft: string | null;
   banks: { id: number; name: string }[];
-  credit: { limit: string; used: string } | null; // null = pelanggan umum
+  credit: { limit: string; used: string; old: string; maxDays: number } | null; // null = pelanggan umum
   canOverride: boolean; // hak limitkredit.update
 }) {
   const totalSen = toSen(total) ?? 0;
@@ -40,7 +40,8 @@ export function PostForm({
   const debt = dp === null || paid === null ? null : totalSen - dp - paid;
   const limit = toSen(credit?.limit ?? "0") ?? 0;
   const used = toSen(credit?.used ?? "0") ?? 0;
-  const over = credit !== null && debt !== null && debt > 0 && used + debt > limit;
+  const old = toSen(credit?.old ?? "0") ?? 0; // piutang yang melewati limit hari
+  const over = credit !== null && debt !== null && debt > 0 && (used + debt > limit || old > 0);
   return (
     <ActionForm action={postFaktur} label="Posting faktur">
       <div className="flex flex-col gap-4">
@@ -91,6 +92,12 @@ export function PostForm({
           <p>
             Limit kredit: <b>{senView(limit)}</b> · Piutang sekarang: <b>{senView(used)}</b> · Sisa limit:{" "}
             <b>{senView(Math.max(limit - used, 0))}</b>
+            {old > 0 && (
+              <>
+                {" "}
+                · Umurnya lebih dari {credit.maxDays} hari: <b className="ipos-danger-text">{senView(old)}</b>
+              </>
+            )}
           </p>
         )}
         {over &&

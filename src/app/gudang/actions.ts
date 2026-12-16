@@ -19,11 +19,13 @@ export async function submit(_prev: Result, form: FormData): Promise<Result> {
     const name = String(form.get("name") ?? "").trim();
     const address = String(form.get("address") ?? "").trim();
     const phone = String(form.get("phone") ?? "").trim();
+    const fax = String(form.get("fax") ?? "").trim();
     if (!name) return fail("Nama wajib diisi.");
     if (name.length > 100) return fail("Nama maksimal 100 karakter.");
     if (address.length > 300) return fail("Alamat maksimal 300 karakter.");
     if (phone.length > 30) return fail("Telepon maksimal 30 karakter.");
-    const data = { name, address: address || null, phone: phone || null };
+    if (fax.length > 30) return fail("Fax maksimal 30 karakter.");
+    const data = { name, address: address || null, phone: phone || null, fax: fax || null };
 
     if (id) {
       // hanya gudang milik cabang yang sedang dipilih

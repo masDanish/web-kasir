@@ -10,6 +10,7 @@ import {
   reverseJournal,
   type JournalLineInput,
 } from "../accounting/journal";
+import { termOf } from "../core/app-settings";
 import { localDate } from "../core/dates";
 import { matchOrder, type FromOrder, type OrderDoc } from "./orders";
 import {
@@ -104,7 +105,10 @@ export function saveInvoice(
         where: { id: input.supplierId },
         select: { creditDays: true },
       });
-      return { sourceId: p.orderId, dueDate: dueDateOf(p.dueDate, date, creditDays, timezone) };
+      return {
+        sourceId: p.orderId,
+        dueDate: dueDateOf(p.dueDate, date, await termOf(tx, "dueDaysPurchase", creditDays), timezone),
+      };
     },
   });
 }

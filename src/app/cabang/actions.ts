@@ -30,6 +30,12 @@ export async function submit(_prev: Result, form: FormData): Promise<Result> {
   if (intent === "save" && !id) {
     const { user, branch } = await requirePermission("cabang.create");
     return guard(async () => {
+      // hanya cabang yang boleh dibuka pengguna ini
+      const from = await prisma.userBranch.findFirst({
+        where: { userId: user.id, branchId: Number(form.get("copyFrom")) || branch.id },
+        select: { branch: { select: { id: true, name: true } } },
+      });
+      if (!from) throw new BranchError("Cabang asal salinan tidak ditemukan.");
       const made = await prisma.$transaction((tx) =>
         createBranch(
           tx,
@@ -40,13 +46,13 @@ export async function submit(_prev: Result, form: FormData): Promise<Result> {
             warehouseCode: text(form, "warehouseCode"),
             warehouseName: text(form, "warehouseName"),
           },
-          { userId: user.id, from: branch.id },
+          { userId: user.id, from: from.branch.id },
         ),
       );
       refresh();
       return {
         ok: true,
-        message: `Cabang ${made.branch.code} dibuat. ${made.mappings} Setting Perkiraan dan ${made.formats} format nomor disalin dari ${branch.name}.`,
+        message: `Cabang ${made.branch.code} dibuat. ${made.mappings} Setting Perkiraan dan ${made.formats} format nomor disalin dari ${from.branch.name}.`,
       };
     });
   }

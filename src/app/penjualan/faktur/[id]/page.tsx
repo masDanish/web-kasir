@@ -13,7 +13,7 @@ import { Skeleton } from "@/components/skeleton";
 import { Prisma } from "@/generated/prisma/client";
 import { can, requirePermission } from "@/lib/core/auth";
 import { prisma } from "@/lib/core/prisma";
-import { customerReceivable, receivableOf } from "@/lib/sales/receivable";
+import { customerReceivable, oldReceivable, receivableOf } from "@/lib/sales/receivable";
 import { previewSalesDraft } from "@/lib/sales/sales";
 import { salesDepositOf } from "@/lib/sales/sales-order";
 import { METHOD_LABEL } from "@/lib/pos/shift";
@@ -35,7 +35,7 @@ async function Isi({ params }: { params: Params }) {
     include: {
       user: { select: { username: true } },
       points: true,
-      customer: { select: { name: true, creditLimit: true } },
+      customer: { select: { name: true, creditLimit: true, maxDebtDays: true } },
       warehouse: { select: { name: true } },
       voidedBy: { select: { username: true } },
       creditApprovedBy: { select: { username: true } },
@@ -74,7 +74,12 @@ async function Isi({ params }: { params: Params }) {
   const live = draft ? await previewSalesDraft(prisma, branch.timezone, d, d.source) : null;
   const credit =
     draft && d.customerId !== null && d.customer
-      ? { limit: d.customer.creditLimit.toFixed(2), used: (await customerReceivable(prisma, d.customerId)).toFixed(2) }
+      ? {
+          limit: d.customer.creditLimit.toFixed(2),
+          used: (await customerReceivable(prisma, d.customerId)).toFixed(2),
+          old: (await oldReceivable(prisma, d.customerId, d.customer.maxDebtDays, branch.timezone)).toFixed(2),
+          maxDays: d.customer.maxDebtDays,
+        }
       : null;
   const depositLeft =
     draft && d.source ? Prisma.Decimal.max((await salesDepositOf(prisma, d.source.id)).balance, 0) : null;

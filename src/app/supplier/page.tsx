@@ -140,7 +140,7 @@ export async function Isi({ searchParams, formOnly = false }: { searchParams: SP
                   <Field label="NPWP">
                     <input name="taxNumber" defaultValue={editing?.taxNumber ?? ""} maxLength={30} className={input} />
                   </Field>
-                  <Field label="Termin kredit (hari)">
+                  <Field label="Jatuh tempo (hari, 0 = ikut Pengaturan Umum)">
                     <input
                       name="creditDays"
                       type="number"

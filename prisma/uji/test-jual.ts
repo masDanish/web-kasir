@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { Prisma } from "../../src/generated/prisma/client";
 import { JournalError } from "../../src/lib/accounting/journal";
 import { journalLabel } from "../../src/lib/accounting/journal-view";
+import { termOf } from "../../src/lib/core/app-settings";
 import { localDate } from "../../src/lib/core/dates";
 import { diskonBaris } from "../../src/lib/core/format";
 import { loadReceipt } from "../../src/lib/pos/receipt";
@@ -25,7 +26,7 @@ import {
   saveSalesOrder,
   voidSalesOrder,
 } from "../../src/lib/sales/sales-order";
-import { customerReceivable, CreditLimitError, receivableOf } from "../../src/lib/sales/receivable";
+import { customerReceivable, CreditLimitError, oldReceivable, receivableOf } from "../../src/lib/sales/receivable";
 import {
   deleteSalesInvoice,
   postSalesInvoice,
@@ -657,6 +658,40 @@ async function main() {
     "dua faktur bersamaan, item berbeda, 8 kali: selalu satu yang lolos",
     [...new Set(lolos)].join(", "),
     "1 75000.00",
+  );
+  // limit hari: 45.000 yang masih terutang, 40.000 di antaranya (t2) dibuat berumur 10 hari
+  const hari = (maxDebtDays: number) => prisma.customer.update({ where: { id: plg.id }, data: { maxDebtDays } });
+  const tanggalT2 = (await dok(t2.id)).date;
+  await prisma.document.update({
+    where: { id: t2.id },
+    data: { date: new Date(tanggalT2.getTime() - 10 * 86_400_000) },
+  });
+  const lama = async (n: number) => (await oldReceivable(prisma, plg.id, n, cab.timezone)).toFixed(2);
+  cek("piutang lewat umur 0, 9, 10 hari", [await lama(0), await lama(9), await lama(10)].join(), "0.00,40000.00,0.00");
+  const t5 = await draf([{ ...b1, qty: "1" }]);
+  await hari(9);
+  await tolak("limit hari terlewati walau limit jumlah cukup", () => post(t5.id), "umurnya lebih dari 9 hari");
+  await post((await draf([{ ...b1, qty: "1" }])).id, "0", tunai("5000"));
+  cek("limit hari tidak menghalangi penjualan lunas", await piutang(), "45000.00");
+  cek("limit hari bisa diizinkan", (await post(t5.id, "0", null, true)).overLimit, true);
+  await batalkan(t5.id);
+  await hari(10);
+  const t6 = await draf([{ ...b1, qty: "1" }]);
+  cek("tepat di limit hari diterima", (await post(t6.id)).overLimit, false);
+  await batalkan(t6.id);
+  await hari(0);
+  await prisma.document.update({ where: { id: t2.id }, data: { date: tanggalT2 } });
+  const bawaan = {
+    setting: { findUnique: async () => ({ value: { dueDaysSale: 21, dueDaysPurchase: 45 } }) },
+  } as never;
+  cek(
+    "jatuh tempo bawaan hanya dipakai bila termin 0",
+    [
+      await termOf(bawaan, "dueDaysSale", 0),
+      await termOf(bawaan, "dueDaysPurchase", 0),
+      await termOf(bawaan, "dueDaysSale", 7),
+    ].join(),
+    "21,45,7",
   );
   await tolak(
     "limit 0",

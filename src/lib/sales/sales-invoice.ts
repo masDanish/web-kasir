@@ -11,6 +11,7 @@ import {
   reverseJournal,
   type JournalLineInput,
 } from "../accounting/journal";
+import { termOf } from "../core/app-settings";
 import { localDate } from "../core/dates";
 import { matchOrder, type FromOrder } from "../purchase/orders";
 import { documentDate, dueDateOf, readMoney, type MoneyInput } from "../purchase/purchase";
@@ -62,7 +63,8 @@ export function saveSalesInvoice(
         input.customerId === null
           ? null
           : await tx.customer.findUnique({ where: { id: input.customerId }, select: { creditDays: true } });
-      return { order, dueDate: dueDateOf(p.dueDate, date, customer?.creditDays ?? 0, ctx.branch.timezone) };
+      const term = customer ? await termOf(tx, "dueDaysSale", customer.creditDays) : 0;
+      return { order, dueDate: dueDateOf(p.dueDate, date, term, ctx.branch.timezone) };
     },
   });
 }
@@ -99,7 +101,12 @@ export async function postSalesInvoice(
   const debt = priced.total.sub(deposit).sub(paid);
   if (debt.isNegative())
     throw new SalesError(`Pembayaran melebihi tagihan. Paling banyak ${priced.total.sub(deposit).toFixed(2)}.`);
-  const overLimit = await checkCredit(tx, { customerId: doc.customerId, debt, override: p.overrideCredit });
+  const overLimit = await checkCredit(tx, {
+    customerId: doc.customerId,
+    debt,
+    override: p.overrideCredit,
+    timezone: branch.timezone,
+  });
 
   const warehouseId = doc.warehouseId!; // sudah dipastikan terisi oleh settleSalesDraft
   const leaves = await stockNeeds(tx, priced);

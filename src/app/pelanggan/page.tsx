@@ -59,7 +59,7 @@ export async function Isi({ searchParams, formOnly = false }: { searchParams: SP
       orderBy: { name: "asc" },
     }),
     prisma.salesperson.findMany({
-      where: { OR: [{ active: true }, { id: editing?.salespersonId ?? 0 }] },
+      where: { OR: [{ active: true }, { id: { in: [editing?.salespersonId ?? 0, editing?.coordinatorId ?? 0] } }] },
       orderBy: { name: "asc" },
     }),
   ]);
@@ -124,6 +124,16 @@ export async function Isi({ searchParams, formOnly = false }: { searchParams: SP
                       ))}
                     </select>
                   </Field>
+                  <Field label="Sales koordinator">
+                    <select name="coordinatorId" defaultValue={editing?.coordinatorId ?? ""} className={inputClass}>
+                      <option value="">(Tidak ada)</option>
+                      {salesList.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.name}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
                   <Field label="Kontak">
                     <input
                       name="contactPerson"
@@ -149,7 +159,17 @@ export async function Isi({ searchParams, formOnly = false }: { searchParams: SP
                       className={inputClass}
                     />
                   </Field>
-                  <Field label="Termin kredit (hari)">
+                  <Field label="Limit hari piutang (0 = tanpa limit)">
+                    <input
+                      name="maxDebtDays"
+                      type="number"
+                      min={0}
+                      max={3650}
+                      defaultValue={editing?.maxDebtDays ?? 0}
+                      className={inputClass}
+                    />
+                  </Field>
+                  <Field label="Jatuh tempo (hari, 0 = ikut Pengaturan Umum)">
                     <input
                       name="creditDays"
                       type="number"

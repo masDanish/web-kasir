@@ -66,7 +66,7 @@ export async function submit(_prev: Result, form: FormData): Promise<Result> {
     if (!(await prisma.salesperson.findUnique({ where: { id } }))) return fail("Data tidak ditemukan.");
     const [docs, customers] = await Promise.all([
       prisma.documentSales.count({ where: { salespersonId: id } }),
-      prisma.customer.count({ where: { salespersonId: id } }),
+      prisma.customer.count({ where: { OR: [{ salespersonId: id }, { coordinatorId: id }] } }),
     ]);
     if (docs + customers > 0) {
       return fail(`Tidak bisa dihapus: dipakai ${docs} transaksi dan ${customers} pelanggan. Nonaktifkan saja.`);

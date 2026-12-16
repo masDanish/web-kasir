@@ -526,6 +526,66 @@ async function main() {
         aneh.push(`ekspor Excel: ${ekspor.status}`);
       cek("halaman harga massal, ekspor, dan saldo awal", aneh);
     }
+    console.log("-- isian baru pelanggan, gudang, pengaturan umum, dan cabang");
+    {
+      const kirim = (halaman: string, isian: Record<string, string>, nama = "submit") => {
+        const id = Object.entries(manifest.node).find(
+          ([, v]) => v.exportedName === nama && Object.keys(v.workers).some((w) => w === `app${halaman}/page`),
+        )![0];
+        const f = new FormData();
+        for (const [k, v] of Object.entries({ intent: "save", ...isian })) f.append(`_1_${k}`, v);
+        f.append("0", JSON.stringify([{ ok: true, message: "" }, "$K1"]));
+        return minta(halaman, adminA, {
+          method: "POST",
+          body: f,
+          headers: { "next-action": id, origin: URL_DASAR, accept: "text/x-component" },
+        });
+      };
+      const salah: string[] = [];
+      const sales = await prisma.salesperson.findFirstOrThrow({ where: { active: true } });
+      const plg = { code: "UJIHP", name: "Pelanggan HTTP" };
+      const r1 = await kirim("/pelanggan/tambah", { ...plg, maxDebtDays: "-1" });
+      if (!r1.isi.includes("Limit hari piutang 0 sampai")) salah.push("limit hari minus tidak ditolak");
+      await kirim("/pelanggan/tambah", { ...plg, maxDebtDays: "30", coordinatorId: String(sales.id) });
+      const p = await prisma.customer.findUnique({ where: { code: "UJIHP" } });
+      if (p?.maxDebtDays !== 30 || p.coordinatorId !== sales.id) salah.push("pelanggan: isian baru tidak tersimpan");
+      await kirim("/gudang/tambah", { code: "UJIHG", name: "Gudang HTTP", fax: "021-1" });
+      if ((await prisma.warehouse.findUnique({ where: { code: "UJIHG" } }))?.fax !== "021-1")
+        salah.push("gudang: fax tidak tersimpan");
+      const umum = { appName: "Uji", pageSize: "20", dueDaysPurchase: "45" };
+      const r2 = await kirim("/pengaturan/umum", { ...umum, dueDaysSale: "9999" }, "saveGeneral");
+      if (!r2.isi.includes("Jatuh tempo bawaan 0 sampai")) salah.push("jatuh tempo 9999 tidak ditolak");
+      await kirim("/pengaturan/umum", { ...umum, dueDaysSale: "21" }, "saveGeneral");
+      const isi = (await prisma.setting.findUnique({ where: { key: "umum" } }))?.value as Record<string, unknown>;
+      if (isi?.dueDaysPurchase !== 45 || isi.dueDaysSale !== 21) salah.push("jatuh tempo bawaan tidak tersimpan");
+      const cabang = { name: "Cabang HTTP", timezone: "Asia/Jakarta", warehouseName: "Gudang" };
+      await kirim("/cabang/tambah", {
+        ...cabang,
+        code: "UJIHC",
+        warehouseCode: "UJIHCG",
+        copyFrom: "99999999",
+      });
+      if (await prisma.branch.findUnique({ where: { code: "UJIHC" } })) salah.push("cabang asal ngawur diterima");
+      await prisma.userBranch.create({
+        data: {
+          userId: (await prisma.user.findUniqueOrThrow({ where: { username: "uji-admin-a" } })).id,
+          branchId: cabB,
+        },
+      });
+      await kirim("/cabang/tambah", { ...cabang, code: "UJIHC", warehouseCode: "UJIHCG", copyFrom: String(cabB) });
+      const peta = async (branchId: number) =>
+        JSON.stringify(
+          await prisma.accountMapping.findMany({
+            where: { branchId },
+            orderBy: { key: "asc" },
+            select: { key: true, accountId: true },
+          }),
+        );
+      const baru = await prisma.branch.findUnique({ where: { code: "UJIHC" } });
+      if (!baru || (await peta(baru.id)) !== (await peta(cabB)))
+        salah.push("cabang: setting akuntansi asal tidak tersalin");
+      cek("isian baru tersimpan dan yang salah ditolak", salah);
+    }
     console.log("-- isi promo lewat aksi server");
     {
       const id = Object.entries(manifest.node).find(

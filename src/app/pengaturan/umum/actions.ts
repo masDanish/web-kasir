@@ -14,7 +14,11 @@ export async function saveGeneral(_prev: Result, form: FormData): Promise<Result
   if (appName.length > 30) return { ok: false, message: "Nama aplikasi maksimal 30 karakter." };
   if (!PAGE_SIZES.includes(pageSize)) return { ok: false, message: "Jumlah baris per halaman tidak valid." };
 
-  const value = { appName, pageSize };
+  const days = ["dueDaysPurchase", "dueDaysSale"].map((k) => String(form.get(k) || "0").trim());
+  if (days.some((d) => !/^\d{1,4}$/.test(d) || Number(d) > 3650))
+    return { ok: false, message: "Jatuh tempo bawaan 0 sampai 3650 hari." };
+
+  const value = { appName, pageSize, dueDaysPurchase: Number(days[0]), dueDaysSale: Number(days[1]) };
   await prisma.setting.upsert({ where: { key: "umum" }, update: { value }, create: { key: "umum", value } });
   revalidatePath("/", "layout");
   return { ok: true, message: "Tersimpan." };

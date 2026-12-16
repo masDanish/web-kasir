@@ -31,6 +31,9 @@ export async function submit(_prev: Result, form: FormData): Promise<Result> {
     if (!/^\d{1,16}(\.\d{1,2})?$/.test(creditLimit)) {
       return fail("Batas kredit harus angka tidak negatif, maksimal 2 desimal.");
     }
+    const maxDebtDays = Number(form.get("maxDebtDays") || 0);
+    if (!Number.isInteger(maxDebtDays) || maxDebtDays < 0 || maxDebtDays > 3650)
+      return fail("Limit hari piutang 0 sampai 3650 hari.");
     const nik = String(form.get("nik") ?? "").trim();
     if (nik && !/^\d{16}$/.test(nik)) return fail("NIK harus 16 digit angka.");
 
@@ -55,6 +58,7 @@ export async function submit(_prev: Result, form: FormData): Promise<Result> {
     const groupId = Number(form.get("groupId")) || null;
     const regionId = Number(form.get("regionId")) || null;
     const salespersonId = Number(form.get("salespersonId")) || null;
+    const coordinatorId = Number(form.get("coordinatorId")) || null;
 
     if (groupId) {
       const g = await prisma.customerGroup.findUnique({ where: { id: groupId } });
@@ -68,6 +72,10 @@ export async function submit(_prev: Result, form: FormData): Promise<Result> {
       const s = await prisma.salesperson.findUnique({ where: { id: salespersonId } });
       if (!s || (!s.active && s.id !== current?.salespersonId)) return fail("Sales tidak valid.");
     }
+    if (coordinatorId) {
+      const s = await prisma.salesperson.findUnique({ where: { id: coordinatorId } });
+      if (!s || (!s.active && s.id !== current?.coordinatorId)) return fail("Sales koordinator tidak valid.");
+    }
 
     const data = {
       ...party.data,
@@ -79,6 +87,8 @@ export async function submit(_prev: Result, form: FormData): Promise<Result> {
       groupId,
       regionId,
       salespersonId,
+      coordinatorId,
+      maxDebtDays,
     };
 
     if (id) {

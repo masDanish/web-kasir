@@ -44,6 +44,13 @@ export async function Isi({ searchParams, formOnly = false }: { searchParams: SP
         </Link>
       </div>
     );
+  const sources = formOnly
+    ? await prisma.userBranch.findMany({
+        where: { userId: user.id },
+        orderBy: { branch: { name: "asc" } },
+        select: { branchId: true, branch: { select: { name: true } } },
+      })
+    : [];
   const zoneLocked = editing ? await branchUsed(prisma, editing.id) : false;
   const zones = (
     <Field label="Zona waktu *">
@@ -109,9 +116,18 @@ export async function Isi({ searchParams, formOnly = false }: { searchParams: SP
               <Field label="Nama gudang pertama *">
                 <input name="warehouseName" maxLength={100} autoComplete="off" className={inputClass} />
               </Field>
+              <Field label="Salin setting akuntansi dari">
+                <select name="copyFrom" defaultValue={branch.id} className={inputClass}>
+                  {sources.map((s) => (
+                    <option key={s.branchId} value={s.branchId}>
+                      {s.branch.name}
+                    </option>
+                  ))}
+                </select>
+              </Field>
             </div>
             <p className="ipos-muted text-sm">
-              Setting Perkiraan dan format Nomor Transaksi disalin dari cabang {branch.name}; keduanya bisa diubah
+              Setting Perkiraan dan format Nomor Transaksi disalin dari cabang yang dipilih; keduanya bisa diubah
               sesudahnya. Anda dan semua pengguna ber-role Admin langsung bisa membuka cabang baru; pengguna lain diberi
               akses di menu Pengguna. Kode cabang muncul di nomor dokumen dan tidak bisa diubah.
             </p>

@@ -76,6 +76,9 @@ export async function Isi({ searchParams, formOnly = false }: { searchParams: SP
               <Field label="Telepon">
                 <input name="phone" defaultValue={editing?.phone ?? ""} maxLength={30} className={inputClass} />
               </Field>
+              <Field label="Fax">
+                <input name="fax" defaultValue={editing?.fax ?? ""} maxLength={30} className={inputClass} />
+              </Field>
               <Field label="Alamat">
                 <textarea
                   name="address"

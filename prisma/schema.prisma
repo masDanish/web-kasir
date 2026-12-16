@@ -211,6 +211,7 @@ model Warehouse {
   active  Boolean @default(true)
   address String?
   phone   String?
+  fax     String?
 
   // --- Modul 8 ---
   isTransit Boolean @default(false) // barang dalam perjalanan antar cabang; dibuat sistem, tidak bisa dipilih
@@ -289,7 +290,12 @@ model Customer {
   regionId      Int?
   region        Region?         @relation(fields: [regionId], references: [id])
   salespersonId Int?
-  salesperson   Salesperson?    @relation(fields: [salespersonId], references: [id])
+  salesperson   Salesperson?    @relation("CustomerSales", fields: [salespersonId], references: [id])
+
+  // --- Perbandingan iPOS (2026-12-16) ---
+  maxDebtDays   Int          @default(0) // limit hari piutang; 0 = tanpa limit
+  coordinatorId Int? // sales koordinator
+  coordinator   Salesperson? @relation("CustomerCoordinator", fields: [coordinatorId], references: [id])
 
   // --- Modul 2 ---
   active          Boolean   @default(true)
@@ -320,7 +326,8 @@ model Salesperson {
   name           String
   commissionRate Decimal         @default(0) @db.Decimal(5, 2)
   documents      DocumentSales[]
-  customers      Customer[]
+  customers      Customer[]      @relation("CustomerSales")
+  coordinated    Customer[]      @relation("CustomerCoordinator")
 
   // --- Modul 2 ---
   active           Boolean @default(true)
