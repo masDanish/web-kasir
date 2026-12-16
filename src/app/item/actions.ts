@@ -6,6 +6,7 @@ import type { Result } from "@/components/action-form";
 import { checkPostableAccount } from "@/lib/accounting/account-check";
 import { requirePermission } from "@/lib/core/auth";
 import { ACCOUNT_FIELDS, checkItemCode, idOrNull, ITEM_TYPES, TAX_KINDS, type BasicType } from "@/lib/catalog/item";
+import { createItem, ItemError } from "@/lib/catalog/item-create";
 import { detectImage, MAX_IMAGE_BYTES } from "@/lib/catalog/item-image";
 import { prisma } from "@/lib/core/prisma";
 
@@ -146,24 +147,23 @@ export async function submit(_prev: Result, form: FormData): Promise<Result> {
       const code = String(form.get("code") ?? "").trim();
       const bad = checkItemCode(code);
       if (bad) return fail(bad);
-      const unitId = idOrNull(form.get("unitId"));
-      if (!unitId) return fail("Satuan dasar wajib dipilih.");
-      const unit = await prisma.unit.findUnique({ where: { id: unitId } });
-      if (!unit || !unit.active) return fail("Satuan tidak ditemukan atau nonaktif.");
-      const dup = await prisma.item.findFirst({ where: { code: { equals: code, mode: "insensitive" } } });
-      if (dup) return fail(`Kode "${code}" sudah dipakai.`);
+      const text = (key: string) => String(form.get(key) ?? "").trim();
       try {
-        // item dan satuan dasar (konversi 1) dibuat dalam satu transaksi
-        await prisma.item.create({
-          data: {
-            code,
-            ...data,
-            units: { create: { unitId, conversion: "1" } },
-            ...(image ? { image: { create: image } } : {}),
-          },
-        });
+        await prisma.$transaction((tx) =>
+          createItem(tx, {
+            data: { code, ...data },
+            image,
+            barcode: text("barcode"),
+            unitId: idOrNull(form.get("unitId")),
+            commission: text("salesCommission"),
+            price: text("price"),
+            markup: text("markupPercent"),
+            copyFrom: idOrNull(form.get("copyFrom")),
+          }),
+        );
       } catch (e) {
-        if (errCode(e) === "P2002") return fail(`Kode "${code}" sudah dipakai.`);
+        if (e instanceof ItemError) return fail(e.message);
+        if (errCode(e) === "P2002") return fail(`Kode "${code}" atau barcode sudah dipakai.`);
         throw e;
       }
     }

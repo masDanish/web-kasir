@@ -404,6 +404,70 @@ async function main() {
       cek(`${nama}: aksi server tidak mengubah apa pun`, beda(sebelum, await sidik()));
       cek(`${nama}: aksi server tidak galat`, [...new Set(aneh)]);
     }
+    console.log("-- item baru dan duplikasi lewat aksi server");
+    {
+      const id = Object.entries(manifest.node).find(
+        ([, v]) => v.exportedName === "submit" && Object.keys(v.workers).some((w) => w === "app/item/baru/page"),
+      )![0];
+      const asal = await prisma.item.findUniqueOrThrow({
+        where: { code: "CTH012" },
+        include: { units: true, components: true },
+      });
+      const simpan = async (isian: Record<string, string>, cookie = adminA) => {
+        const f = new FormData();
+        for (const [k, v] of Object.entries({ intent: "save", name: "Uji HTTP", type: "GOODS", ...isian }))
+          f.append(`_1_${k}`, v);
+        f.append("0", JSON.stringify([{ ok: true, message: "" }, "$K1"]));
+        return minta("/item/baru", cookie, {
+          method: "POST",
+          body: f,
+          headers: { "next-action": id, origin: URL_DASAR, accept: "text/x-component" },
+        });
+      };
+      const salah: string[] = [];
+      const unitId = String(asal.units[0].unitId);
+      await simpan({ code: "UJIH1", unitId, barcode: "UJIHB1", price: "7500", taxKind: "B", taxCode: "010000" });
+      const baru = await prisma.item.findUnique({
+        where: { code: "UJIH1" },
+        include: { units: { include: { prices: true } } },
+      });
+      if (baru?.units[0].barcode !== "UJIHB1" || Number(baru.units[0].prices[0]?.price) !== 7500)
+        salah.push("item baru: barcode atau harga tidak tersimpan");
+      if (baru?.taxKind !== "B" || baru.taxCode !== "010000") salah.push("item baru: data pajak tidak tersimpan");
+      await simpan({ code: "UJIH2", copyFrom: String(asal.id), type: asal.type });
+      const salinan = await prisma.item.findUnique({
+        where: { code: "UJIH2" },
+        include: { units: true, components: true },
+      });
+      if (salinan?.units.length !== asal.units.length || salinan.components.length !== asal.components.length)
+        salah.push("salinan: satuan atau komponen tidak ikut");
+      for (const [isian, pesan] of [
+        [{ code: "UJIH3", unitId, barcode: "UJIHB1" }, "sudah dipakai item UJIH1"],
+        [{ code: "UJIH3", unitId, taxKind: "C" }, "Opsi barang/jasa tidak valid"],
+        [{ code: "UJIH3", copyFrom: "99999999" }, "tidak ditemukan"],
+      ] as const) {
+        const r = await simpan(isian);
+        if (!r.isi.includes(pesan)) salah.push(`penolakan tidak muncul: ${pesan}`);
+      }
+      await simpan({ code: "UJIH3", unitId }, perMenu.get("supplier")!);
+      if (await prisma.item.count({ where: { code: "UJIH3" } })) salah.push("UJIH3 seharusnya tidak tersimpan");
+      cek("simpan item baru dan salinan", salah);
+
+      const tampil: [string, RegExp, RegExp | null][] = [
+        [`/item/baru?dari=${asal.id}`, /Menyalin item/, null],
+        ["/item/baru?dari=99999999", /NEXT_HTTP_ERROR_FALLBACK;404|tidak ditemukan/i, /Menyalin item/],
+        ["/item?q=UJIH&urut=kode&arah=turun", /UJIH2[\s\S]*UJIH1/, null],
+        [`/item?q=UJIH&tipe=${asal.type}`, /UJIH2/, asal.type === "GOODS" ? null : /UJIH1/],
+        [`/item?gudang=${a.gudang.A}&tipe=GOODS&urut=merek`, /Stok/, null],
+        ["/item?tipe=ngawur&urut=constructor&gudang=x&arah=y", /Urut nama/, null],
+      ];
+      const aneh: string[] = [];
+      for (const [alamat, ada, tidak] of tampil) {
+        const r = await minta(alamat, adminA);
+        if (r.status >= 500 || !ada.test(r.isi) || tidak?.test(r.isi)) aneh.push(`${alamat}: ${r.status}`);
+      }
+      cek("halaman duplikasi dan saringan daftar item", aneh);
+    }
     console.log("-- isi promo lewat aksi server");
     {
       const id = Object.entries(manifest.node).find(

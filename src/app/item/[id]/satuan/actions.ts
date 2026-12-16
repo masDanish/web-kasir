@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import type { Result } from "@/components/action-form";
 import { requirePermission } from "@/lib/core/auth";
 import { idOrNull } from "@/lib/catalog/item";
+import { checkBarcode } from "@/lib/catalog/item-create";
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/core/prisma";
 
@@ -28,18 +29,8 @@ export async function submit(_prev: Result, form: FormData): Promise<Result> {
   if (intent === "save") {
     // barcode: kosong boleh; harus unik di semua item
     const barcode = String(form.get("barcode") ?? "").trim();
-    if (barcode) {
-      if (!/^[\x21-\x7E]{1,40}$/.test(barcode)) return fail("Barcode 1 sampai 40 karakter tanpa spasi.");
-      const dup = await prisma.itemUnit.findFirst({
-        where: { barcode, id: { not: id } },
-        include: { item: true },
-      });
-      if (dup) return fail(`Barcode "${barcode}" sudah dipakai item ${dup.item.code} - ${dup.item.name}.`);
-      const sameCode = await prisma.item.findFirst({
-        where: { code: { equals: barcode, mode: "insensitive" }, id: { not: itemId } },
-      });
-      if (sameCode) return fail(`Barcode "${barcode}" sama dengan kode item ${sameCode.code}.`);
-    }
+    const bad = await checkBarcode(prisma, barcode, { unitRowId: id, itemId });
+    if (bad) return fail(bad);
 
     const commissionText = String(form.get("salesCommission") || "0").trim();
     if (!/^\d{1,16}(\.\d{1,2})?$/.test(commissionText))

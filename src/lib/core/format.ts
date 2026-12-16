@@ -6,6 +6,9 @@ type Angka = Prisma.Decimal | number;
 export const rp = (v: Angka) =>
   Number(v).toLocaleString("id-ID", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 
+/** Jumlah barang: 1.250 atau 2,5 */
+export const jumlah = (v: Angka) => Number(v).toLocaleString("id-ID", { maximumFractionDigits: 4 });
+
 // Spasi di dalam tanggal tidak boleh terputus, supaya tidak terbelah dua baris di kolom tabel yang sempit.
 export const tanggal = (at: Date, timeZone: string) =>
   new Intl.DateTimeFormat("id-ID", { timeZone, dateStyle: "medium" }).format(at).replace(/ /g, " ");

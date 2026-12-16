@@ -6,6 +6,7 @@ import type { Result } from "@/components/action-form";
 import { Prisma } from "@/generated/prisma/client";
 import { requirePermission } from "@/lib/core/auth";
 import { baseUnitOf, idOrNull } from "@/lib/catalog/item";
+import { ItemError, readPrice } from "@/lib/catalog/item-create";
 import { fitsMode, MAX_LEVEL, MODES, type Mode } from "@/lib/catalog/item-price";
 import { prisma } from "@/lib/core/prisma";
 
@@ -67,24 +68,21 @@ export async function submit(_prev: Result, form: FormData): Promise<Result> {
 
     const priceText = String(form.get("price") ?? "").trim();
     const markupText = String(form.get("markupPercent") ?? "").trim();
-    if (priceText && !/^\d{1,16}(\.\d{1,2})?$/.test(priceText))
-      return fail("Harga harus angka 0 atau lebih (maks. 2 desimal).");
-    if (markupText && !/^\d{1,5}(\.\d{1,2})?$/.test(markupText))
-      return fail("Markup harus angka 0 atau lebih (maks. 2 desimal).");
-    if (!priceText && !markupText) return fail("Isi harga, atau isi markup agar harga dihitung dari harga pokok.");
-    let price = priceText;
-    if (!priceText) {
-      if (new D(unit.cost).lte(0))
-        return fail("Harga pokok satuan masih 0, isi harga langsung atau isi harga pokok dulu.");
-      price = new D(unit.cost).mul(new D(100).plus(markupText).div(100)).toDecimalPlaces(2, D.ROUND_HALF_UP).toString();
+    let value: ReturnType<typeof readPrice>;
+    try {
+      value = readPrice(priceText, markupText, new D(unit.cost));
+    } catch (e) {
+      if (e instanceof ItemError) return fail(e.message);
+      throw e;
     }
+    if (!value) return fail("Isi harga, atau isi markup agar harga dihitung dari harga pokok.");
 
     const dup = item.units
       .find((u) => u.id === unit.id)
       ?.prices.find((p) => p.id !== id && p.level === level && new D(p.minQty).eq(minQty));
     if (dup) return fail("Sudah ada harga untuk kombinasi satuan, level, dan jumlah ini.");
 
-    const data = { level, minQty, price, markupPercent: markupText ? markupText : null };
+    const data = { level, minQty, ...value };
     try {
       if (existing) await prisma.itemPrice.update({ where: { id }, data });
       else await prisma.itemPrice.create({ data: { itemUnitId: unit.id, ...data } });

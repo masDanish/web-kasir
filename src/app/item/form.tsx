@@ -4,21 +4,22 @@ import { prisma } from "@/lib/core/prisma";
 import { ACCOUNT_FIELDS, baseUnitOf, ITEM_TYPES, TAX_KINDS, TYPE_LABEL, type LoadedItem } from "@/lib/catalog/item";
 import { submit } from "./actions";
 
-export async function ItemForm({ editing }: { editing: LoadedItem | null }) {
-  const current = editing as unknown as Record<string, number | null> | null;
+export async function ItemForm({ editing, copy = null }: { editing: LoadedItem | null; copy?: LoadedItem | null }) {
+  const source = editing ?? copy; // asal nilai awal isian
+  const current = source as unknown as Record<string, number | null> | null;
   const accountIds = ACCOUNT_FIELDS.map((f) => current?.[f.field] ?? 0);
   const [units, categories, brands, suppliers, accounts] = await Promise.all([
     prisma.unit.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
     prisma.category.findMany({
-      where: { OR: [{ active: true }, { id: editing?.categoryId ?? 0 }] },
+      where: { OR: [{ active: true }, { id: source?.categoryId ?? 0 }] },
       orderBy: { name: "asc" },
     }),
     prisma.brand.findMany({
-      where: { OR: [{ active: true }, { id: editing?.brandId ?? 0 }] },
+      where: { OR: [{ active: true }, { id: source?.brandId ?? 0 }] },
       orderBy: { name: "asc" },
     }),
     prisma.supplier.findMany({
-      where: { OR: [{ active: true }, { id: editing?.supplierId ?? 0 }] },
+      where: { OR: [{ active: true }, { id: source?.supplierId ?? 0 }] },
       orderBy: { name: "asc" },
       take: 500,
     }),
@@ -28,7 +29,7 @@ export async function ItemForm({ editing }: { editing: LoadedItem | null }) {
       take: 1000,
     }),
   ]);
-  const base = editing ? baseUnitOf(editing.units) : null;
+  const base = source ? baseUnitOf(source.units) : null;
   const image = editing
     ? await prisma.itemImage.findUnique({ where: { itemId: editing.id }, select: { updatedAt: true } })
     : null;
@@ -52,13 +53,18 @@ export async function ItemForm({ editing }: { editing: LoadedItem | null }) {
         cancelHref="/item"
         cancelLabel="Batal"
       >
-        <div key={editing?.id ?? "baru"} className="ipos-form-sections">
+        <div key={`${copy ? "salin" : "item"}-${source?.id ?? "baru"}`} className="ipos-form-sections">
           <input type="hidden" name="intent" value="save" />
           <input type="hidden" name="id" value={editing?.id ?? ""} />
+          <input type="hidden" name="copyFrom" value={copy?.id ?? ""} />
 
           {section(
             "Umum",
-            editing ? `Mengubah item ${editing.code}.` : null,
+            editing
+              ? `Mengubah item ${editing.code}.`
+              : copy
+                ? `Menyalin item ${copy.code} ${copy.name}: satuan, harga, diskon, komponen rakitan, dan gambarnya ikut. Isi kode baru; barcode, stok, dan promo tidak ikut.`
+                : null,
             <div className="ipos-form-grid">
               <label className="ipos-field">
                 Kode item *
@@ -66,11 +72,11 @@ export async function ItemForm({ editing }: { editing: LoadedItem | null }) {
               </label>
               <label className="ipos-field">
                 Nama item *
-                <input name="name" defaultValue={editing?.name ?? ""} maxLength={100} />
+                <input name="name" defaultValue={source?.name ?? ""} maxLength={100} />
               </label>
               <label className="ipos-field">
                 Jenis item *
-                <select name="type" defaultValue={editing?.type ?? "GOODS"}>
+                <select name="type" defaultValue={source?.type ?? "GOODS"}>
                   {ITEM_TYPES.map((t) => (
                     <option key={t} value={t}>
                       {TYPE_LABEL[t]}
@@ -80,7 +86,7 @@ export async function ItemForm({ editing }: { editing: LoadedItem | null }) {
               </label>
               <label className="ipos-field">
                 Jenis (kelompok)
-                <select name="categoryId" defaultValue={editing?.categoryId ?? ""}>
+                <select name="categoryId" defaultValue={source?.categoryId ?? ""}>
                   <option value="">(Tidak ada)</option>
                   {categories.map((c) => (
                     <option key={c.id} value={c.id}>
@@ -91,7 +97,7 @@ export async function ItemForm({ editing }: { editing: LoadedItem | null }) {
               </label>
               <label className="ipos-field">
                 Merek
-                <select name="brandId" defaultValue={editing?.brandId ?? ""}>
+                <select name="brandId" defaultValue={source?.brandId ?? ""}>
                   <option value="">(Tidak ada)</option>
                   {brands.map((b) => (
                     <option key={b.id} value={b.id}>
@@ -102,7 +108,7 @@ export async function ItemForm({ editing }: { editing: LoadedItem | null }) {
               </label>
               <label className="ipos-field">
                 Supplier utama
-                <select name="supplierId" defaultValue={editing?.supplierId ?? ""}>
+                <select name="supplierId" defaultValue={source?.supplierId ?? ""}>
                   <option value="">(Tidak ada)</option>
                   {suppliers.map((s) => (
                     <option key={s.id} value={s.id}>
@@ -113,22 +119,22 @@ export async function ItemForm({ editing }: { editing: LoadedItem | null }) {
               </label>
               <label className="ipos-field">
                 Rak
-                <input name="rack" defaultValue={editing?.rack ?? ""} maxLength={30} />
+                <input name="rack" defaultValue={source?.rack ?? ""} maxLength={30} />
               </label>
               <label className="ipos-field md:col-span-2">
                 Keterangan
-                <textarea name="description" rows={2} maxLength={500} defaultValue={editing?.description ?? ""} />
+                <textarea name="description" rows={2} maxLength={500} defaultValue={source?.description ?? ""} />
               </label>
             </div>,
           )}
 
           {section(
             "Satuan, harga, dan stok",
-            null,
+            source ? null : "Satuan lain, harga bertingkat, dan diskon diisi dari daftar item setelah item disimpan.",
             <div className="ipos-form-grid">
               <label className="ipos-field">
                 Satuan dasar *
-                {editing ? (
+                {source ? (
                   <input value={base?.unit.name ?? "-"} readOnly aria-label="Satuan dasar" />
                 ) : (
                   <select name="unitId" defaultValue="">
@@ -148,7 +154,7 @@ export async function ItemForm({ editing }: { editing: LoadedItem | null }) {
                   type="number"
                   step="0.01"
                   min={0}
-                  defaultValue={editing?.costPrice.toString() ?? "0"}
+                  defaultValue={source?.costPrice.toString() ?? "0"}
                 />
               </label>
               <label className="ipos-field">
@@ -158,9 +164,37 @@ export async function ItemForm({ editing }: { editing: LoadedItem | null }) {
                   type="number"
                   step="any"
                   min={0}
-                  defaultValue={editing?.minStock.toString() ?? "0"}
+                  defaultValue={source?.minStock.toString() ?? "0"}
                 />
               </label>
+              {!editing && (
+                <label className="ipos-field">
+                  Barcode satuan dasar
+                  <input name="barcode" maxLength={40} autoComplete="off" />
+                </label>
+              )}
+              {!source && (
+                <>
+                  <label className="ipos-field">
+                    Harga jual (Rp)
+                    <input name="price" type="number" step="0.01" min={0} placeholder="boleh diisi nanti" />
+                  </label>
+                  <label className="ipos-field">
+                    Markup (%)
+                    <input
+                      name="markupPercent"
+                      type="number"
+                      step="0.01"
+                      min={0}
+                      placeholder="harga jual kosong = harga pokok + markup"
+                    />
+                  </label>
+                  <label className="ipos-field">
+                    Komisi sales per satuan (Rp)
+                    <input name="salesCommission" type="number" step="0.01" min={0} defaultValue="0" />
+                  </label>
+                </>
+              )}
             </div>,
           )}
 
@@ -194,14 +228,14 @@ export async function ItemForm({ editing }: { editing: LoadedItem | null }) {
             null,
             <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
               <label className="flex items-center gap-2">
-                <input type="checkbox" name="forSale" defaultChecked={editing?.forSale ?? true} /> Dijual
+                <input type="checkbox" name="forSale" defaultChecked={source?.forSale ?? true} /> Dijual
               </label>
               <label className="flex items-center gap-2">
-                <input type="checkbox" name="useSerial" defaultChecked={editing?.useSerial ?? false} /> Memakai nomor
+                <input type="checkbox" name="useSerial" defaultChecked={source?.useSerial ?? false} /> Memakai nomor
                 seri (barang)
               </label>
               <label className="flex items-center gap-2">
-                <input type="checkbox" name="isConsignment" defaultChecked={editing?.isConsignment ?? false} />{" "}
+                <input type="checkbox" name="isConsignment" defaultChecked={source?.isConsignment ?? false} />{" "}
                 Konsinyasi (barang)
               </label>
               {editing && (
@@ -238,7 +272,7 @@ export async function ItemForm({ editing }: { editing: LoadedItem | null }) {
             <div className="ipos-form-grid">
               <label className="ipos-field">
                 Opsi barang/jasa
-                <select name="taxKind" defaultValue={editing?.taxKind ?? ""}>
+                <select name="taxKind" defaultValue={source?.taxKind ?? ""}>
                   <option value="">(Belum diisi)</option>
                   {Object.entries(TAX_KINDS).map(([k, label]) => (
                     <option key={k} value={k}>
@@ -249,7 +283,7 @@ export async function ItemForm({ editing }: { editing: LoadedItem | null }) {
               </label>
               <label className="ipos-field">
                 Kode referensi
-                <input name="taxCode" defaultValue={editing?.taxCode ?? ""} maxLength={20} autoComplete="off" />
+                <input name="taxCode" defaultValue={source?.taxCode ?? ""} maxLength={20} autoComplete="off" />
               </label>
             </div>,
           )}

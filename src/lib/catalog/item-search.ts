@@ -1,5 +1,6 @@
 import { Prisma } from "../../generated/prisma/client";
 import { prisma } from "../core/prisma";
+import type { BasicType } from "./item";
 
 export type ItemHit = {
   itemId: number;
@@ -30,18 +31,41 @@ function containsIds(q: string): Prisma.Sql {
     SELECT "itemId" FROM "ItemUnit" WHERE "barcode" ILIKE ${p})`;
 }
 
+export const ITEM_SORTS = { nama: "Nama", kode: "Kode", jenis: "Jenis", merek: "Merek" } as const;
+export type ItemSort = keyof typeof ITEM_SORTS;
+export type ItemListOptions = { type?: BasicType; sort?: ItemSort; desc?: boolean };
+
+const listWhere = (q: string, type?: BasicType) =>
+  Prisma.sql`WHERE ${q ? Prisma.sql`i."id" IN ${containsIds(q)}` : Prisma.sql`TRUE`}
+    ${type ? Prisma.sql`AND i."type" = ${type}::"ItemType"` : Prisma.empty}`;
+
 /** Jumlah item untuk daftar item (termasuk yang nonaktif). Kata kosong = semua. */
-export async function countItems(q: string): Promise<number> {
-  if (!q) return prisma.item.count();
-  const r = await prisma.$queryRaw<{ n: number }[]>`SELECT COUNT(*)::int AS n FROM ${containsIds(q)} c`;
+export async function countItems(q: string, type?: BasicType): Promise<number> {
+  if (!q) return prisma.item.count({ where: { type } });
+  const r = await prisma.$queryRaw<{ n: number }[]>`SELECT COUNT(*)::int AS n FROM "Item" i ${listWhere(q, type)}`;
   return r[0].n;
 }
 
-/** Id item satu halaman daftar item, urut nama. Kata kosong = semua. */
-export async function pageItemIds(q: string, skip: number, take: number): Promise<number[]> {
-  const where = q ? Prisma.sql`WHERE "id" IN ${containsIds(q)}` : Prisma.empty;
+/** Id item satu halaman daftar item, bawaannya urut nama. Kata kosong = semua; item tanpa jenis atau merek di akhir. */
+export async function pageItemIds(
+  q: string,
+  skip: number,
+  take: number,
+  { type, sort = "nama", desc = false }: ItemListOptions = {},
+): Promise<number[]> {
+  const dir = desc ? Prisma.sql`DESC` : Prisma.sql`ASC`;
+  const [join, order] = {
+    nama: [Prisma.empty, Prisma.sql`i."name" ${dir}`],
+    kode: [Prisma.empty, Prisma.sql`i."code" ${dir}`],
+    jenis: [
+      Prisma.sql`LEFT JOIN "Category" g ON g."id" = i."categoryId"`,
+      Prisma.sql`g."name" ${dir} NULLS LAST, i."name"`,
+    ],
+    merek: [Prisma.sql`LEFT JOIN "Brand" g ON g."id" = i."brandId"`, Prisma.sql`g."name" ${dir} NULLS LAST, i."name"`],
+  }[sort];
   const r = await prisma.$queryRaw<{ id: number }[]>`
-    SELECT "id" FROM "Item" ${where} ORDER BY "name", "id" LIMIT ${take} OFFSET ${skip}`;
+    SELECT i."id" FROM "Item" i ${join} ${listWhere(q, type)}
+    ORDER BY ${order}, i."id" LIMIT ${take} OFFSET ${skip}`;
   return r.map((x) => x.id);
 }
 

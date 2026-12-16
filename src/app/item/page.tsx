@@ -1,6 +1,6 @@
 import { Suspense } from "react";
-import { rp } from "@/lib/core/format";
-import { Barcode, CircleDollarSign, Image as ImageIcon, Layers, Percent, Ruler, ScrollText } from "lucide-react";
+import { jumlah, rp } from "@/lib/core/format";
+import { Barcode, CircleDollarSign, Copy, Image as ImageIcon, Layers, Percent, Ruler, ScrollText } from "lucide-react";
 import { ActionForm } from "@/components/action-form";
 import { AppShell } from "@/components/app-shell";
 import { DataTable } from "@/components/data-table";
@@ -10,17 +10,17 @@ import { EditLink, IconLink, RowActions } from "@/components/row-actions";
 import { Skeleton } from "@/components/skeleton";
 import { StatusBadge } from "@/components/status-badge";
 import { can, requirePermission } from "@/lib/core/auth";
-import { baseUnitOf, TYPE_LABEL } from "@/lib/catalog/item";
-import { pageInfo, readParams } from "@/lib/core/paging";
-import { countItems, pageItemIds } from "@/lib/catalog/item-search";
+import { baseUnitOf, ITEM_TYPES, TYPE_LABEL } from "@/lib/catalog/item";
+import { first, pageInfo, readParams } from "@/lib/core/paging";
+import { countItems, ITEM_SORTS, pageItemIds, type ItemSort } from "@/lib/catalog/item-search";
 import { prisma } from "@/lib/core/prisma";
 import { submit } from "./actions";
 
 type Raw = string | string[] | undefined;
-type SP = Promise<{ q?: Raw; page?: Raw; saved?: Raw }>;
+type SP = Promise<{ q?: Raw; page?: Raw; saved?: Raw; tipe?: Raw; gudang?: Raw; urut?: Raw; arah?: Raw }>;
 
 async function Isi({ searchParams }: { searchParams: SP }) {
-  const { user } = await requirePermission("item.view");
+  const { user, branch } = await requirePermission("item.view");
   const perms = user.role.permissions;
   const canCreate = can(perms, "item.create");
   const canUpdate = can(perms, "item.update");
@@ -31,13 +31,36 @@ async function Isi({ searchParams }: { searchParams: SP }) {
   const { q, page } = readParams(sp);
   const saved = sp.saved === "1";
 
-  const total = await countItems(q);
+  const type = ITEM_TYPES.find((t) => t === first(sp.tipe));
+  const sort: ItemSort = Object.hasOwn(ITEM_SORTS, first(sp.urut)) ? (first(sp.urut) as ItemSort) : "nama";
+  const desc = first(sp.arah) === "turun";
+  // stok hanya dari gudang cabang yang sedang dipakai, tanpa gudang transit
+  const warehouses = await prisma.warehouse.findMany({
+    where: { branchId: branch.id, isTransit: false },
+    orderBy: { name: "asc" },
+    select: { id: true, name: true },
+  });
+  const warehouse = warehouses.find((w) => String(w.id) === first(sp.gudang));
+  const params: Record<string, string> = {
+    ...(type && { tipe: type }),
+    ...(warehouse && { gudang: String(warehouse.id) }),
+    ...(sort !== "nama" && { urut: sort }),
+    ...(desc && { arah: "turun" }),
+  };
+
+  const total = await countItems(q, type);
   const info = await pageInfo(total, page);
-  const ids = await pageItemIds(q, info.skip, info.take);
+  const ids = await pageItemIds(q, info.skip, info.take, { type, sort, desc });
   const found = await prisma.item.findMany({
     where: { id: { in: ids } },
     include: { category: true, units: { include: { unit: true } }, image: { select: { updatedAt: true } } },
   });
+  const balances = await prisma.stockBalance.groupBy({
+    by: ["itemId"],
+    where: { itemId: { in: ids }, warehouseId: { in: warehouse ? [warehouse.id] : warehouses.map((w) => w.id) } },
+    _sum: { qty: true },
+  });
+  const stock = new Map(balances.map((b) => [b.itemId, b._sum.qty]));
   const rows = found.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id)); // urutan dari pageItemIds
 
   return (
@@ -54,6 +77,56 @@ async function Isi({ searchParams }: { searchParams: SP }) {
         current={info.current}
         pages={info.pages}
         rows={rows}
+        params={params}
+        filters={
+          <>
+            <select
+              key={`t${type}`}
+              name="tipe"
+              defaultValue={type ?? ""}
+              className="ipos-input"
+              aria-label="Tipe item"
+            >
+              <option value="">Semua tipe</option>
+              {ITEM_TYPES.map((t) => (
+                <option key={t} value={t}>
+                  {TYPE_LABEL[t]}
+                </option>
+              ))}
+            </select>
+            <select
+              key={`g${warehouse?.id}`}
+              name="gudang"
+              defaultValue={warehouse?.id ?? ""}
+              className="ipos-input"
+              aria-label="Stok di gudang"
+            >
+              <option value="">Stok semua gudang</option>
+              {warehouses.map((w) => (
+                <option key={w.id} value={w.id}>
+                  Stok {w.name}
+                </option>
+              ))}
+            </select>
+            <select key={`u${sort}`} name="urut" defaultValue={sort} className="ipos-input" aria-label="Urut berdasar">
+              {Object.entries(ITEM_SORTS).map(([k, label]) => (
+                <option key={k} value={k}>
+                  Urut {label.toLowerCase()}
+                </option>
+              ))}
+            </select>
+            <select
+              key={`a${desc}`}
+              name="arah"
+              defaultValue={desc ? "turun" : "naik"}
+              className="ipos-input"
+              aria-label="Arah urutan"
+            >
+              <option value="naik">A ke Z</option>
+              <option value="turun">Z ke A</option>
+            </select>
+          </>
+        }
         action={canCreate ? <AddLink href="/item/baru" label="Tambah Item" /> : null}
         columns={[
           {
@@ -78,6 +151,11 @@ async function Isi({ searchParams }: { searchParams: SP }) {
             ),
           },
           { header: "Satuan", cell: (r) => baseUnitOf(r.units)?.unit.name ?? "—" },
+          {
+            header: "Stok",
+            className: "num",
+            cell: (r) => (r.type === "GOODS" ? jumlah(stock.get(r.id) ?? 0) : "—"),
+          },
           { header: "Harga pokok", className: "num", cell: (r) => rp(r.costPrice) },
           {
             header: "Kelola",
@@ -101,6 +179,11 @@ async function Isi({ searchParams }: { searchParams: SP }) {
                 {canLabel && (
                   <IconLink href={`/label?item=${r.id}`} label="Cetak barcode">
                     <Barcode size={15} />
+                  </IconLink>
+                )}
+                {canCreate && (
+                  <IconLink href={`/item/baru?dari=${r.id}`} label="Duplikasi">
+                    <Copy size={15} />
                   </IconLink>
                 )}
                 {r.type === "ASSEMBLY" && (

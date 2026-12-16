@@ -129,6 +129,8 @@ export function DataTable<T extends Row>({
   searchable = true,
   printable = true,
   paginated = true,
+  filters,
+  params = {},
 }: {
   columns: Column<T>[];
   rows: T[];
@@ -150,9 +152,14 @@ export function DataTable<T extends Row>({
   searchable?: boolean;
   printable?: boolean;
   paginated?: boolean;
+  /** saringan tambahan di kotak cari, mis. pilihan tipe */
+  filters?: ReactNode;
+  /** saringan yang sedang aktif; ikut dibawa saat pindah halaman */
+  params?: Record<string, string>;
 }) {
+  const reset = q || Object.keys(params).length > 0 ? basePath : undefined;
   const href = (p: number) => {
-    const s = new URLSearchParams();
+    const s = new URLSearchParams(params);
     if (q) s.set("q", q);
     if (p > 1) s.set("page", String(p));
     const qs = s.toString();
@@ -167,7 +174,11 @@ export function DataTable<T extends Row>({
       <section className="ipos-card ipos-card-body flex flex-col gap-4">
         {hasToolbar && (
           <div className="ipos-table-toolbar">
-            {searchable && <SearchForm q={q} action={basePath} resetHref={q ? basePath : undefined} />}
+            {searchable && (
+              <SearchForm q={q} action={basePath} resetHref={reset}>
+                {filters}
+              </SearchForm>
+            )}
             {printable && (
               <Link href={printHref} target="_blank" className="ipos-btn">
                 <Printer size={14} /> Cetak daftar
@@ -184,7 +195,7 @@ export function DataTable<T extends Row>({
           columns={columns}
           rows={rows}
           empty="Data yang Anda tambahkan akan muncul di sini."
-          resetHref={q ? basePath : undefined}
+          resetHref={reset}
           emptyAction={action}
         />
 
