@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import type { Result } from "@/components/action-form";
 import { requirePermission } from "@/lib/core/auth";
+import { nextAutoCode } from "@/lib/core/auto-code";
 import { checkCode, readParty } from "@/lib/core/party";
 import { prisma } from "@/lib/core/prisma";
 
@@ -31,14 +32,19 @@ export async function submit(_prev: Result, form: FormData): Promise<Result> {
       await prisma.supplier.update({ where: { id }, data }); // kode sengaja tidak diubah
     } else {
       const supplierCode = String(form.get("code") ?? "").trim();
-      const bad = checkCode(supplierCode);
-      if (bad) return fail(bad);
+      if (supplierCode) {
+        const bad = checkCode(supplierCode);
+        if (bad) return fail(bad);
+      }
       const dup = await prisma.supplier.findFirst({
         where: { code: { equals: supplierCode, mode: "insensitive" } },
       });
       if (dup) return fail(`Kode "${supplierCode}" sudah dipakai.`);
       try {
-        await prisma.supplier.create({ data: { code: supplierCode, ...data } });
+        // kode kosong berarti kode otomatis menurut Pengaturan > Nomor Transaksi
+        await prisma.$transaction(async (tx) =>
+          tx.supplier.create({ data: { ...data, code: supplierCode || (await nextAutoCode(tx, "supplier")) } }),
+        );
       } catch (e) {
         if (errCode(e) === "P2002") return fail(`Kode "${supplierCode}" sudah dipakai.`);
         throw e;

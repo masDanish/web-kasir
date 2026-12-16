@@ -68,12 +68,13 @@ export async function Isi({ searchParams, formOnly = false }: { searchParams: SP
               <div className="ipos-card-body">
                 {editing ? <p className="ipos-section-note">Mengubah supplier {editing.code}.</p> : null}
                 <div className="grid gap-3 md:grid-cols-3">
-                  <Field label="Kode *">
+                  <Field label="Kode">
                     <input
                       name="code"
                       defaultValue={editing?.code ?? ""}
                       readOnly={!!editing}
                       maxLength={20}
+                      placeholder="Kosong = otomatis"
                       className={input}
                     />
                   </Field>
@@ -202,6 +203,7 @@ export async function Isi({ searchParams, formOnly = false }: { searchParams: SP
       {!formOnly && (
         <DataTable
           basePath="/supplier"
+          excel
           q={q}
           total={total}
           current={info.current}

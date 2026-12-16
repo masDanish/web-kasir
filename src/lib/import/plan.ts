@@ -276,6 +276,8 @@ async function planItems(db: Db, lines: Line[], mode: Mode, plan: Plan, error: E
       if (badDiscount) error(row, "discount", v.discount, badDiscount);
     }
 
+    // "Rakitan" hanya datang dari berkas ekspor: boleh untuk rakitan yang sudah ada, tidak membuat yang baru
+    if (item?.type === "ASSEMBLY" && low(v.type ?? "") === "rakitan") delete v.type;
     const type = v.type ? TYPES[low(v.type)] : "GOODS";
     if (!type) error(row, "type", v.type, "pilihannya Barang, Jasa, atau Non Inventory");
     else if (item && v.type && item.type !== type)

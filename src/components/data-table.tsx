@@ -3,7 +3,7 @@ import { SearchForm } from "@/components/list-parts";
 import { Pager } from "@/components/pager";
 import type { ReactNode } from "react";
 import { PageIntro } from "@/components/page-intro";
-import { ClipboardList, Printer } from "lucide-react";
+import { ClipboardList, FileSpreadsheet, Printer } from "lucide-react";
 
 export type Column<T> = { header: string; cell: (row: T) => ReactNode; className?: string };
 
@@ -128,6 +128,7 @@ export function DataTable<T extends Row>({
   action,
   searchable = true,
   printable = true,
+  excel = false,
   paginated = true,
   filters,
   params = {},
@@ -151,6 +152,8 @@ export function DataTable<T extends Row>({
   action?: ReactNode;
   searchable?: boolean;
   printable?: boolean;
+  /** tombol "Ke Excel"; rutenya api/ekspor/<nama halaman> */
+  excel?: boolean;
   paginated?: boolean;
   /** saringan tambahan di kotak cari, mis. pilihan tipe */
   filters?: ReactNode;
@@ -166,6 +169,7 @@ export function DataTable<T extends Row>({
     return qs ? `${basePath}?${qs}` : basePath;
   };
   const printHref = `/cetak${basePath}${q ? `?q=${encodeURIComponent(q)}` : ""}`;
+  const excelHref = `/api/ekspor${basePath}?${new URLSearchParams({ ...params, ...(q && { q }) })}`;
   const hasToolbar = searchable || printable || toolbar !== undefined || paginated || !!action;
 
   return (
@@ -183,6 +187,11 @@ export function DataTable<T extends Row>({
               <Link href={printHref} target="_blank" className="ipos-btn">
                 <Printer size={14} /> Cetak daftar
               </Link>
+            )}
+            {excel && (
+              <a href={excelHref} className="ipos-btn" download>
+                <FileSpreadsheet size={14} /> Ke Excel
+              </a>
             )}
             <div className="ipos-table-toolbar-end">
               {toolbar ?? <span className="ipos-table-count">{total.toLocaleString("id-ID")} data</span>}

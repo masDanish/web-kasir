@@ -50,3 +50,36 @@ export async function save(_prev: Result, form: FormData): Promise<Result> {
   revalidatePath("/perkiraan");
   return { ok: true, message: `Tersimpan (${ops.length} baris berubah).` };
 }
+
+/** Salin akun terpilih dari cabang lain. Akun yang sudah nonaktif di daftar akun tidak ikut. */
+export async function copyFrom(_prev: Result, form: FormData): Promise<Result> {
+  const { user, branch } = await requirePermission("perkiraan.update");
+  const from = Number(form.get("from"));
+  if (!Number.isInteger(from) || from <= 0 || from === branch.id) return fail("Pilih cabang asal.");
+  const link = await prisma.userBranch.findUnique({
+    where: { userId_branchId: { userId: user.id, branchId: from } },
+    include: { branch: { select: { name: true } } },
+  });
+  if (!link) return fail("Cabang asal tidak ditemukan.");
+  const all = form.get("mode") === "semua";
+  const count = await prisma.$transaction(async (tx) => {
+    const [source, own] = await Promise.all([
+      tx.accountMapping.findMany({ where: { branchId: from, account: { active: true, isGroup: false } } }),
+      tx.accountMapping.findMany({ where: { branchId: branch.id } }),
+    ]);
+    const before = new Map(own.map((m) => [m.key, m.accountId]));
+    const rows = source.filter((m) => (all ? before.get(m.key) !== m.accountId : !before.has(m.key)));
+    for (const { key, accountId } of rows)
+      await tx.accountMapping.upsert({
+        where: { branchId_key: { branchId: branch.id, key } },
+        update: { accountId },
+        create: { branchId: branch.id, key, accountId },
+      });
+    return rows.length;
+  });
+  revalidatePath("/perkiraan");
+  return {
+    ok: true,
+    message: count ? `${count} akun disalin dari ${link.branch.name}.` : "Tidak ada yang perlu disalin.",
+  };
+}

@@ -53,12 +53,13 @@ export async function Isi({ searchParams, formOnly = false }: { searchParams: SP
             <div key={`${editing?.id ?? "baru"}-${total}`} className="grid gap-3 md:grid-cols-3">
               <input type="hidden" name="intent" value="save" />
               <input type="hidden" name="id" value={editing?.id ?? ""} />
-              <Field label="Kode *">
+              <Field label="Kode">
                 <input
                   name="code"
                   defaultValue={editing?.code ?? ""}
                   readOnly={!!editing}
                   maxLength={20}
+                  placeholder="Kosong = otomatis"
                   className={inputClass}
                 />
               </Field>

@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import type { Result } from "@/components/action-form";
 import { requirePermission } from "@/lib/core/auth";
+import { AUTO_KINDS, saveAutoFormat } from "@/lib/core/auto-code";
 import { TYPES } from "@/lib/core/numbering";
 import { prisma } from "@/lib/core/prisma";
 
@@ -41,6 +42,26 @@ export async function saveFormat(_prev: Result, form: FormData): Promise<Result>
     create: { branchId: branch.id, code, pattern, digits, reset },
   });
 
+  revalidatePath("/nomor");
+  return { ok: true, message: "Tersimpan." };
+}
+
+/** Format kode otomatis supplier, pelanggan, dan sales. Berlaku untuk semua cabang. */
+export async function saveMasterFormat(_prev: Result, form: FormData): Promise<Result> {
+  await requirePermission("nomor.update");
+  const kind = AUTO_KINDS.find((k) => k === form.get("kind"));
+  if (!kind) return fail("Jenis tidak dikenal.");
+  const whole = (name: string) => {
+    const v = String(form.get(name) ?? "").trim();
+    return /^\d{1,9}$/.test(v) ? Number(v) : NaN;
+  };
+  const format = {
+    pattern: String(form.get("pattern") ?? "").trim(),
+    digits: whole("digits"),
+    lastNo: whole("lastNo"),
+  };
+  const bad = await prisma.$transaction((tx) => saveAutoFormat(tx, kind, format));
+  if (bad) return fail(bad);
   revalidatePath("/nomor");
   return { ok: true, message: "Tersimpan." };
 }

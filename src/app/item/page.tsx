@@ -72,6 +72,7 @@ async function Isi({ searchParams }: { searchParams: SP }) {
       )}
       <DataTable
         basePath="/item"
+        excel
         q={q}
         total={total}
         current={info.current}
