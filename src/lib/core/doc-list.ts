@@ -42,7 +42,10 @@ export function readDocList(sp: DocListSP, timezone: string, now = new Date()) {
 }
 
 /** Urutan dokumen; id selalu ikut supaya halaman berikutnya tidak mengulang baris. */
-export function docOrder(sort: Sort): Prisma.DocumentOrderByWithRelationInput[] {
+export function docOrder(
+  sort: Sort,
+  party: "supplier" | "customer" = "supplier",
+): Prisma.DocumentOrderByWithRelationInput[] {
   switch (sort) {
     case "tanggal":
       return [{ date: "desc" }, { id: "desc" }];
@@ -51,7 +54,7 @@ export function docOrder(sort: Sort): Prisma.DocumentOrderByWithRelationInput[] 
     case "nomor":
       return [{ number: "asc" }, { id: "asc" }];
     case "pihak":
-      return [{ supplier: { name: "asc" } }, { id: "desc" }];
+      return [{ [party]: { name: "asc" } }, { id: "desc" }];
     case "besar":
       return [{ total: "desc" }, { id: "desc" }];
     default:
