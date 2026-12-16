@@ -101,7 +101,7 @@ async function Isi({ searchParams }: { searchParams: SP }) {
                     {d.customer?.name ?? "Umum"}
                     {d.note && <small className="ipos-muted block">{d.note}</small>}
                   </td>
-                  <td>{d.source?.number ?? "-"}</td>
+                  <td>{d.source?.number ?? "Tanpa faktur"}</td>
                   <td className="num">{rp(d.total)}</td>
                   <td>
                     <StatusBadge active={d.status === "POSTED"} activeLabel="Terposting" inactiveLabel="Dibatalkan" />
@@ -125,7 +125,7 @@ export default function Page({ searchParams }: { searchParams: SP }) {
     <AppShell
       active="/penjualan/retur"
       title="Retur Penjualan"
-      description="Barang yang dikembalikan pelanggan, selalu dari sebuah faktur atau nota kasir."
+      description="Barang yang dikembalikan pelanggan, dari faktur, nota kasir, atau tanpa faktur."
     >
       <Suspense fallback={<Skeleton />}>
         <Isi searchParams={searchParams} />

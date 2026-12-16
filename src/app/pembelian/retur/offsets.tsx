@@ -7,8 +7,9 @@ export type Bill = { id: number; number: string; due: string; balance: string };
 export type Cuts = Record<number, string>;
 const sen = (t: string | undefined) => (!t || t.trim() === "" ? 0 : toSen(t));
 
+export type OffsetSide = "hutang" | "piutang";
 /** Baca potongan tiap faktur. error diisi bila ada angka yang salah atau jumlahnya melebihi batas (sen). */
-export function readCuts(bills: Bill[], cuts: Cuts, limit: number) {
+export function readCuts(bills: Bill[], cuts: Cuts, limit: number, side: OffsetSide = "hutang") {
   const rows = bills.map((b) => ({ b, amount: sen(cuts[b.id]), left: toSen(b.balance) ?? 0 }));
   const bad = rows.find((r) => r.amount === null);
   const over = rows.find((r) => r.amount !== null && r.amount > r.left);
@@ -16,9 +17,9 @@ export function readCuts(bills: Bill[], cuts: Cuts, limit: number) {
   const error = bad
     ? `Faktur ${bad.b.number}: angka belum benar. Contoh: 40000 atau 40.000`
     : over
-      ? `Faktur ${over.b.number}: potongan melebihi sisa hutang ${senView(over.left)}.`
+      ? `Faktur ${over.b.number}: potongan melebihi sisa ${side} ${senView(over.left)}.`
       : total > limit
-        ? "Hutang yang dipotong melebihi nilai retur."
+        ? `Jumlah ${side} yang dipotong melebihi nilai retur.`
         : null;
   return {
     total,
@@ -27,19 +28,26 @@ export function readCuts(bills: Bill[], cuts: Cuts, limit: number) {
   };
 }
 
-/** Pilih faktur supplier yang hutangnya dipotong nilai retur. limit = nilai yang bisa dipakai memotong, dalam sen. */
+/** Pilih faktur supplier atau pelanggan yang tagihannya dipotong nilai retur. limit = nilai yang bisa dipakai memotong, dalam sen. */
 export function OffsetPicker({
+  side = "hutang",
   bills,
   cuts,
   limit,
   onChange,
 }: {
+  side?: OffsetSide;
   bills: Bill[];
   cuts: Cuts;
   limit: number;
   onChange: (cuts: Cuts) => void;
 }) {
-  if (bills.length === 0) return <p className="ipos-muted">Tidak ada hutang ke supplier ini di cabang ini.</p>;
+  if (bills.length === 0)
+    return (
+      <p className="ipos-muted">
+        Tidak ada {side === "hutang" ? "hutang ke supplier" : "piutang pelanggan"} ini di cabang ini.
+      </p>
+    );
   const spread = () => {
     let left = limit;
     const next: Cuts = {};
@@ -58,12 +66,15 @@ export function OffsetPicker({
         </button>
       </div>
       <div className="ipos-table-wrap ipos-table-scroll">
-        <table className="ipos-table ipos-buy-table" aria-label="Hutang yang dipotong">
+        <table
+          className="ipos-table ipos-buy-table"
+          aria-label={side === "hutang" ? "Hutang yang dipotong" : "Piutang yang dipotong"}
+        >
           <thead>
             <tr>
               <th>Faktur</th>
               <th>Jatuh tempo</th>
-              <th className="text-right">Sisa hutang (Rp)</th>
+              <th className="text-right">Sisa {side} (Rp)</th>
               <th>Dipotong (Rp)</th>
             </tr>
           </thead>

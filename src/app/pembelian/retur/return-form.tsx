@@ -42,7 +42,7 @@ const TEXT = {
     path: "/pembelian/retur",
     api: "/api/pembelian/retur",
     sold: "Dibeli",
-    debt: "hutang",
+    debt: "hutang" as const,
     refund: (v: string) => `Supplier mengembalikan Rp${v} lewat`,
     hint: "Nilai retur memotong hutang faktur ini dulu. Bila lebih besar dari sisa hutang, kelebihannya dikembalikan supplier.",
   },
@@ -50,7 +50,7 @@ const TEXT = {
     path: "/penjualan/retur",
     api: "/api/penjualan/retur",
     sold: "Dijual",
-    debt: "piutang",
+    debt: "piutang" as const,
     refund: (v: string) => `Kembalikan Rp${v} ke pelanggan lewat`,
     hint: "Nilai retur memotong sisa piutang dulu. Bila lebih besar dari sisa piutang, kelebihannya dikembalikan ke pelanggan.",
   },
@@ -77,7 +77,7 @@ export function ReturnForm({
   warehouseId: number;
   banks: Option[];
   refundNote?: string;
-  bills?: Bill[]; // hanya retur beli: hutang lain ke supplier yang sama
+  bills?: Bill[]; // tagihan lain milik supplier atau pelanggan yang sama
 }) {
   const t = TEXT[side];
   const router = useRouter();
@@ -134,7 +134,7 @@ export function ReturnForm({
   const fresh = key !== "" && quote.key === key;
   const q = fresh ? quote.data : null;
   const over = q ? (toSen(q.refund) ?? 0) : 0; // kelebihan di atas tagihan faktur ini
-  const cut = readCuts(bills, over > 0 ? cuts : {}, over);
+  const cut = readCuts(bills, over > 0 ? cuts : {}, over, t.debt);
   const back = Math.max(over - cut.total, 0);
   const refund = back > 0 ? senText(back) : null;
 
@@ -163,7 +163,7 @@ export function ReturnForm({
         warehouseId: warehouse,
         note,
         refund: refundPayload(back, refundBy),
-        ...(side === "beli" && { offsets: cut.payload }),
+        offsets: cut.payload,
       });
       if (!r.ok) {
         setTries((n) => n + 1);
@@ -287,9 +287,12 @@ export function ReturnForm({
       </section>
       {over > 0 && bills.length > 0 && (
         <section className="ipos-card">
-          <div className="ipos-card-title">Potong hutang lain ke supplier ini</div>
+          <div className="ipos-card-title">
+            {side === "beli" ? "Potong hutang lain ke supplier ini" : "Potong piutang lain pelanggan ini"}
+          </div>
           <div className="ipos-card-body">
             <OffsetPicker
+              side={t.debt}
               bills={bills}
               cuts={cuts}
               limit={over}

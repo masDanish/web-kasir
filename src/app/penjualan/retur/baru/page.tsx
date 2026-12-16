@@ -6,6 +6,7 @@ import { Suspense } from "react";
 import { ArrowLeft } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { Skeleton } from "@/components/skeleton";
+import { openBills } from "@/lib/accounting/settlement";
 import { requirePermission } from "@/lib/core/auth";
 import { first, readParams } from "@/lib/core/paging";
 import { prisma } from "@/lib/core/prisma";
@@ -19,7 +20,7 @@ type SP = Promise<{ faktur?: Raw; q?: Raw }>;
 const TYPES: ("SALE" | "POS_SALE")[] = ["SALE", "POS_SALE"];
 type Cab = { id: number; timezone: string };
 
-/** Langkah pertama: pilih faktur atau nota kasir. Retur tanpa bukti penjualan tidak didukung. */
+/** Langkah pertama: pilih faktur atau nota kasir, atau pindah ke retur tanpa faktur. */
 async function PilihFaktur({ branch, q }: { branch: Cab; q: string }) {
   const like = { contains: q, mode: "insensitive" as const };
   const rows = await prisma.document.findMany({
@@ -45,6 +46,12 @@ async function PilihFaktur({ branch, q }: { branch: Cab; q: string }) {
     <section className="ipos-card">
       <div className="ipos-card-title">Pilih penjualan yang diretur</div>
       <div className="ipos-card-body flex flex-col gap-4">
+        <p>
+          Faktur atau notanya tidak ada?{" "}
+          <Link href="/penjualan/retur/tanpa-faktur" className="ipos-link">
+            Retur tanpa faktur
+          </Link>
+        </p>
         <SearchForm
           q={q}
           placeholder="Nomor faktur atau nota, pelanggan, atau barang"
@@ -120,6 +127,9 @@ async function Isi({ searchParams }: { searchParams: SP }) {
         });
   if (id === null || !doc) notFound();
   const sold = await loadSold(prisma, branch.id, id);
+  const bills = sold.customerId
+    ? await openBills(prisma, "piutang", { branchId: branch.id, partyId: sold.customerId, take: 200 })
+    : [];
   const images = new Map(
     (
       await prisma.itemImage.findMany({
@@ -165,6 +175,14 @@ async function Isi({ searchParams }: { searchParams: SP }) {
           warehouses={doc.warehouse ? [doc.warehouse] : []}
           warehouseId={sold.warehouseId}
           banks={banks}
+          bills={bills
+            .filter((b) => b.id !== id)
+            .map((b) => ({
+              id: b.id,
+              number: b.externalNo ? `${b.externalNo} (${b.number})` : b.number,
+              due: b.dueDate ? tanggal(b.dueDate, branch.timezone) : "-",
+              balance: b.balance,
+            }))}
           refundNote={
             doc.type === "POS_SALE"
               ? "Uang retur tidak mengurangi hitungan laci shift. Bila uangnya diambil dari laci, catat juga sebagai kas keluar di Shift Kasir."

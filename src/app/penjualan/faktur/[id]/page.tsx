@@ -65,6 +65,10 @@ async function Isi({ params }: { params: Params }) {
         select: { id: true, number: true, date: true, status: true, total: true },
         orderBy: { id: "asc" },
       },
+      offsetsReceived: {
+        where: { returnDocument: { status: "POSTED", OR: [{ sourceId: null }, { sourceId: { not: id } }] } },
+        select: { amount: true, returnDocument: { select: { id: true, number: true, date: true } } },
+      },
     },
   });
   if (!d) notFound();
@@ -97,7 +101,7 @@ async function Isi({ params }: { params: Params }) {
           select: { id: true },
         })
       : null;
-  const hasReturn = d.derived.some((r) => r.status === "POSTED");
+  const hasReturn = d.offsetsReceived.length > 0 || d.derived.some((r) => r.status === "POSTED");
   const settled = d.allocations.some((a) => a.payment.clientKey && !a.payment.reversedBy);
 
   return (
@@ -307,6 +311,25 @@ async function Isi({ params }: { params: Params }) {
                     ))}
                   </tbody>
                 </table>
+              </div>
+            )}
+            {d.offsetsReceived.length > 0 && (
+              <div>
+                <p>Piutangnya dipotong retur lain:</p>
+                <ul className="ipos-list">
+                  {d.offsetsReceived.map(({ returnDocument: r, amount }) => (
+                    <li key={r.id}>
+                      {allow("returjual.view") ? (
+                        <Link href={`/penjualan/retur/${r.id}`} className="ipos-link">
+                          {r.number}
+                        </Link>
+                      ) : (
+                        <b>{r.number}</b>
+                      )}{" "}
+                      · {tanggal(r.date, branch.timezone)} · Rp{rp(amount)}
+                    </li>
+                  ))}
+                </ul>
               </div>
             )}
             {d.derived.length > 0 && (

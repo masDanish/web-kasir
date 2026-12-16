@@ -16,7 +16,7 @@ import { termOf } from "../core/app-settings";
 import { localDate } from "../core/dates";
 import { matchOrder, type FromOrder } from "../purchase/orders";
 import { documentDate, dueDateOf, readMoney, type MoneyInput } from "../purchase/purchase";
-import { livePayments } from "../purchase/purchase-invoice";
+import { hasReturnOffset, livePayments } from "../purchase/purchase-invoice";
 import { earnedPoints, expiryOf, pointBase, postPoints, readPointRule, voidPoints } from "../points/points";
 import { checkCredit } from "./receivable";
 import { issueGoods, paymentAccounts, saleJournalLines, stockNeeds } from "./sale-goods";
@@ -215,6 +215,8 @@ export async function voidSalesInvoice(tx: Tx, ctx: SalesCtx, id: number, reason
   if (await tx.document.count({ where: { sourceId: id, type: "SALES_RETURN", status: "POSTED" } })) {
     throw new SalesError("Faktur ini sudah punya retur. Batalkan returnya lebih dulu.");
   }
+  if (await hasReturnOffset(tx, id))
+    throw new SalesError("Piutang faktur ini sudah dipotong retur lain. Batalkan returnya lebih dulu.");
   const payments = await livePayments(tx, id);
   // pembayaran saat posting ikut jurnal faktur; pelunasan sesudahnya punya jurnal sendiri dan harus dibatalkan lebih dulu
   if (payments.some((x) => x.number !== `${doc.number}-1`))

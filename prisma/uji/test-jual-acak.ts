@@ -21,6 +21,8 @@ import {
 } from "../../src/lib/purchase/purchase-return";
 import { CreditLimitError, customerReceivable, receivableOf } from "../../src/lib/sales/receivable";
 import { parseSalesDraft, type SalesCtx } from "../../src/lib/sales/sales";
+import { priceSale } from "../../src/lib/sales/sales-pricing";
+import { openBills } from "../../src/lib/accounting/settlement";
 import { postSalesInvoice, saveSalesInvoice, voidSalesInvoice } from "../../src/lib/sales/sales-invoice";
 import {
   closeSalesOrder,
@@ -32,7 +34,9 @@ import {
 } from "../../src/lib/sales/sales-order";
 import {
   loadSold,
+  parseFreeSalesReturn,
   parseSalesReturn,
+  postFreeSalesReturn,
   postSalesReturn,
   quoteSalesReturn,
   voidSalesReturn,
@@ -352,6 +356,31 @@ async function main() {
     );
   };
   const LANGKAHNYA: Record<string, () => Promise<unknown>> = {
+    returJualBebas: async () => {
+      const customerId = acak() < 0.2 ? null : pilih(pelanggan);
+      const raw = { ...kepalaJual(), customerId, otherCost: "0", lines: barisJual().slice(0, 2) };
+      const { total } = await priceSale(prisma, parseSalesDraft(raw), {
+        timezone: cab.timezone,
+        at: new Date(),
+        canPrice: true,
+      });
+      let left = total;
+      const offsets: { documentId: number; amount: string }[] = [];
+      const bills = customerId
+        ? await openBills(prisma, "piutang", { branchId: cab.id, partyId: customerId, take: 3 })
+        : [];
+      for (const b of bills) {
+        const amount = D.min(left, b.balance)
+          .mul(pilih([0, 0.5, 1]))
+          .toDecimalPlaces(2, D.ROUND_DOWN);
+        if (amount.isZero()) continue;
+        offsets.push({ documentId: b.id, amount: amount.toFixed(2) });
+        left = left.sub(amount);
+      }
+      return tx((t) =>
+        postFreeSalesReturn(t, jctx, parseFreeSalesReturn({ ...raw, clientKey: randomUUID(), offsets }), uang(left)),
+      );
+    },
     pesanan: async () => {
       const d = await tx((t) =>
         saveSalesOrder(t, jctx, {
@@ -493,7 +522,7 @@ async function main() {
     ...kali(7, "beli"),
     ...kali(4, "kirim", "returFaktur"),
     ...kali(3, "pesanan", "dp", "faktur", "kasir", "batalRetur"),
-    ...kali(2, "returNota", "batalFaktur", "batalNota"),
+    ...kali(2, "returJualBebas", "returNota", "batalFaktur", "batalNota"),
     "returBeli",
     "batalBeli",
     "batalReturBeli",

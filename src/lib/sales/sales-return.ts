@@ -1,6 +1,8 @@
-// Retur jual untuk faktur dan nota kasir: barang kembali dengan harga dan HPP transaksi asal, piutang berkurang, kelebihannya dikembalikan.
-// Aturan sementara (belum terverifikasi di iPOS): retur wajib dari faktur atau nota; barang kembali ke gudang asal; biaya lain tidak ikut
-// dikembalikan; nilai retur memotong piutang faktur itu dulu; uang kembali tidak lewat laci shift; komisi sales ikut dikurangi.
+// Retur jual. Dari faktur atau nota kasir: barang kembali dengan harga dan HPP transaksi asal dan memotong piutang faktur itu dulu.
+// Tanpa faktur (seperti iPOS): pelanggan dan barang dipilih sendiri, harganya harga jual sekarang atau diketik pemegang hak, dan
+// HPP-nya harga pokok master. Keduanya bisa memotong piutang faktur lain milik pelanggan yang sama; sisanya uang kembali.
+// Aturan sementara (belum terverifikasi di iPOS): barang kembali ke gudang asal; biaya lain tidak ikut dikembalikan; uang kembali tidak
+// lewat laci shift; komisi sales dan poin hanya dikurangi retur yang diketahui penjualan asalnya.
 import { Prisma, type CommissionSystem } from "../../generated/prisma/client";
 import {
   assertPeriodOpen,
@@ -14,7 +16,7 @@ import { advisoryLock } from "../core/lock";
 import { nextNumber } from "../core/numbering";
 import { allocate, computeTotals, splitTotals, toBaseQty } from "../catalog/pricing";
 import { lockDocument, moneyAccount, readKey, type MoneyInput } from "../purchase/purchase";
-import { parseReturnLines } from "../purchase/purchase-return";
+import { parseReturnLines, readOffsets, type Offset } from "../purchase/purchase-return";
 import {
   expiryOf,
   loadSalePoints,
@@ -25,13 +27,14 @@ import {
   voidPoints,
   type SalePoints,
 } from "../points/points";
-import { receivableFrom, receivableSelect } from "./receivable";
-import { goodsAccounts, revenueAccounts, type Leaf } from "./sale-goods";
+import { receivableFrom, receivableOf, receivableSelect } from "./receivable";
+import { goodsAccounts, revenueAccounts, stockNeeds, type Leaf } from "./sale-goods";
 import { hasCommissionJournal, postCommission, voidCommission } from "./commission-journal";
 import { returnedCommission } from "./commission";
-import { SalesError, type SalesCtx } from "./sales";
-import { lockStock } from "../stock/stock";
-import { postStockReturn, voidStockReturn } from "../stock/stock-return";
+import { parseSalesDraft, SalesError, type SalesCtx, type SalesDraftInput } from "./sales";
+import { priceSale } from "./sales-pricing";
+import { lockStock, postStockIn } from "../stock/stock";
+import { postStockReturn, voidStock, voidStockReturn } from "../stock/stock-return";
 
 const D = Prisma.Decimal;
 type Dec = Prisma.Decimal;
@@ -48,6 +51,7 @@ export type SalesReturnInput = {
   clientKey: string;
   invoiceId: number;
   lines: { sourceLineId: number; qty: string; serials?: string[] }[];
+  offsets?: Offset[]; // piutang lain milik pelanggan yang sama yang ikut dipotong
   note: string | null;
 };
 
@@ -56,6 +60,7 @@ export function parseSalesReturn(raw: unknown): SalesReturnInput {
   return {
     clientKey: readKey(r.clientKey),
     ...parseReturnLines(raw),
+    offsets: readOffsets(r.offsets),
     note: typeof r.note === "string" ? r.note.trim().slice(0, 200) || null : null,
   };
 }
@@ -304,43 +309,114 @@ async function lockSource(tx: Tx, ctx: Ctx, id: number) {
   else await lockDocument(tx, id);
 }
 
+type Posted = { id: number; number: string; total: Dec; offset: Dec; refund: Dec };
+type Ready = {
+  clientKey: string;
+  source: SoldDoc | null;
+  customerId: number | null;
+  warehouseId: number;
+  note: string | null;
+  subtotal: Dec;
+  tax: Dec;
+  taxRate: Dec;
+  total: Dec;
+  offsets: { documentId: number; amount: Dec }[];
+  points: { value: Dec; back: number; revoked: number };
+  commissions: Dec[]; // searah source.sales
+  lines: {
+    itemId: number;
+    itemUnitId: number;
+    type: SoldLine["type"];
+    qty: Dec;
+    conversion: Dec;
+    goods: Dec; // nilai bersih tanpa pajak
+    revenue: Dec; // pendapatan yang dibalik
+    sourceLineId: number | null;
+    serials: string[];
+  }[];
+  leaves: Leaf[]; // barang yang kembali, rakitan sudah diurai
+};
+
+/** Retur yang sudah tersimpan dengan kunci klien yang sama, atau null. */
+async function findTwin(tx: Tx, ctx: Ctx, clientKey: string, sourceId: number | null): Promise<Posted | null> {
+  const twin = await tx.document.findUnique({
+    where: { clientKey },
+    include: { offsetsAsReturn: true, allocations: { include: { payment: true } } },
+  });
+  if (!twin) return null;
+  if (twin.type !== REF || twin.branchId !== ctx.branch.id || twin.userId !== ctx.userId || twin.sourceId !== sourceId)
+    throw new SalesError("Kunci dokumen sudah dipakai, muat ulang halaman.");
+  if (twin.status === "VOID") throw new SalesError("Retur ini sudah dibatalkan. Muat ulang halaman untuk retur baru.");
+  const offset = sum(twin.offsetsAsReturn.map((o) => o.amount));
+  const cash = sum(twin.allocations.filter((a) => a.payment.method !== "POINT").map((a) => a.amount));
+  return { id: twin.id, number: twin.number, total: twin.total, offset, refund: cash };
+}
+
+/** Kunci penjualan asal dan faktur yang dipotong. Nota kasir punya kunci sendiri; faktur dikunci menurut id naik. */
+async function lockAll(tx: Tx, ctx: Ctx, sourceId: number | null, targets: number[]) {
+  const ids = new Set(targets);
+  if (sourceId !== null) {
+    const head = await tx.document.findFirst({
+      where: { id: sourceId, branchId: ctx.branch.id, type: { in: SOURCE_TYPES } },
+      select: { type: true },
+    });
+    if (head?.type === "SALE") ids.add(sourceId);
+    else await lockSource(tx, ctx, sourceId);
+  }
+  for (const id of [...ids].sort((a, b) => a - b)) await lockDocument(tx, id);
+}
+
+/** Periksa faktur lain yang dipotong. Semua fakturnya harus sudah dikunci pemanggil. */
+async function checkOffsets(tx: Tx, ctx: Ctx, customerId: number | null, offsets: Offset[]): Promise<Ready["offsets"]> {
+  const out: Ready["offsets"] = [];
+  for (const o of offsets) {
+    const doc = await tx.document.findFirst({
+      where: {
+        id: o.documentId,
+        branchId: ctx.branch.id,
+        customerId: customerId ?? 0,
+        type: { in: ["SALE", "OPENING_RECEIVABLE"] },
+        status: "POSTED",
+      },
+      select: { number: true },
+    });
+    if (!doc) throw new SalesError("Ada faktur yang bukan milik pelanggan atau cabang ini, atau sudah dibatalkan.");
+    const { balance } = await receivableOf(tx, o.documentId);
+    const amount = new D(o.amount);
+    if (amount.gt(balance))
+      throw new SalesError(`Faktur ${doc.number}: potongan melebihi sisa piutang (${balance.toFixed(2)}).`);
+    out.push({ documentId: o.documentId, amount });
+  }
+  return out;
+}
+
 /**
- * Posting retur. refund = uang yang dikembalikan ke pelanggan; wajib tepat sama dengan kelebihan di atas sisa piutang,
- * jadi bila piutang berubah sejak layar dibuka, retur ditolak dan pengguna memeriksa ulang.
- * Urutan kunci: kunci klien, penjualan asal, stok, lalu nomor.
+ * Posting retur dari faktur atau nota. refund = uang yang dikembalikan ke pelanggan; wajib tepat sama dengan kelebihan di atas
+ * piutang yang dipotong, jadi bila piutang berubah sejak layar dibuka, retur ditolak dan pengguna memeriksa ulang.
+ * Urutan kunci: kunci klien, penjualan asal dan faktur yang dipotong, stok, lalu nomor.
  */
 export async function postSalesReturn(
   tx: Tx,
   ctx: Ctx,
   input: SalesReturnInput,
   refund: MoneyInput | null,
-): Promise<{ id: number; number: string; total: Dec; offset: Dec; refund: Dec }> {
-  const { branch, userId } = ctx;
+): Promise<Posted> {
   await advisoryLock(tx, `jual:${input.clientKey}`);
-  const twin = await tx.document.findUnique({
-    where: { clientKey: input.clientKey },
-    include: { offsetsAsReturn: true, allocations: { include: { payment: true } } },
-  });
-  if (twin) {
-    if (twin.type !== REF || twin.branchId !== branch.id || twin.userId !== userId || twin.sourceId !== input.invoiceId)
-      throw new SalesError("Kunci dokumen sudah dipakai, muat ulang halaman.");
-    if (twin.status === "VOID")
-      throw new SalesError("Retur ini sudah dibatalkan. Muat ulang halaman untuk retur baru.");
-    const offset = sum(twin.offsetsAsReturn.map((o) => o.amount));
-    const cash = sum(twin.allocations.filter((a) => a.payment.method !== "POINT").map((a) => a.amount));
-    return { id: twin.id, number: twin.number, total: twin.total, offset, refund: cash };
-  }
-  await lockSource(tx, ctx, input.invoiceId);
-  const sold = await loadSold(tx, branch.id, input.invoiceId);
+  const twin = await findTwin(tx, ctx, input.clientKey, input.invoiceId);
+  if (twin) return twin;
+  const others = input.offsets ?? [];
+  if (others.some((o) => o.documentId === input.invoiceId))
+    throw new SalesError("Piutang faktur asal sudah dipotong otomatis.");
+  await lockAll(
+    tx,
+    ctx,
+    input.invoiceId,
+    others.map((o) => o.documentId),
+  );
+  const sold = await loadSold(tx, ctx.branch.id, input.invoiceId);
   const q = quoteSalesReturn(sold, input.lines);
-  const given = new D(refund?.amount ?? 0);
-  if (!given.eq(q.refund)) {
-    throw new SalesError(
-      q.refund.isZero()
-        ? "Nilai retur seluruhnya memotong piutang atau kembali sebagai poin, tidak ada uang kembali."
-        : `Uang yang dikembalikan harus ${q.refund.toFixed(2)}, yaitu kelebihan di atas sisa piutang.`,
-    );
-  }
+  const offsets = await checkOffsets(tx, ctx, sold.customerId, others);
+  if (q.offset.gt(0)) offsets.unshift({ documentId: sold.id, amount: q.offset });
 
   // barang yang kembali ke stok: barang biasa, atau komponen rakitan yang punya stok
   const goodsItems = new Set(
@@ -364,10 +440,136 @@ export async function postSalesReturn(
           },
         ],
   );
-  const back = leaves.filter((l) => l.stocked && l.qty.gt(0));
+  return writeReturn(
+    tx,
+    ctx,
+    {
+      clientKey: input.clientKey,
+      source: sold,
+      customerId: sold.customerId,
+      warehouseId: sold.warehouseId,
+      note: input.note,
+      subtotal: q.subtotal,
+      tax: q.tax,
+      taxRate: sold.taxRate,
+      total: q.total,
+      offsets,
+      points: { value: q.pointValue, back: q.pointsBack, revoked: q.pointsRevoked },
+      commissions: q.commissions,
+      lines: q.lines.map((l) => ({
+        itemId: l.source.itemId,
+        itemUnitId: l.source.itemUnitId,
+        type: l.source.type,
+        qty: l.qty,
+        conversion: l.source.conversion,
+        goods: l.goods,
+        revenue: l.revenue,
+        sourceLineId: l.source.id,
+        serials: l.serials,
+      })),
+      leaves,
+    },
+    refund,
+  );
+}
+
+export type FreeSalesReturnInput = { clientKey: string; draft: SalesDraftInput; offsets: Offset[] };
+export function parseFreeSalesReturn(raw: unknown): FreeSalesReturnInput {
+  const r = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
+  const draft = parseSalesDraft(raw);
+  if (!new D(draft.otherCost).isZero()) throw new SalesError("Retur tidak memakai biaya lain.");
+  return {
+    clientKey: readKey(r.clientKey),
+    draft: { ...draft, sales: [], lines: draft.lines.map((l) => ({ ...l, sourceLineId: null })) },
+    offsets: readOffsets(r.offsets),
+  };
+}
+
+/**
+ * Posting retur tanpa faktur. Harga dan diskonnya dihitung seperti penjualan hari ini; mengetiknya butuh hak hargajual.update.
+ * Barang masuk sebagai lapisan baru berbiaya harga pokok master. Barang bernomor seri harus diretur dari fakturnya,
+ * supaya riwayat nomornya tetap tersambung.
+ */
+export async function postFreeSalesReturn(
+  tx: Tx,
+  ctx: SalesCtx,
+  input: FreeSalesReturnInput,
+  refund: MoneyInput | null,
+): Promise<Posted> {
+  const { branch } = ctx;
+  await advisoryLock(tx, `jual:${input.clientKey}`);
+  const twin = await findTwin(tx, ctx, input.clientKey, null);
+  if (twin) return twin;
+  await lockAll(
+    tx,
+    ctx,
+    null,
+    input.offsets.map((o) => o.documentId),
+  );
+  const { draft } = input;
+  const warehouse = await tx.warehouse.findFirst({
+    where: { id: draft.warehouseId, branchId: branch.id, active: true, isTransit: false },
+    select: { id: true },
+  });
+  if (!warehouse) throw new SalesError("Gudang tidak ditemukan atau bukan milik cabang ini.");
+  const priced = await priceSale(tx, draft, { timezone: branch.timezone, at: new Date(), canPrice: ctx.canPrice });
+  const serial = await tx.item.findFirst({
+    where: { id: { in: priced.lines.map((l) => l.itemId) }, useSerial: true },
+    select: { code: true },
+  });
+  if (serial) throw new SalesError(`Item ${serial.code} memakai nomor seri. Retur dari faktur atau notanya.`);
+  return writeReturn(
+    tx,
+    ctx,
+    {
+      clientKey: input.clientKey,
+      source: null,
+      customerId: draft.customerId,
+      warehouseId: warehouse.id,
+      note: draft.note,
+      subtotal: sum(priced.lines.map((l) => l.goods)),
+      tax: priced.tax,
+      taxRate: new D(draft.taxRate),
+      total: priced.total,
+      offsets: await checkOffsets(tx, ctx, draft.customerId, input.offsets),
+      points: { value: zero, back: 0, revoked: 0 },
+      commissions: [],
+      lines: priced.lines.map((l) => ({
+        itemId: l.itemId,
+        itemUnitId: l.itemUnitId,
+        type: l.type,
+        qty: new D(l.qty),
+        conversion: l.conversion,
+        goods: l.goods,
+        revenue: l.goods,
+        sourceLineId: null,
+        serials: [],
+      })),
+      leaves: await stockNeeds(tx, priced),
+    },
+    refund,
+  );
+}
+
+/** Simpan dokumen retur, masukkan barangnya, potong piutang, kembalikan uang dan poin, lalu jurnalkan. */
+async function writeReturn(tx: Tx, ctx: Ctx, r: Ready, refund: MoneyInput | null): Promise<Posted> {
+  const { branch, userId } = ctx;
+  const offset = sum(r.offsets.map((o) => o.amount));
+  const cash = r.total.sub(offset).sub(r.points.value);
+  if (cash.isNegative())
+    throw new SalesError(`Piutang yang dipotong melebihi nilai retur (${r.total.sub(r.points.value).toFixed(2)}).`);
+  const given = new D(refund?.amount ?? 0);
+  if (!given.eq(cash)) {
+    throw new SalesError(
+      cash.isZero()
+        ? "Nilai retur seluruhnya memotong piutang atau kembali sebagai poin, tidak ada uang kembali."
+        : `Uang yang dikembalikan harus ${cash.toFixed(2)}, yaitu kelebihan di atas piutang yang dipotong.`,
+    );
+  }
+  const back = r.leaves.filter((l) => l.stocked && l.qty.gt(0));
   await lockStock(
     tx,
-    back.map((l) => ({ itemId: l.itemId, warehouseId: sold.warehouseId })),
+    back.map((l) => ({ itemId: l.itemId, warehouseId: r.warehouseId })),
   );
   const date = new Date();
   await assertPeriodOpen(tx, branch, date);
@@ -379,23 +581,23 @@ export async function postSalesReturn(
       type: REF,
       status: "POSTED",
       date,
-      customerId: sold.customerId,
-      warehouseId: sold.warehouseId,
+      customerId: r.customerId,
+      warehouseId: r.warehouseId,
       userId,
       branchId: branch.id,
-      sourceId: sold.id,
-      clientKey: input.clientKey,
-      note: input.note,
-      subtotal: q.subtotal,
-      tax: q.tax,
-      total: q.total,
-      taxMode: q.tax.isZero() ? "NONE" : "EXCLUDE",
-      taxRate: q.tax.isZero() ? zero : sold.taxRate,
+      sourceId: r.source?.id ?? null,
+      clientKey: r.clientKey,
+      note: r.note,
+      subtotal: r.subtotal,
+      tax: r.tax,
+      total: r.total,
+      taxMode: r.tax.isZero() ? "NONE" : "EXCLUDE",
+      taxRate: r.tax.isZero() ? zero : r.taxRate,
       sales: {
-        create: sold.sales.map((s, i) => ({
+        create: (r.source?.sales ?? []).map((s, i) => ({
           salespersonId: s.salespersonId,
           position: s.position,
-          commission: q.commissions[i].neg(),
+          commission: r.commissions[i].neg(),
           commissionSystem: s.commissionSystem,
           commissionByAmount: s.commissionByAmount,
           commissionRate: s.commissionRate,
@@ -407,50 +609,30 @@ export async function postSalesReturn(
   });
   // price = nilai bersih per satuan (setelah semua diskon, tanpa pajak)
   const saved = await tx.documentLine.createManyAndReturn({
-    data: q.lines.map((l, i) => ({
+    data: r.lines.map((l, i) => ({
       documentId: doc.id,
       lineNo: i + 1,
-      itemId: l.source.itemId,
-      itemUnitId: l.source.itemUnitId,
+      itemId: l.itemId,
+      itemUnitId: l.itemUnitId,
       qty: l.qty,
-      conversion: l.source.conversion,
+      conversion: l.conversion,
       price: round2(l.goods.div(l.qty)),
       total: l.goods,
       netTotal: l.goods,
-      sourceLineId: l.source.id,
+      sourceLineId: l.sourceLineId,
       serialNos: l.serials,
     })),
     select: { id: true, lineNo: true },
   });
   const lineIds = saved.sort((a, b) => a.lineNo - b.lineNo).map((s) => s.id);
 
-  const stock =
-    back.length === 0
-      ? []
-      : (
-          await postStockReturn(tx, {
-            branch,
-            refType: REF,
-            refNo: number,
-            date,
-            lines: back.map((l) => ({
-              itemId: l.itemId,
-              warehouseId: sold.warehouseId,
-              qty: l.qty,
-              docLineId: lineIds[l.line],
-              serials: l.serials,
-              sourceRefType: sold.type,
-              sourceRefNo: sold.number,
-              sourceDocLineId: q.lines[l.line].source.id,
-            })),
-          })
-        ).done;
-  const costOf = new Map(back.map((l, i) => [l, stock[i].provisionalValue]));
+  const costs = await returnGoods(tx, { branch, refType: REF, refNo: number, date }, r, back, lineIds);
+  const costOf = new Map(back.map((l, i) => [l, costs[i]]));
   for (const [i, id] of lineIds.entries()) {
     const cost = sum(back.filter((l) => l.line === i).map((l) => costOf.get(l)!));
     if (!cost.isZero()) await tx.documentLine.update({ where: { id }, data: { cost } });
   }
-  const parts = leaves.filter((l) => q.lines[l.line].source.type === "ASSEMBLY");
+  const parts = r.leaves.filter((l) => r.lines[l.line].type === "ASSEMBLY");
   if (parts.length > 0) {
     await tx.documentLineComponent.createMany({
       data: parts.map((l) => ({
@@ -462,8 +644,9 @@ export async function postSalesReturn(
     });
   }
 
-  if (q.offset.gt(0))
-    await tx.returnOffset.create({ data: { returnDocumentId: doc.id, targetDocumentId: sold.id, amount: q.offset } });
+  await tx.returnOffset.createMany({
+    data: r.offsets.map((o) => ({ returnDocumentId: doc.id, targetDocumentId: o.documentId, amount: o.amount })),
+  });
   if (refund) {
     await tx.payment.create({
       data: {
@@ -474,7 +657,7 @@ export async function postSalesReturn(
         amount: given,
         bankId: refund.bankId,
         reference: refund.reference,
-        customerId: sold.customerId,
+        customerId: r.customerId,
         branchId: branch.id,
         userId,
         allocations: { create: { documentId: doc.id, amount: given } },
@@ -482,50 +665,50 @@ export async function postSalesReturn(
     });
   }
 
-  if (q.pointValue.gt(0)) {
+  if (r.points.value.gt(0)) {
     await tx.payment.create({
       data: {
         number: `${number}-2`,
         date,
         direction: "OUT",
         method: "POINT",
-        amount: q.pointValue,
-        customerId: sold.customerId,
+        amount: r.points.value,
+        customerId: r.customerId,
         branchId: branch.id,
         userId,
-        allocations: { create: { documentId: doc.id, amount: q.pointValue } },
+        allocations: { create: { documentId: doc.id, amount: r.points.value } },
       },
     });
   }
-  if (sold.customerId !== null)
-    await postPoints(tx, { branch, userId, date, refNo: number }, { documentId: doc.id }, sold.customerId, [
-      { type: "PAY", points: q.pointsBack, expiresAt: expiryOf(await readPointRule(tx), date, branch.timezone) },
-      { type: "EARN", points: -q.pointsRevoked },
+  if (r.source && r.customerId !== null)
+    await postPoints(tx, { branch, userId, date, refNo: number }, { documentId: doc.id }, r.customerId, [
+      { type: "PAY", points: r.points.back, expiresAt: expiryOf(await readPointRule(tx), date, branch.timezone) },
+      { type: "EARN", points: -r.points.revoked },
     ]);
 
   const account = async <K extends string>(key: K) => (await mappedAccounts(tx, branch.id, [key]))[key];
   const journal: JournalLineInput[] = [];
-  if (q.offset.gt(0)) {
+  if (offset.gt(0)) {
     const receivable = await account("RJ_KREDIT");
     // akun yang berbeda membuat piutang di neraca tidak pernah lunas
     if (receivable !== (await account("JUAL_KREDIT")))
       throw new SalesError(
         "Akun piutang retur jual (RJ_KREDIT) harus sama dengan akun piutang penjualan (JUAL_KREDIT). Perbaiki Setting Perkiraan.",
       );
-    journal.push({ accountId: receivable, credit: q.offset });
+    journal.push({ accountId: receivable, credit: offset });
   }
   if (refund) journal.push({ accountId: await moneyAccount(tx, refund, () => account("RJ_TUNAI")), credit: given });
-  if (q.tax.gt(0)) journal.push({ accountId: await account("RJ_PAJAK"), debit: q.tax });
+  if (r.tax.gt(0)) journal.push({ accountId: await account("RJ_PAJAK"), debit: r.tax });
   const revenue = await revenueAccounts(
     tx,
     branch.id,
-    q.lines.map((l) => ({ itemId: l.source.itemId, type: l.source.type, used: !l.revenue.isZero() })),
+    r.lines.map((l) => ({ itemId: l.itemId, type: l.type, used: !l.revenue.isZero() })),
   );
-  q.lines.forEach((l, i) => {
+  r.lines.forEach((l, i) => {
     if (!l.revenue.isZero()) journal.push({ accountId: revenue[i], debit: l.revenue });
   });
   // bagian diskon nota dan potongan poin yang ikut dibalik
-  const discount = sum(q.lines.map((l) => l.revenue.sub(l.goods))).add(q.pointValue);
+  const discount = sum(r.lines.map((l) => l.revenue.sub(l.goods))).add(r.points.value);
   if (!discount.isZero())
     journal.push({
       accountId: await account("RJ_POT"),
@@ -534,7 +717,7 @@ export async function postSalesReturn(
   const accounts = await goodsAccounts(
     tx,
     branch.id,
-    q.lines.map((l) => l.source),
+    r.lines,
     back.filter((l) => !costOf.get(l)!.isZero()),
   );
   for (const [l, a] of accounts)
@@ -544,12 +727,53 @@ export async function postSalesReturn(
     date,
     refType: REF,
     refNo: number,
-    note: `Retur ${number} dari ${sold.number}`,
+    note: r.source ? `Retur ${number} dari ${r.source.number}` : `Retur ${number} tanpa faktur`,
     lines: journal,
   });
-  if (await hasCommissionJournal(tx, sold.type, sold.number))
-    await postCommission(tx, { branch, date, refType: REF, refNo: number }, "RJ", q.commissions);
-  return { id: doc.id, number, total: q.total, offset: q.offset, refund: q.refund };
+  if (r.source && (await hasCommissionJournal(tx, r.source.type, r.source.number)))
+    await postCommission(tx, { branch, date, refType: REF, refNo: number }, "RJ", r.commissions);
+  return { id: doc.id, number, total: r.total, offset, refund: cash };
+}
+
+/** Masukkan barang yang kembali. Hasilnya nilai HPP tiap barang, searah dengan `back`. */
+async function returnGoods(
+  tx: Tx,
+  ref: { branch: SalesCtx["branch"]; refType: string; refNo: string; date: Date },
+  r: Ready,
+  back: Leaf[],
+  lineIds: number[],
+): Promise<Dec[]> {
+  if (back.length === 0) return [];
+  const { source, warehouseId } = r;
+  const base = back.map((l) => ({
+    itemId: l.itemId,
+    warehouseId,
+    qty: l.qty,
+    docLineId: lineIds[l.line],
+    serials: l.serials,
+  }));
+  if (source) {
+    const { done } = await postStockReturn(tx, {
+      ...ref,
+      lines: base.map((l, i) => ({
+        ...l,
+        sourceRefType: source.type,
+        sourceRefNo: source.number,
+        sourceDocLineId: r.lines[back[i].line].sourceLineId ?? undefined,
+      })),
+    });
+    return done.map((d) => d.provisionalValue);
+  }
+  const items = await tx.item.findMany({
+    where: { id: { in: back.map((l) => l.itemId) } },
+    select: { id: true, costPrice: true },
+  });
+  const cost = new Map(items.map((i) => [i.id, i.costPrice]));
+  const { done } = await postStockIn(tx, {
+    ...ref,
+    lines: base.map((l) => ({ ...l, unitCost: cost.get(l.itemId)! })),
+  });
+  return done.map((d) => d.value);
 }
 
 /** Batalkan retur: barang keluar lagi dari lapisan tempat ia kembali, piutang muncul lagi, dan uang pelanggan diterima kembali. */
@@ -558,15 +782,21 @@ export async function voidSalesReturn(tx: Tx, ctx: Ctx, id: number, reason: stri
   await lockDocument(tx, id);
   const doc = await tx.document.findFirst({
     where: { id, branchId: branch.id, type: REF },
-    include: { allocations: { include: { payment: true } } },
+    include: { allocations: { include: { payment: true } }, offsetsAsReturn: { select: { targetDocumentId: true } } },
   });
   if (!doc) throw new SalesError("Retur tidak ditemukan.");
   if (doc.status !== "POSTED") throw new SalesError("Retur ini sudah dibatalkan.");
   await assertVoidable(tx, branch, doc.date);
-  await lockSource(tx, ctx, doc.sourceId!);
+  await lockAll(
+    tx,
+    ctx,
+    doc.sourceId,
+    doc.offsetsAsReturn.map((o) => o.targetDocumentId),
+  );
   const ref = { branch, refType: REF, refNo: doc.number };
   const key = { refType_refNo: { refType: REF, refNo: doc.number } };
-  if (await tx.stockPosting.findUnique({ where: key })) await voidStockReturn(tx, { ...ref, date: new Date() });
+  if (await tx.stockPosting.findUnique({ where: key }))
+    await (doc.sourceId === null ? voidStock : voidStockReturn)(tx, { ...ref, date: new Date() });
   const date = new Date();
   await tx.document.update({
     where: { id },
