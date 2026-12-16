@@ -567,6 +567,7 @@ model Document {
   sales           DocumentSales[]
   allocations     PaymentAllocation[]
   otherCost       Decimal             @default(0) @db.Decimal(18, 2)
+  storeCost       Decimal             @default(0) @db.Decimal(18, 2) // faktur jual: biaya yang ditanggung toko, tidak masuk total
   rounding        Decimal             @default(0) @db.Decimal(18, 2)
   note            String?
   offsetsAsReturn ReturnOffset[]      @relation("ReturnDoc")

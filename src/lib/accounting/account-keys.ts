@@ -17,6 +17,7 @@ export const ACCOUNT_KEYS: AccountKey[] = [
   k("Penjualan", "JUAL_POT", "Potongan"),
   k("Penjualan", "JUAL_PAJAK", "Pajak"),
   k("Penjualan", "JUAL_BIAYA", "Biaya lain"),
+  k("Penjualan", "BIAYA_POTONG", "Biaya ditanggung toko, diambil dari"),
   k("Penjualan", "JUAL_KOMISI", "Komisi"),
   k("Penjualan", "JUAL_BULAT", "Pembulatan total"),
 
@@ -78,5 +79,4 @@ export const ACCOUNT_KEYS: AccountKey[] = [
   k("Belum jelas (cocokkan dengan iPOS)", "RKI_KREDIT", "RKI_KREDIT"),
   k("Belum jelas (cocokkan dengan iPOS)", "RKI_PAJAK", "RKI_PAJAK"),
   k("Belum jelas (cocokkan dengan iPOS)", "RKI_BIAYA", "RKI_BIAYA"),
-  k("Belum jelas (cocokkan dengan iPOS)", "BIAYA_POTONG", "Biaya lain diambil dari (belum dipakai)"),
 ];

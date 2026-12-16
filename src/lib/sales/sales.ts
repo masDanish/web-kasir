@@ -32,6 +32,7 @@ export type SalesDraftInput = SalesPricingInput & {
   sales: number[]; // maksimal 4, urut
   commissions?: string[]; // searah dengan sales; hanya dipakai sales yang sistem komisinya tidak aktif
   note: string | null;
+  storeCost?: string; // faktur: biaya yang ditanggung toko, tidak ditagihkan
 };
 export type SalesKind = { type: "SALES_ORDER" | "SALE"; label: string; numberCode: string; needCustomer: boolean };
 export const SALES_INVOICE: SalesKind = { type: "SALE", label: "Faktur", numberCode: "JL", needCustomer: false };
@@ -44,6 +45,9 @@ export function parseSalesDraft(raw: unknown): SalesDraftInput {
   if (!isId(r.warehouseId)) throw new SalesError("Pilih gudang.");
   if (typeof r.date !== "string") throw new SalesError("Tanggal tidak valid.");
   const sales = readSales(r.sales);
+  const storeCost = r.storeCost || "0";
+  if (typeof storeCost !== "string" || !/^\d{1,12}(\.\d{1,2})?$/.test(storeCost))
+    throw new SalesError("Biaya ditanggung toko tidak valid (angka, maksimal 2 desimal).");
   return {
     ...parseSalesPricing(raw),
     warehouseId: r.warehouseId,
@@ -51,6 +55,7 @@ export function parseSalesDraft(raw: unknown): SalesDraftInput {
     sales,
     commissions: readCommissions(r.commissions, sales.length),
     note: typeof r.note === "string" ? r.note.trim().slice(0, 200) || null : null,
+    storeCost,
   };
 }
 
@@ -82,6 +87,7 @@ export function storedSalesDraft(doc: SalesDoc, timezone: string): SalesDraftInp
     taxMode: doc.taxMode,
     taxRate: doc.taxRate.toString(),
     note: doc.note,
+    storeCost: doc.storeCost.toFixed(2),
     lines: doc.lines.map((l) => ({
       itemUnitId: l.itemUnitId,
       qty: l.qty.toString(),
@@ -175,6 +181,7 @@ export async function saveSalesDraft(
     subtotal: priced.subtotal,
     tax: priced.tax,
     otherCost: priced.otherCost,
+    storeCost: kind.type === "SALE" ? (input.storeCost ?? "0") : "0",
     rounding: priced.rounding,
     total: priced.total,
     lines: {

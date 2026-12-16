@@ -7,6 +7,7 @@ import { localDate } from "@/lib/core/dates";
 import { salesRow } from "@/lib/pos/pos-catalog";
 import { prisma } from "@/lib/core/prisma";
 import { editorTerms, editorWarehouses, pageId } from "../../../../pembelian/editor-data";
+import { editable } from "../../../../pembelian/input";
 import { SalesEditor } from "../../../editor";
 import { salesEditorLines, shipLines } from "../../../editor-data";
 import { saveFaktur } from "../../actions";
@@ -53,6 +54,7 @@ async function Isi({ params }: { params: Params }) {
         dueDate: d.dueDate ? localDate(d.dueDate, branch.timezone) : "",
         note: d.note ?? "",
         ...editorTerms(d),
+        storeCost: d.storeCost.isZero() ? "" : editable(d.storeCost.toFixed(2)),
         lines: d.source
           ? await shipLines(warehouseId, d.source.lines, d.lines)
           : await salesEditorLines(warehouseId, d.lines),

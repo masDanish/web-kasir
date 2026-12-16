@@ -42,6 +42,7 @@ export type SalesEditorDoc = {
   note: string;
   discount: string;
   otherCost: string;
+  storeCost?: string; // hanya faktur: ditanggung toko, tidak masuk total
   taxMode: "NONE" | "EXCLUDE" | "INCLUDE";
   taxRate: string;
   lines: SalesEditorLine[];
@@ -204,6 +205,7 @@ export function SalesEditor({
     }
     if (!isDiscount(clean(doc.discount))) return "Diskon nota belum benar. Contoh: 10+5";
     if (readPrice(doc.otherCost) === null) return "Biaya lain belum benar. Contoh: 15000";
+    if (readPrice(doc.storeCost ?? "") === null) return "Biaya ditanggung toko belum benar. Contoh: 15000";
     if (doc.taxMode !== "NONE" && !/^\d{1,3}([.,]\d{1,2})?$/.test(doc.taxRate.trim()))
       return "Tarif pajak belum benar. Contoh: 11";
     return null;
@@ -284,6 +286,7 @@ export function SalesEditor({
         sales: doc.sales.map((s) => s.id),
         commissions: invoice ? commissionsOf(doc.sales) : null,
         note: doc.note,
+        storeCost: invoice ? readPrice(doc.storeCost ?? "") : null,
         dueDate: doc.dueDate || null,
         deliveryDate: doc.deliveryDate || null,
       });
@@ -635,6 +638,18 @@ export function SalesEditor({
                 onChange={(e) => patch({ otherCost: e.target.value })}
               />
             </label>
+            {invoice && (
+              <label className="ipos-field">
+                <span>Biaya ditanggung toko (Rp)</span>
+                <input
+                  value={doc.storeCost ?? ""}
+                  inputMode="decimal"
+                  maxLength={18}
+                  placeholder="0, tidak masuk total"
+                  onChange={(e) => patch({ storeCost: e.target.value })}
+                />
+              </label>
+            )}
             <label className="ipos-field">
               <span>Pajak</span>
               <select

@@ -25,7 +25,7 @@ async function main() {
   const ctx = d.jualCtx(c);
   await beli(d, c, "10000");
   const dompet = await prisma.eMoneyProduct.create({ data: { name: `${P} Dompet`, accountId: d.modal } });
-  const draf = () =>
+  const draf = (storeCost = "0") =>
     tx((t) =>
       saveSalesInvoice(t, ctx, {
         id: null,
@@ -38,6 +38,7 @@ async function main() {
           date: localDate(new Date(), c.ctx.branch.timezone),
           taxMode: "NONE",
           otherCost: "0",
+          storeCost,
           lines: [{ itemUnitId: d.barang[0].pcs, qty: "5", price: "20000", discount: "0" }],
         }),
       }),
@@ -91,6 +92,21 @@ async function main() {
   const g = await draf();
   await post(g.id, []);
   cek("tanpa pembayaran = semuanya piutang", (await receivableOf(prisma, g.id)).balance.toString(), "100000");
+
+  // biaya yang ditanggung toko: total dan piutang tetap, dijurnal dari JUAL_BIAYA ke BIAYA_POTONG
+  await tolak("biaya toko minus", () => draf("-1"), "tidak valid");
+  const h = await draf("7500.50");
+  await tolak("akun BIAYA_POTONG belum diatur", () => post(h.id, []), "BIAYA_POTONG");
+  await prisma.accountMapping.create({
+    data: { branchId: c.ctx.branch.id, key: "BIAYA_POTONG", accountId: c.akun.JUAL_TUNAI },
+  });
+  const biaya = async () =>
+    `${await saldo(c.ctx.branch.id, c.akun.JUAL_BIAYA)} ${await saldo(c.ctx.branch.id, c.akun.JUAL_TUNAI)}`;
+  await post(h.id, []);
+  cek("total tidak bertambah", (await receivableOf(prisma, h.id)).balance.toString(), "100000");
+  cek("jurnal biaya toko", await biaya(), "7500.50 -7500.50");
+  await tx((t) => voidSalesInvoice(t, ctx, h.id, "uji"));
+  cek("pembatalan membalik biaya toko", await biaya(), "0.00 0.00");
 }
 
 main()

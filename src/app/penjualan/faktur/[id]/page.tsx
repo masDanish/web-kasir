@@ -155,6 +155,7 @@ async function Isi({ params }: { params: Params }) {
             )}
             {d.taxInvoiceNo && <Fact label="Nomor faktur pajak">{d.taxInvoiceNo}</Fact>}
             <PointFacts rows={d.points} side="sale" />
+            {!d.storeCost.isZero() && <Fact label="Biaya ditanggung toko (tidak masuk total)">{rp(d.storeCost)}</Fact>}
             {d.note && <Fact label="Catatan">{d.note}</Fact>}
           </Info>
           <div className="ipos-table-wrap ipos-table-scroll">

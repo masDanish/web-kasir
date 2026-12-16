@@ -217,11 +217,17 @@ export async function postSalesInvoice(
     });
     journal.push({ accountId: payAccounts[i], debit: new D(x.amount) });
   }
-  const account = async (key: "SO_DP" | "JUAL_KREDIT" | "JUAL_BIAYA") =>
+  const account = async (key: "SO_DP" | "JUAL_KREDIT" | "JUAL_BIAYA" | "BIAYA_POTONG") =>
     (await mappedAccounts(tx, branch.id, [key]))[key];
   if (deposit.gt(0)) journal.push({ accountId: await account("SO_DP"), debit: deposit });
   if (debt.gt(0)) journal.push({ accountId: await account("JUAL_KREDIT"), debit: debt });
   if (priced.otherCost.gt(0)) journal.push({ accountId: await account("JUAL_BIAYA"), credit: priced.otherCost });
+  // biaya yang ditanggung toko: tidak masuk total, mengurangi pendapatan biaya dan diambil dari akun BIAYA_POTONG (seperti di iPOS)
+  if (doc.storeCost.gt(0))
+    journal.push(
+      { accountId: await account("JUAL_BIAYA"), debit: doc.storeCost },
+      { accountId: await account("BIAYA_POTONG"), credit: doc.storeCost },
+    );
   journal.push(...(await saleJournalLines(tx, branch.id, "JUAL", priced, goods)));
   await postJournal(tx, {
     branch,

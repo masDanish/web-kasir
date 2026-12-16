@@ -17,7 +17,7 @@ export const STARTER_ACCOUNTS: readonly {
     name: "Kas Toko",
     type: "ASSET",
     cash: true,
-    keys: ["PO_KAS", "BELI_TUNAI", "RB_TUNAI", "SO_KAS", "JUAL_TUNAI", "RJ_TUNAI"],
+    keys: ["PO_KAS", "BELI_TUNAI", "RB_TUNAI", "SO_KAS", "JUAL_TUNAI", "RJ_TUNAI", "BIAYA_POTONG"],
   },
   { code: "1101", name: "Kas Kasir", type: "ASSET", cash: true, keys: ["KSR_TUNAI"] },
   { code: "1102", name: "Bank", type: "ASSET", cash: true, keys: ["KSR_DEBIT", "JUAL_DEBIT"] },
