@@ -130,14 +130,29 @@ export async function DebtList({ side, searchParams }: { side: Side; searchParam
   );
 }
 
-export async function DebtNew({ side }: { side: Side }) {
+export type NewSP = Promise<{ pihak?: string | string[] }>;
+
+/** ?pihak=<id>: supplier atau pelanggan yang sudah dipilih dari daftarnya. */
+export async function DebtNew({ side, searchParams }: { side: Side; searchParams: NewSP }) {
   const { branch } = await requirePermission(`saldo${side}.create`);
+  const id = Number((await searchParams).pihak ?? 0);
+  const find = { where: { id, active: true }, select: { id: true, name: true } };
+  const party =
+    Number.isInteger(id) && id > 0 && id < 2 ** 31
+      ? await (side === "hutang" ? prisma.supplier.findFirst(find) : prisma.customer.findFirst(find))
+      : null;
   return (
     <div className="flex flex-col gap-5">
       <Link href={`/saldo-awal/${side}`} className="ipos-back-link">
         <ArrowLeft size={15} /> Kembali ke daftar
       </Link>
-      <DebtForm side={side} label={OPENING_DEBT[side].party} today={localDate(new Date(), branch.timezone)} />
+      <DebtForm
+        key={party?.id}
+        side={side}
+        label={OPENING_DEBT[side].party}
+        today={localDate(new Date(), branch.timezone)}
+        initial={party}
+      />
     </div>
   );
 }

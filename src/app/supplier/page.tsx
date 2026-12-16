@@ -1,11 +1,12 @@
 import { Skeleton } from "@/components/skeleton";
 import Link from "next/link";
 import { Suspense } from "react";
+import { Wallet } from "lucide-react";
 import { ActionForm } from "@/components/action-form";
 import { AppShell } from "@/components/app-shell";
 import { DataTable } from "@/components/data-table";
 import { AddLink } from "@/components/page-intro";
-import { EditLink, RowActions } from "@/components/row-actions";
+import { EditLink, IconLink, RowActions } from "@/components/row-actions";
 import { Field, inputClass } from "@/components/field";
 import { StatusBadge } from "@/components/status-badge";
 import { can, requirePermission } from "@/lib/core/auth";
@@ -21,6 +22,7 @@ export async function Isi({ searchParams, formOnly = false }: { searchParams: SP
   const canCreate = can(perms, "supplier.create");
   const canUpdate = can(perms, "supplier.update");
   const canDelete = can(perms, "supplier.delete");
+  const canOpening = can(perms, "saldohutang.create");
 
   const { q, page, edit } = readParams(await searchParams);
   if (formOnly) await requirePermission(edit ? "supplier.update" : "supplier.create");
@@ -237,6 +239,11 @@ export async function Isi({ searchParams, formOnly = false }: { searchParams: SP
               className: "text-right",
               cell: (r) => (
                 <RowActions>
+                  {canOpening && r.active && (
+                    <IconLink href={`/saldo-awal/hutang/baru?pihak=${r.id}`} label="Isi saldo awal hutang">
+                      <Wallet size={14} />
+                    </IconLink>
+                  )}
                   {canUpdate && <EditLink href={`/supplier/${r.id}/edit`} />}
                   {canDelete && (
                     <ActionForm action={submit} label="Hapus" iconOnly itemKind="Supplier" itemName={r.name}>

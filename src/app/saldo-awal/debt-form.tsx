@@ -10,9 +10,20 @@ import { useSave } from "../keuangan/use-save";
 import { simpanFakturLama } from "./opening-actions";
 
 /** Satu faktur lama yang belum lunas. Jatuh tempo kosong mengikuti lama kredit supplier atau pelanggan. */
-export function DebtForm({ side, label, today }: { side: Side; label: "Supplier" | "Pelanggan"; today: string }) {
+type PartyRef = { id: number; name: string };
+export function DebtForm({
+  side,
+  label,
+  today,
+  initial,
+}: {
+  side: Side;
+  label: "Supplier" | "Pelanggan";
+  today: string;
+  initial: PartyRef | null;
+}) {
   const path = `/saldo-awal/${side}`;
-  const [party, setParty] = useState<{ id: number; name: string } | null>(null);
+  const [party, setParty] = useState<PartyRef | null>(initial);
   const [doc, setDoc] = useState({ externalNo: "", date: today, dueDate: "", total: "", note: "" });
   const { busy, error, submit, fail, clear } = useSave(simpanFakturLama, (id) => `${path}/${id}`);
   const set = (patch: Partial<typeof doc>) => {
