@@ -24,6 +24,7 @@ const TAMBAHAN: Record<string, AccountType> = {
   SA_HPP: "EQUITY",
   HU_POT: "REVENUE",
   PI_POT: "EXPENSE",
+  KSR_KOMISI: "EXPENSE",
   HISTORICAL: "EQUITY",
   LABATAHAN: "EQUITY",
 };
@@ -45,6 +46,8 @@ const SAMA = [
   ["RJ_KREDIT", "JUAL_KREDIT"],
   ["RJ_POT", "JUAL_POT"],
   ["RJ_PAJAK", "JUAL_PAJAK"],
+  ["JUAL_KOMISI", "KSR_KOMISI"],
+  ["RJ_KOMISI", "KSR_KOMISI"],
 ] as const;
 const KAS = ["BELI_TUNAI", "JUAL_TUNAI", "KSR_TUNAI", "PO_KAS", "SO_KAS"];
 

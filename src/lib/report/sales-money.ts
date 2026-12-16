@@ -58,7 +58,7 @@ const commissionLines = ({ values: v, ...ctx }: ReportCtx) => sql`
     ${v.sales ? sql`AND ds."salespersonId" = ${Number(v.sales)}` : none}
     ${v.macam ? sql`AND COALESCE(s."type", d."type") = ${v.macam}::"DocType"` : none}`;
 const NOTE_COMMISSION =
-  "Komisi dihitung saat transaksi menurut sistem komisi tiap sales waktu itu. Bila satu nota punya beberapa sales, tiap sales mendapat komisinya penuh dan nilai notanya muncul di tiap sales, jadi jumlah kolom Penjualan bisa lebih besar dari omzet. Retur dan pembatalan mengurangi komisi di tanggal kejadiannya. Komisi tidak dijurnal otomatis.";
+  "Komisi dihitung saat transaksi menurut sistem komisi tiap sales waktu itu. Bila satu nota punya beberapa sales, tiap sales mendapat komisinya penuh dan nilai notanya muncul di tiap sales, jadi jumlah kolom Penjualan bisa lebih besar dari omzet. Retur dan pembatalan mengurangi komisi di tanggal kejadiannya. Komisi dijurnal sebagai beban yang langsung mengurangi kas; nota dari sebelum 16 Desember 2026 tidak dijurnal.";
 
 const commission = sqlReport({
   slug: "komisi",

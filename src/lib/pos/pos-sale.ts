@@ -1,6 +1,7 @@
 // Simpan nota kasir: dokumen, stok, pembayaran, komisi, dan jurnal dalam SATU transaksi database.
 // Pemanggil: prisma.$transaction((tx) => postSale(tx, ...)). Kesalahan apa pun membatalkan semuanya.
 import { Prisma, type PayMethod } from "../../generated/prisma/client";
+import { postCommission } from "../sales/commission-journal";
 import { commissionOf, goodsValue, termsOf } from "../sales/commission";
 import { postJournal, type BranchRef, type JournalLineInput } from "../accounting/journal";
 import { advisoryLock } from "../core/lock";
@@ -287,20 +288,12 @@ export async function postSale(
   );
 
   // 7. sales: tiap sales menurut sistem komisinya sendiri (lihat sales/commission.ts)
-  if (input.sales.length > 0) {
-    await tx.documentSales.createMany({
-      data: input.sales.map((salespersonId, i) => {
-        const terms = termsOf(people.find((p) => p.id === salespersonId)!);
-        return {
-          documentId,
-          position: i + 1,
-          salespersonId,
-          ...terms,
-          commission: commissionOf(terms, cart, new D(input.commissions?.[i] ?? 0)),
-        };
-      }),
-    });
-  }
+  const sellers = input.sales.map((salespersonId, i) => {
+    const terms = termsOf(people.find((p) => p.id === salespersonId)!);
+    const commission = commissionOf(terms, cart, new D(input.commissions?.[i] ?? 0));
+    return { documentId, position: i + 1, salespersonId, ...terms, commission };
+  });
+  await tx.documentSales.createMany({ data: sellers });
 
   // 8. pembayaran
   const payAccounts = await paymentAccounts(tx, branch.id, "KSR", settled);
@@ -342,6 +335,12 @@ export async function postSale(
   const journal: JournalLineInput[] = settled.map((p, i) => ({ accountId: payAccounts[i], debit: p.amount }));
   journal.push(...(await saleJournalLines(tx, branch.id, "KSR", cart, goods)));
   await postJournal(tx, { branch, date, refType: "POS_SALE", refNo: number, note: `Kasir ${number}`, lines: journal });
+  await postCommission(
+    tx,
+    { branch, date, refType: "POS_SALE", refNo: number },
+    "KSR",
+    sellers.map((s) => s.commission),
+  );
 
   return {
     documentId,

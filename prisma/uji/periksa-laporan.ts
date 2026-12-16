@@ -178,7 +178,7 @@ export async function laporanJualTidakCocok(ctx: ReportCtx): Promise<string[]> {
   const nontunai = await lapor("penjualan", "pembayaran-kartu", { ...ctx, values: { cara: "NONTUNAI" } });
   sama("pembayaran nontunai", nontunai.total.Bersih, await besar(ctx, UANG, "BANK"));
   if (nontunai.baris.some((b) => !b.Asal || !b["Cara bayar"])) beda.push("pembayaran nontunai: asal tidak dikenal");
-  // komisi tidak dijurnal, jadi dibandingkan dengan dokumennya
+  // komisi: laporan sama dengan dokumennya dan dengan akun bebannya
   const berkomisi = await prisma.document.findMany({
     where: {
       branchId: { in: ctx.branches.map((b) => b.id) },
@@ -197,6 +197,17 @@ export async function laporanJualTidakCocok(ctx: ReportCtx): Promise<string[]> {
   }
   sama("komisi", (await lapor("penjualan", "komisi", ctx)).total["Komisi bersih"], komisi);
   sama("komisi: rincian = rekap", (await lapor("penjualan", "komisi-rincian", ctx)).total.Komisi, komisi);
+  const KOMISI = ["SALE", "POS_SALE", "SALES_RETURN"].flatMap((t) => berpasangan(`${t}_KOMISI`));
+  const beban = await prisma.journalLine.aggregate({
+    _sum: { debit: true, credit: true },
+    where: {
+      OR: ctx.branches.map((b) => ({
+        journal: { branchId: b.id, refType: { in: KOMISI }, date: { gte: b.from, lt: b.until } },
+        account: { mappings: { some: { branchId: b.id, key: { in: ["KSR_KOMISI", "JUAL_KOMISI", "RJ_KOMISI"] } } } },
+      })),
+    },
+  });
+  sama("komisi: beban di buku besar", komisi, new D(beban._sum.debit ?? 0).sub(beban._sum.credit ?? 0));
   beda.push(...(await pesananTidakCocok("penjualan", ctx)));
   return beda;
 }

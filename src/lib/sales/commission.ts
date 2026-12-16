@@ -1,5 +1,5 @@
 // Komisi sales mengikuti iPOS 4.0.9.0 (dicoba 2026-12-16): tiap sales memakai satu sistem, dan komisinya tidak dibagi
-// dengan sales lain di nota yang sama. Tidak dijurnal.
+// dengan sales lain di nota yang sama. Jurnalnya di commission-journal.ts.
 // - Perbarang harga jual: persen dari nilai baris setelah diskon baris (sebelum diskon nota), atau Rp per barang.
 // - Total faktur: persen dari total akhir yang dibayar pelanggan (termasuk pajak dan biaya lain), atau Rp per faktur.
 // - Per item: komisi sales di satuan item dikali jumlah.

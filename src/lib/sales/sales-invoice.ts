@@ -2,6 +2,7 @@
 // Aturan sementara (belum terverifikasi di iPOS): satu faktur satu pesanan; jumlah tidak boleh melebihi sisa pesanan;
 // stok boleh minus; biaya lain menjadi pendapatan (JUAL_BIAYA); melewati limit kredit butuh hak limitkredit.update.
 import { Prisma } from "../../generated/prisma/client";
+import { postCommission, voidCommission } from "./commission-journal";
 import { commissionOf, goodsValue, TERMS_SELECT, termsOf } from "./commission";
 import {
   assertPeriodOpen,
@@ -136,11 +137,14 @@ export async function postSalesInvoice(
     where: { id: { in: doc.sales.map((s) => s.salespersonId) } },
     select: { id: true, ...TERMS_SELECT },
   });
+  const commissions: Dec[] = [];
   for (const s of doc.sales) {
     const terms = termsOf(people.find((x) => x.id === s.salespersonId)!);
+    const commission = commissionOf(terms, priced, s.commission);
+    commissions.push(commission);
     await tx.documentSales.update({
       where: { documentId_position: { documentId: doc.id, position: s.position } },
-      data: { ...terms, commission: commissionOf(terms, priced, s.commission) },
+      data: { ...terms, commission },
     });
   }
 
@@ -187,6 +191,7 @@ export async function postSalesInvoice(
     note: `Penjualan ${doc.number}`,
     lines: journal,
   });
+  await postCommission(tx, { branch, date, refType: REF, refNo: doc.number }, "JUAL", commissions);
   return { number: doc.number, debt, overLimit, shortages: goods.shortages };
 }
 
@@ -243,4 +248,5 @@ export async function voidSalesInvoice(tx: Tx, ctx: SalesCtx, id: number, reason
   ) {
     await reverseJournal(tx, { ...ref, date, note: `Batal ${doc.number}: ${reason}` });
   }
+  await voidCommission(tx, { ...ref, date, note: `Batal ${doc.number}: ${reason}` });
 }

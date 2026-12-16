@@ -101,6 +101,7 @@ async function main() {
     "KSR_TUNAI",
     "KSR_POT",
     "KSR_PAJAK",
+    "KSR_KOMISI",
     "ITEM_PERS",
     "ITEM_HPP",
     "ITEM_JUAL",
@@ -708,9 +709,20 @@ async function main() {
   cek("saldo = jumlah movement", JSON.stringify(await verifyBalances(prisma, [A.id, B.id])), "[]");
   cek("sisa lapisan = saldo", JSON.stringify(await verifyLayers(prisma, [A.id, B.id])), "[]");
   const akunTunai = await prisma.journalLine.aggregate({
-    where: { accountId: akun.KSR_TUNAI },
+    where: { accountId: akun.KSR_TUNAI, journal: { refType: { not: { contains: "_KOMISI" } } } },
     _sum: { debit: true, credit: true },
   });
+  const komisi = await prisma.journalLine.findMany({
+    where: { journal: { branchId: cab.id, refType: "POS_SALE_KOMISI", refNo: n1.number } },
+    include: { account: true },
+    orderBy: { id: "asc" },
+  });
+  // 1% + 2% dari 120.000 dan 200 x 12; laci shift tidak ikut berkurang
+  cek(
+    "komisi dijurnal sendiri: beban dan kas",
+    komisi.map((l) => `${l.account.code.slice(5)} ${l.debit.sub(l.credit).toFixed(0)}`).join(", "),
+    "KSR_KOMISI 6000, KSR_TUNAI -6000",
+  );
   const shifts = await prisma.cashierShift.findMany({ where: { branchId: cab.id } });
   let laci = new D(0);
   for (const s of shifts) laci = laci.add((await shiftSummary(prisma, s.id)).cashSales);

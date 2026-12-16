@@ -106,7 +106,7 @@ const CUSTOMER: Field[] = [
   ...party(["Warung Contoh", "Ibu Contoh"], ["PLG001", "PLG002"], "pelanggan"),
   number("creditLimit", "Batas kredit", "money", ["1000000"], {
     aliases: ["limit kredit", "limit piutang", "plafon"],
-    note: "Kosong atau 0 berarti tidak boleh kredit.",
+    note: "0 berarti tanpa limit.",
   }),
   text("group", "Grup", 60, [], { aliases: ["grup pelanggan"], note: "Nama grup yang sudah ada." }),
   text("region", "Wilayah", 60, [], { note: "Nama wilayah yang sudah ada." }),

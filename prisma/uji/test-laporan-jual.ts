@@ -171,7 +171,10 @@ async function main() {
   const kemarin = addDays(ini, -1)!;
   const larut = new Date(startOfLocalDay(ini, branch.timezone)!.getTime() - 30 * 60_000);
   await prisma.document.update({ where: { id: n3.documentId }, data: { date: larut } });
-  await prisma.journal.updateMany({ where: { refType: "POS_SALE", refNo: n3.number }, data: { date: larut } });
+  await prisma.journal.updateMany({
+    where: { refType: { in: ["POS_SALE", "POS_SALE_KOMISI"] }, refNo: n3.number },
+    data: { date: larut },
+  });
   const hari = async (a: string) => {
     const x = await lapor("penjualan", "penjualan", {
       ...(await konteks([branch.id], a, a)),

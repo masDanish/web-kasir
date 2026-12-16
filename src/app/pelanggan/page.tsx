@@ -149,7 +149,7 @@ export async function Isi({ searchParams, formOnly = false }: { searchParams: SP
               <div className="ipos-card-title">Kredit dan pajak</div>
               <div className="ipos-card-body">
                 <div className="grid gap-3 md:grid-cols-3">
-                  <Field label="Batas kredit (Rp)">
+                  <Field label="Batas kredit (Rp, 0 = tanpa limit)">
                     <input
                       name="creditLimit"
                       type="number"
@@ -314,7 +314,11 @@ export async function Isi({ searchParams, formOnly = false }: { searchParams: SP
             { header: "Grup", cell: (r) => r.group?.name ?? "-" },
             { header: "Telepon", cell: (r) => r.phone ?? "-" },
             { header: "Kota", cell: (r) => r.city ?? "-" },
-            { header: "Batas kredit (Rp)", className: "num", cell: (r) => rp(r.creditLimit) },
+            {
+              header: "Batas kredit (Rp)",
+              className: "num",
+              cell: (r) => (r.creditLimit.isZero() ? "Tanpa limit" : rp(r.creditLimit)),
+            },
             {
               header: "Status",
               className: "ipos-status-column",

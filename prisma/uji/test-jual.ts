@@ -132,6 +132,7 @@ async function main() {
     "JUAL_POT",
     "JUAL_PAJAK",
     "JUAL_BIAYA",
+    "JUAL_KOMISI",
     "ITEM_PERS",
     "ITEM_HPP",
     "ITEM_JUAL",
@@ -139,7 +140,9 @@ async function main() {
     "RJ_TUNAI",
     "RJ_POT",
     "RJ_PAJAK",
+    "RJ_KOMISI",
     "KSR_TUNAI",
+    "KSR_KOMISI",
   ];
   for (const k of [...KUNCI, "BANK"]) {
     akun[k] = (await prisma.account.create({ data: { code: `${U}-${k}`, name: k, type: "ASSET" } })).id;
@@ -545,7 +548,8 @@ async function main() {
   cek(
     "jurnal faktur lengkap",
     await akunSemua(),
-    "SO_DP 10000, JUAL_KREDIT 6980, JUAL_POT 2000, JUAL_PAJAK -1980, JUAL_BIAYA -2000, ITEM_PERS -12000, ITEM_HPP 12000, ITEM_JUAL -20000, JUAL_DEBIT 0, BANK 5000".replace(
+    // komisi 219,80 + 400 dibayar dari kas dan menjadi beban (angka di sini dibulatkan ke rupiah)
+    "SO_DP 10000, JUAL_TUNAI -620, JUAL_KREDIT 6980, JUAL_POT 2000, JUAL_PAJAK -1980, JUAL_BIAYA -2000, JUAL_KOMISI 620, ITEM_PERS -12000, ITEM_HPP 12000, ITEM_JUAL -20000, JUAL_DEBIT 0, BANK 5000".replace(
       "JUAL_DEBIT 0, ",
       "",
     ),
@@ -700,11 +704,13 @@ async function main() {
     ].join(),
     "21,45,7",
   );
-  await tolak(
-    "limit 0",
-    async () => post((await draf([b1], { x: { customerId: plg2.id } })).id),
-    "tidak punya limit kredit",
+  const bebas = await faktur([b1], { x: { customerId: plg2.id } });
+  cek(
+    "limit 0 berarti tanpa limit, seperti di iPOS",
+    `${(await piutang(plg2.id)) !== "0.00"} ${(await dok(bebas.id)).creditApprovedById}`,
+    "true null",
   );
+  await batalkan(bebas.id);
   await tolak(
     "kredit tanpa pelanggan",
     async () => post((await draf([b1], { x: { customerId: null } })).id),
@@ -876,7 +882,8 @@ async function main() {
   cek(
     "retur habis: hanya biaya lain yang tersisa",
     `${await akunSemua()} stok ${await stok(C.id)}`,
-    "JUAL_KREDIT 2000, JUAL_POT 5000, JUAL_PAJAK -4950, JUAL_BIAYA -2000, RJ_POT -5000, RJ_PAJAK 4950 stok 106",
+    // komisi 1.519,5 kembali 1.499,5: yang 20 dari biaya lain
+    "JUAL_TUNAI -1520, JUAL_KREDIT 2000, JUAL_POT 5000, JUAL_PAJAK -4950, JUAL_BIAYA -2000, JUAL_KOMISI 1520, RJ_TUNAI 1500, RJ_POT -5000, RJ_PAJAK 4950, RJ_KOMISI -1500 stok 106",
   );
   const komisi = await prisma.documentSales.groupBy({
     by: ["salespersonId"],

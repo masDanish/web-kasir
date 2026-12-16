@@ -1,5 +1,5 @@
 // Piutang pelanggan dan limit kredit. Aturan sementara (belum terverifikasi di iPOS): limit berlaku untuk semua cabang;
-// yang dihitung adalah sisa piutang faktur terposting, pesanan tidak dihitung; limit 0 berarti tidak boleh kredit. Limit hari: 0 berarti tanpa limit, sesuai layar iPOS.
+// yang dihitung adalah sisa piutang faktur terposting, pesanan tidak dihitung; limit jumlah dan limit hari 0 berarti tanpa limit (dicoba di iPOS 4.0.9.0).
 import { Prisma } from "../../generated/prisma/client";
 import { localDate, startOfLocalDay } from "../core/dates";
 import { advisoryLock } from "../core/lock";
@@ -84,7 +84,7 @@ export async function checkCredit(
   });
   const current = await customerReceivable(tx, p.customerId);
   const old = await oldReceivable(tx, p.customerId, customer.maxDebtDays, p.timezone);
-  const within = current.add(p.debt).lte(customer.creditLimit);
+  const within = customer.creditLimit.isZero() || current.add(p.debt).lte(customer.creditLimit);
   if (within && !old.gt(0)) return false;
   if (p.override) return true;
   if (within)
@@ -92,8 +92,6 @@ export async function checkCredit(
       `${customer.name} masih punya piutang ${old.toFixed(2)} yang umurnya lebih dari ${customer.maxDebtDays} hari. Lunasi dulu, atau minta izin pemegang hak limit kredit.`,
     );
   throw new CreditLimitError(
-    customer.creditLimit.isZero()
-      ? `Pelanggan ${customer.name} tidak punya limit kredit. Sisa tagihan ${p.debt.toFixed(2)} harus dilunasi atau diizinkan pemegang hak limit kredit.`
-      : `Melebihi limit kredit ${customer.name}: limit ${customer.creditLimit.toFixed(2)}, piutang sekarang ${current.toFixed(2)}, faktur ini ${p.debt.toFixed(2)}.`,
+    `Melebihi limit kredit ${customer.name}: limit ${customer.creditLimit.toFixed(2)}, piutang sekarang ${current.toFixed(2)}, faktur ini ${p.debt.toFixed(2)}.`,
   );
 }

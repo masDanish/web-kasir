@@ -68,7 +68,7 @@ export const REPORTS: Record<string, ReportDef> = {
         s(r.group?.name),
         s(r.phone),
         s(r.city),
-        r.creditLimit.toFixed(2),
+        r.creditLimit.isZero() ? "Tanpa limit" : r.creditLimit.toFixed(2),
         String(r.creditDays),
         status(r.active),
       ]);

@@ -52,4 +52,5 @@ export const STARTER_ACCOUNTS: readonly {
   { code: "5301", name: "Potongan Pelunasan Piutang", type: "EXPENSE", keys: ["PI_POT"] },
   { code: "5401", name: "Beban Listrik dan Air", type: "EXPENSE", keys: [] },
   { code: "5402", name: "Beban Gaji", type: "EXPENSE", keys: [] },
+  { code: "5403", name: "Beban Komisi Penjualan", type: "EXPENSE", keys: ["KSR_KOMISI", "JUAL_KOMISI", "RJ_KOMISI"] },
 ];

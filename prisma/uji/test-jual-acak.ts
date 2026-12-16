@@ -138,9 +138,11 @@ async function main() {
     "JUAL_POT",
     "JUAL_PAJAK",
     "JUAL_BIAYA",
+    "JUAL_KOMISI",
     "RJ_TUNAI",
     "RJ_POT",
     "RJ_PAJAK",
+    "RJ_KOMISI",
     "BELI_TUNAI",
     "BELI_KREDIT",
     "BELI_PAJAK",
@@ -153,6 +155,7 @@ async function main() {
     "KSR_TUNAI",
     "KSR_POT",
     "KSR_PAJAK",
+    "KSR_KOMISI",
   ];
   for (const k of [...KUNCI, "BANK"]) {
     akun[k] = (await prisma.account.create({ data: { code: `UJI8J-${k}`, name: k, type: "ASSET" } })).id;
@@ -657,7 +660,9 @@ async function main() {
     let kas = new D(0);
     for (const k of ["SO_KAS", "JUAL_TUNAI", "RJ_TUNAI", "BELI_TUNAI", "RB_TUNAI", "BANK", "KSR_TUNAI"])
       kas = kas.add(await saldo(k));
-    sama("semua pembayaran = akun kas dan bank", arus, kas);
+    let komisi = new D(0); // komisi keluar dari kas tanpa Payment
+    for (const k of ["JUAL_KOMISI", "RJ_KOMISI", "KSR_KOMISI"]) komisi = komisi.add(await saldo(k));
+    sama("semua pembayaran = akun kas dan bank sebelum komisi", arus, kas.add(komisi));
     // isi gudang dihitung ulang dari dokumen yang masih berlaku
     const arah: Record<string, number> = { PURCHASE: 1, SALES_RETURN: 1, PURCHASE_RETURN: -1, SALE: -1, POS_SALE: -1 };
     const gerak = semua.flatMap((d) =>

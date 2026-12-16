@@ -4,6 +4,7 @@ import { Prisma } from "../../generated/prisma/client";
 import { assertVoidable, reverseJournal, type BranchRef } from "../accounting/journal";
 import { advisoryLock } from "../core/lock";
 import { voidPoints } from "../points/points";
+import { voidCommission } from "../sales/commission-journal";
 import { PosError } from "./pos-pricing";
 import { findOpenShift, lockOpenShift, shiftSummary } from "./shift";
 import { voidStock } from "../stock/stock-return";
@@ -64,7 +65,9 @@ export async function voidSale(
     await voidStock(tx, { ...ref, date: new Date() });
   }
   const date = new Date();
-  await reverseJournal(tx, { ...ref, date, note: `Batal ${doc.number}: ${input.reason}` });
+  const note = `Batal ${doc.number}: ${input.reason}`;
+  await reverseJournal(tx, { ...ref, date, note });
+  await voidCommission(tx, { ...ref, date, note });
   for (const [i, p] of paid.entries()) {
     await tx.payment.create({
       data: {

@@ -18,6 +18,7 @@ import { parseReturnLines } from "../purchase/purchase-return";
 import { loadSalePoints, postPoints, returnPoints, voidPoints, type SalePoints } from "../points/points";
 import { receivableFrom, receivableSelect } from "./receivable";
 import { goodsAccounts, revenueAccounts, type Leaf } from "./sale-goods";
+import { hasCommissionJournal, postCommission, voidCommission } from "./commission-journal";
 import { returnedCommission } from "./commission";
 import { SalesError, type SalesCtx } from "./sales";
 import { lockStock } from "../stock/stock";
@@ -531,6 +532,8 @@ export async function postSalesReturn(
     note: `Retur ${number} dari ${sold.number}`,
     lines: journal,
   });
+  if (await hasCommissionJournal(tx, sold.type, sold.number))
+    await postCommission(tx, { branch, date, refType: REF, refNo: number }, "RJ", q.commissions);
   return { id: doc.id, number, total: q.total, offset: q.offset, refund: q.refund };
 }
 
@@ -574,4 +577,5 @@ export async function voidSalesReturn(tx: Tx, ctx: Ctx, id: number, reason: stri
   await voidPoints(tx, { branch, userId, date, refNo: doc.number }, { documentId: id });
   if (await tx.journal.findUnique({ where: key, select: { id: true } }))
     await reverseJournal(tx, { ...ref, date, note: `Batal ${doc.number}: ${reason}` });
+  await voidCommission(tx, { ...ref, date, note: `Batal ${doc.number}: ${reason}` });
 }

@@ -41,7 +41,7 @@ export function PostForm({
   const limit = toSen(credit?.limit ?? "0") ?? 0;
   const used = toSen(credit?.used ?? "0") ?? 0;
   const old = toSen(credit?.old ?? "0") ?? 0; // piutang yang melewati limit hari
-  const over = credit !== null && debt !== null && debt > 0 && (used + debt > limit || old > 0);
+  const over = credit !== null && debt !== null && debt > 0 && ((limit > 0 && used + debt > limit) || old > 0);
   return (
     <ActionForm action={postFaktur} label="Posting faktur">
       <div className="flex flex-col gap-4">
@@ -90,8 +90,13 @@ export function PostForm({
           )
         ) : (
           <p>
-            Limit kredit: <b>{senView(limit)}</b> · Piutang sekarang: <b>{senView(used)}</b> · Sisa limit:{" "}
-            <b>{senView(Math.max(limit - used, 0))}</b>
+            Limit kredit: <b>{limit > 0 ? senView(limit) : "tanpa limit"}</b> · Piutang sekarang: <b>{senView(used)}</b>
+            {limit > 0 && (
+              <>
+                {" "}
+                · Sisa limit: <b>{senView(Math.max(limit - used, 0))}</b>
+              </>
+            )}
             {old > 0 && (
               <>
                 {" "}
