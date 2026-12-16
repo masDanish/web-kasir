@@ -23,6 +23,25 @@ Dicek 16 Desember 2026 pada iPOS 4.0 Pro FE versi 4.0.9.0 (database latihan) den
 | Satuan Salah | - | **Belum ada**, fungsinya perlu dicek di iPOS |
 | Pilihan (centang) | Pengaturan item | Isi pilihannya belum terbaca |
 
+## Sudah dibandingkan: daftar layar lain
+
+Yang dibandingkan baru nama layar dan tombolnya. Isian formulir tambah atau ubahnya belum terbaca.
+
+| iPOS | Web | Keadaan |
+| --- | --- | --- |
+| Daftar Supplier, Daftar Pelanggan: tambah, edit, hapus, cari | Supplier, Pelanggan | Ada |
+| Tombol Saldo Awal di keduanya | Tombol saldo awal di tiap baris | Ditambahkan 2026-12-16 |
+| Datasheet Harga Jual Item: kata kunci, jenis, satuan, rak, merek, tipe harga, simpan, ekspor dan import Excel | Daftar Harga Jual | Ditambahkan 2026-12-16; import memakai menu Import Excel; saringan satuan dan pilihan urutan tidak ada |
+| Daftar Wilayah, Daftar Sub Wilayah | Wilayah (wilayah induk) | Ada, satu layar |
+| Daftar Sales, Satuan, Jenis, Merek, Bank, E-Money | Menu yang sama | Ada |
+| Dept./Gudang | Gudang dan Cabang | Ada; beda dept dan gudang perlu dicek di iPOS |
+| Daftar Disk./Potongan | Promo | Ada; isian formulirnya belum dibandingkan |
+| Barcode: pilih item, satuan, tipe harga, jumlah, ukuran label, preview | Cetak Barcode | Ada; desainer label bebas tidak ada, ukuran diatur lewat angka |
+| Barcode: Print dari BarTender | - | **Belum ada**, perlu program BarTender |
+| Kartu Stok: gudang, periode, saldo awal, total masuk dan keluar, saldo akhir, cetak | Kartu Stok Barang | Ada |
+| Kartu Stok: Buka Transaksi | - | **Belum ada**, nomor transaksi belum bisa diklik |
+| Sandi | - | **Belum ada**, fungsinya perlu dicek di iPOS |
+
 ## Belum dibandingkan
 
-Layar ini belum dibuka saat pengecekan: susunan menu Master Data, Supplier, Pelanggan, Grup Pelanggan, Wilayah, Sales, Satuan, Jenis, Merek, Bank, E-Money, Gudang atau Dept, Promo, dan isi Daftar Item jenis Rakitan.
+Formulir tambah atau ubah untuk supplier, pelanggan, sales, wilayah, bank, e-money, dept/gudang, dan potongan; Grup Pelanggan; isi kotak pilihan dan centang di semua layar.
