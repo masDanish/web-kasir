@@ -4,13 +4,21 @@ import { Prisma } from "../../generated/prisma/client";
 import type { BranchRef } from "../accounting/journal";
 import { advisoryLock } from "../core/lock";
 import { parseCart, PosError, priceCart, type Cart } from "./pos-pricing";
-import { readClientKey, readSales } from "./pos-sale";
+import { salesRow } from "./pos-catalog";
+import { readClientKey, readCommissions, readSales } from "./pos-sale";
 import type { TaxMode } from "../catalog/pricing";
 import { lockOpenShift } from "./shift";
 
 type Tx = Prisma.TransactionClient;
 
-export type HoldInput = { clientKey: string; cart: Cart; warehouseId: number; sales: number[]; note: string | null };
+export type HoldInput = {
+  clientKey: string;
+  cart: Cart;
+  warehouseId: number;
+  sales: number[];
+  commissions?: string[];
+  note: string | null;
+};
 
 export function parseHold(raw: unknown): HoldInput {
   const cart = parseCart(raw);
@@ -22,11 +30,13 @@ export function parseHold(raw: unknown): HoldInput {
     r.warehouseId > 2147483647
   )
     throw new PosError("Pilih gudang.");
+  const sales = readSales(r.sales);
   return {
     clientKey: readClientKey(r.clientKey),
     cart,
     warehouseId: r.warehouseId,
-    sales: readSales(r.sales),
+    sales,
+    commissions: readCommissions(r.commissions, sales.length),
     note: typeof r.note === "string" ? r.note.trim().slice(0, 60) || null : null,
   };
 }
@@ -103,7 +113,12 @@ export async function holdSale(
     })),
   });
   await tx.documentSales.createMany({
-    data: input.sales.map((salespersonId, i) => ({ documentId: doc.id, position: i + 1, salespersonId })),
+    data: input.sales.map((salespersonId, i) => ({
+      documentId: doc.id,
+      position: i + 1,
+      salespersonId,
+      commission: input.commissions?.[i] ?? "0",
+    })),
   });
   return { id: doc.id };
 }
@@ -168,7 +183,7 @@ export async function loadHeld(db: Tx, branchId: number, userId: number, id: num
     warehouseId: d.warehouseId!,
     note: d.note ?? "",
     customer: d.customer ? { id: d.customer.id, name: d.customer.name, info: d.customer.group?.name ?? "" } : null,
-    sales: d.sales.map((s) => ({ id: s.salesperson.id, name: s.salesperson.name })),
+    sales: d.sales.map((s) => salesRow(s.salesperson, s.commission)),
     rows: d.lines.map((l) => ({
       itemUnitId: l.itemUnitId,
       itemId: l.itemId,

@@ -132,7 +132,7 @@ async function main() {
   const anak = await prisma.region.create({ data: { name: `${P}-anak`, parentId: induk.id } });
   const cucu = await prisma.region.create({ data: { name: `${P}-cucu`, parentId: anak.id } });
   const sales = await prisma.salesperson.create({
-    data: { code: `${P}-SL`, name: "Sales uji", commissionRate: "2.5", commissionAmount: "750" },
+    data: { code: `${P}-SL`, name: "Sales uji", commissionSystem: "INVOICE_TOTAL", commissionRate: "2.5" },
   });
   for (const [k, regionId] of [
     ["1", cucu.id],
@@ -173,11 +173,7 @@ async function main() {
   cek("tanda % dicari apa adanya", await jalan("pelanggan", { q: "100%_3" }), "1: P3");
   cek("sales", await jalan("sales", { q: P }), "1: SL");
   const s = await runReport(user, A, findReport("master", "sales")!.def, { q: P }, "screen");
-  cek(
-    "sales: komisi dan jumlah pelanggan",
-    `${s.rows[0].cells[6]}/${s.rows[0].cells[7]}/${s.rows[0].cells[8]}`,
-    "2.5/750/2",
-  );
+  cek("sales: komisi dan jumlah pelanggan", `${s.rows[0].cells[6]}/${s.rows[0].cells[7]}`, "Total faktur 2,5%/2");
   cek("tanpa hak ubah tidak ada tautan", s.rows[0].href, undefined);
 
   // 5. berlaku untuk semua laporan: isi sesuai kolom, tidak ada baris ganda atau terlewat, dan halaman lewat batas dijepit

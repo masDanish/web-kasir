@@ -35,6 +35,7 @@ import {
   type CartRow,
   type CartState,
 } from "./cart-store";
+import { COMMISSION_ERROR, CommissionInput, commissionsOf } from "./commission-input";
 import { HeldDialog, HoldDialog } from "./held";
 import { PaidDialog, PayDialog, type Option, type Paid, type PaymentOut } from "./pay-dialog";
 import { Picker } from "./picker";
@@ -308,6 +309,7 @@ export function Pos({
       setMessage(`${rows[short].name}: nomor seri belum lengkap.`);
       return setDialog("serial");
     }
+    if (!commissionsOf(cart.sales)) return setMessage(COMMISSION_ERROR);
     setPaying({ busy: false, error: null });
     setDialog("pay");
   };
@@ -324,6 +326,7 @@ export function Pos({
         ...payload(),
         clientKey: cart.clientKey,
         sales: cart.sales.map((s) => s.id),
+        commissions: commissionsOf(cart.sales),
         note: cart.note,
         payments,
         expectedTotal: quote.total,
@@ -349,6 +352,7 @@ export function Pos({
   // ---------- tahan dan lanjutkan ----------
   const askHold = () => {
     if (!request) return setMessage(problem ?? "Keranjang masih kosong.");
+    if (!commissionsOf(cart.sales)) return setMessage(COMMISSION_ERROR);
     setHolding({ busy: false, error: null });
     setDialog("hold");
   };
@@ -359,6 +363,7 @@ export function Pos({
         ...payload(),
         clientKey: cart.clientKey,
         sales: cart.sales.map((s) => s.id),
+        commissions: commissionsOf(cart.sales),
         note,
       });
       if (!r.ok) return setHolding({ busy: false, error: r.message });
@@ -585,6 +590,12 @@ export function Pos({
             {cart.sales.map((s, i) => (
               <span key={s.id} className="ipos-pos-chip">
                 {i + 1}. {s.name}
+                <CommissionInput
+                  sales={s}
+                  onChange={(commission) =>
+                    setCart((c) => ({ ...c, sales: c.sales.map((x) => (x.id === s.id ? { ...x, commission } : x)) }))
+                  }
+                />
                 <button
                   type="button"
                   aria-label={`Hapus sales ${s.name}`}
@@ -852,7 +863,9 @@ export function Pos({
           onClose={close}
           onPick={(p) => {
             setCart((x) =>
-              x.sales.length >= MAX_SALES ? x : { ...x, sales: [...x.sales, { id: p.id, name: p.name }] },
+              x.sales.length >= MAX_SALES
+                ? x
+                : { ...x, sales: [...x.sales, { id: p.id, name: p.name, manual: p.manual }] },
             );
             close();
           }}

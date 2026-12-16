@@ -1,6 +1,7 @@
 import { ACCOUNT_TYPE_LABEL } from "@/lib/accounting/account-types";
 import { baseUnitOf, TYPE_LABEL } from "@/lib/catalog/item";
 import { prisma } from "@/lib/core/prisma";
+import { commissionText } from "@/lib/sales/commission";
 import { WEEKDAY_LABEL } from "@/lib/catalog/promo";
 
 export const LIMIT = 5000;
@@ -76,18 +77,11 @@ export const REPORTS: Record<string, ReportDef> = {
   sales: {
     title: "Daftar Sales",
     permission: "sales",
-    header: ["Kode", "Nama", "Telepon", "Komisi (%)", "Komisi per barang (Rp)", "Status"],
+    header: ["Kode", "Nama", "Telepon", "Komisi", "Status"],
     load: async (q) => {
       const where = q ? { OR: [{ code: like(q) }, { name: like(q) }, { phone: like(q) }, { city: like(q) }] } : {};
       const rows = await prisma.salesperson.findMany({ where, orderBy: byName, take: LIMIT + 1 });
-      return rows.map((r) => [
-        r.code,
-        r.name,
-        s(r.phone),
-        r.commissionRate.toFixed(2),
-        r.commissionAmount.toFixed(2),
-        status(r.active),
-      ]);
+      return rows.map((r) => [r.code, r.name, s(r.phone), commissionText(r), status(r.active)]);
     },
   },
   grup: {

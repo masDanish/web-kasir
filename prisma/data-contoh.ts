@@ -255,7 +255,11 @@ async function main() {
     ] as const
   ).entries()) {
     const code = `CTHS${i + 1}`;
-    await prisma.salesperson.upsert({ where: { code }, update: {}, create: { code, name, commissionRate: rate } });
+    await prisma.salesperson.upsert({
+      where: { code },
+      update: {},
+      create: { code, name, commissionSystem: "INVOICE_TOTAL", commissionRate: rate },
+    });
   }
   const grosir = await prisma.customerGroup.upsert({
     where: { name: "Grosir Contoh" },

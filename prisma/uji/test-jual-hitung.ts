@@ -2,7 +2,7 @@
 //   npx tsx prisma/uji/test-jual-hitung.ts
 import "dotenv/config";
 import { Prisma } from "../../src/generated/prisma/client";
-import { commissionBase, saleCommissions } from "../../src/lib/sales/commission";
+import { commissionOf, goodsValue, returnedCommission, type CommissionTerms } from "../../src/lib/sales/commission";
 import { parseCart, PosError, priceCart } from "../../src/lib/pos/pos-pricing";
 import { prisma } from "../../src/lib/core/prisma";
 import {
@@ -301,37 +301,75 @@ async function main() {
   );
 
   console.log("-- komisi");
-  const persen = ["1", "1.5", "2", "1"].map((x) => ({ commissionRate: new D(x), commissionAmount: new D(0) }));
-  const tulis = (v: Prisma.Decimal[]) => v.map((x) => x.toFixed(2)).join(" ");
-  const komisi = (s: typeof contoh, o: typeof persen) => tulis(saleCommissions(commissionBase(s), s.lines, o));
-  cek("dasar = total - pajak - biaya lain", commissionBase(contoh), "90000");
-  cek("4 sales", komisi(contoh, persen), "225.00 337.50 450.00 225.00");
-  cek("1 sales", komisi(contoh, persen.slice(0, 1)), "900.00");
-  cek("pajak termasuk harga", commissionBase(dalam), "10000");
-  cek("tanpa sales", komisi(contoh, []), "");
-  // nominal 1.000 x 15 barang = 15.000, ditambah 1% x 90.000 = 900
-  const campur = { commissionRate: new D(1), commissionAmount: new D(1000) };
-  const nominal = { commissionRate: new D(0), commissionAmount: new D("500.50") };
-  cek("persen + nominal per barang", komisi(contoh, [campur]), "15900.00");
-  cek("nominal saja", komisi(contoh, [nominal]), "7507.50");
-  cek("dibagi dua sales", komisi(contoh, [campur, nominal]), "7950.00 3753.75");
+  const sistem = (
+    commissionSystem: CommissionTerms["commissionSystem"],
+    nilai: string,
+    commissionByAmount = false,
+  ): CommissionTerms => ({
+    commissionSystem,
+    commissionByAmount,
+    commissionRate: new D(commissionByAmount ? 0 : nilai),
+    commissionAmount: new D(commissionByAmount ? nilai : 0),
+  });
+  const nol = new D(0);
+  cek("dasar poin = total - pajak - biaya lain", goodsValue(contoh), "90000");
+  cek("dasar poin, pajak termasuk harga", goodsValue(dalam), "10000");
+  // dicoba di iPOS 4.0.9.0: 3 x 10.000 - 10% = 27.000, potongan nota 2.000, pajak 12% = 3.000, biaya 1.000, total 29.000
+  const ipos = { total: new D(29000), lines: [{ qty: new D(3), net: new D(27000), salesCommission: new D(500) }] };
+  const komisi = (t: CommissionTerms, s: Parameters<typeof commissionOf>[1] = ipos, ketik = nol) =>
+    commissionOf(t, s, ketik).toFixed(2);
+  cek("iPOS: perbarang 10%", komisi(sistem("SALE_PRICE", "10")), "2700.00");
+  cek("iPOS: total faktur 10%", komisi(sistem("INVOICE_TOTAL", "10")), "2900.00");
+  cek("iPOS: per item 500", komisi(sistem("ITEM", "0")), "1500.00");
+  cek("iPOS: tidak aktif, diketik", komisi(sistem("NONE", "0"), ipos, new D(777)), "777.00");
+  cek("iPOS: perbarang Rp100", komisi(sistem("SALE_PRICE", "100", true)), "300.00");
+  cek("iPOS: total faktur Rp1.000", komisi(sistem("INVOICE_TOTAL", "1000", true)), "1000.00");
+  cek("ketikan diabaikan bila sistemnya aktif", komisi(sistem("INVOICE_TOTAL", "10"), ipos, new D(777)), "2900.00");
   const kembar = await hitung(
     [
       { itemUnitId: A.pcs, qty: "10", price: "1000", discount: "0" },
       { itemUnitId: A.pcs, qty: "3", price: "1000", discount: "0" },
       { itemUnitId: L.pcs, qty: "1", price: "0", discount: "0" },
     ],
-    { canPrice: true },
+    { canPrice: true, discount: "50" },
   );
-  cek("dikali jumlah semua baris, barang gratis tidak dihitung", komisi(kembar, [nominal]), "6506.50");
-  const gratis = await hitung([{ itemUnitId: A.pcs, qty: "1", price: "1000" }], { canPrice: true, discount: "100" });
-  cek("nota gratis: tanpa komisi", komisi(gratis, [campur]), "0.00");
-  // komisi per satuan 250: 13 pcs x (500,50 + 250); jumlah mengikuti satuan yang dijual
+  cek("barang gratis tidak dihitung", komisi(sistem("SALE_PRICE", "500.50", true), kembar), "6506.50");
+  cek("perbarang tidak melihat diskon nota", komisi(sistem("SALE_PRICE", "1"), kembar), "130.00");
+  cek("total faktur sesudah diskon nota", komisi(sistem("INVOICE_TOTAL", "1"), kembar), "65.00");
   await prisma.itemUnit.update({ where: { id: A.pcs }, data: { salesCommission: "250" } });
   const satuan = await hitung([{ itemUnitId: A.pcs, qty: "13", price: "1000", discount: "0" }], { canPrice: true });
-  cek("nominal + komisi per satuan", komisi(satuan, [nominal]), "9756.50");
-  cek("komisi per satuan dibagi rata", komisi(satuan, [nominal, persen[0]]), "4878.25 1690.00");
+  cek("per item dari satuan yang dijual", komisi(sistem("ITEM", "0"), satuan), "3250.00");
   await prisma.itemUnit.update({ where: { id: A.pcs }, data: { salesCommission: "0" } });
+
+  // retur 1 dari 3 barang nota iPOS di atas: nilai 25.000 / 3 = 8.333,33 dan pajak 1.000
+  const kembali = (
+    t: Omit<CommissionTerms, "commissionSystem"> & Pick<Retur, "commissionSystem">,
+    qty: number,
+    k: string,
+  ) =>
+    returnedCommission(
+      { ...t, commission: new D(k), people: 2 },
+      [{ ...ipos.lines[0], goods: new D(25000), returnedQty: new D(qty) }],
+      qty === 3
+        ? { goods: new D(25000), total: new D(28000) }
+        : {
+            goods: new D(qty).mul(25000).div(3).toDecimalPlaces(2),
+            total: new D(qty).mul(28000).div(3).toDecimalPlaces(2),
+          },
+    ).toFixed(2);
+  type Retur = Parameters<typeof returnedCommission>[0];
+  cek("retur perbarang 10%", kembali(sistem("SALE_PRICE", "10"), 1, "2700"), "900.00");
+  cek("retur perbarang Rp100", kembali(sistem("SALE_PRICE", "100", true), 1, "300"), "100.00");
+  cek("retur total faktur 10%", kembali(sistem("INVOICE_TOTAL", "10"), 1, "2900"), "933.33");
+  cek("retur total faktur nominal: seluruhnya", kembali(sistem("INVOICE_TOTAL", "1000", true), 1, "1000"), "1000.00");
+  cek("retur kedua: tidak melebihi komisinya", kembali(sistem("INVOICE_TOTAL", "1000", true), 2, "1000"), "1000.00");
+  cek("retur per item", kembali(sistem("ITEM", "0"), 2, "1500"), "1000.00");
+  cek("retur komisi yang diketik", kembali(sistem("NONE", "0"), 3, "777"), "777.00");
+  cek("belum ada yang kembali", kembali(sistem("INVOICE_TOTAL", "1000", true), 0, "1000"), "0.00");
+  // nota lama, dua sales: (1% x 25.000 + 3 x (100 + 500)) / 2 = 1.025; 1 barang kembali: (83,33 + 600) / 2
+  const lama = { ...sistem("NONE", "0"), commissionSystem: null, commissionAmount: new D(100) };
+  cek("retur nota lama memakai rumus lama", kembali(lama, 1, "1025"), "341.67");
+  cek("retur nota lama habis", kembali(lama, 3, "1025"), "1025.00");
 
   console.log("-- isian yang ditolak");
   const b = (o: object, d: object = {}) => ({ taxMode: "NONE", lines: [{ itemUnitId: A.pcs, qty: "1", ...o }], ...d });
@@ -394,7 +432,7 @@ async function main() {
       "goods negatif",
       r.lines.some((l) => l.goods.isNegative()),
     );
-    langgar("dasar komisi = jumlah goods", !commissionBase(r).eq(sum(r.lines.map((l) => l.goods))));
+    langgar("dasar komisi = jumlah goods", !goodsValue(r).eq(sum(r.lines.map((l) => l.goods))));
   }
   cek(`${N} dokumen acak tanpa pelanggaran`, [...salah].map(([k, v]) => `${k}: ${v}`).join(", ") || "bersih", "bersih");
 

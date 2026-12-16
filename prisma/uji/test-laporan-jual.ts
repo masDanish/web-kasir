@@ -30,8 +30,11 @@ async function main() {
   const { ini, awalIni, akhirLalu, awalLalu } = duaBulan(branch.timezone);
   const lalu = () => konteks([branch.id], awalLalu, akhirLalu);
   const kini = () => konteks([branch.id], awalIni, ini);
-  const sales = (await prisma.salesperson.create({ data: { code: `${P}-N`, name: "Sales uji", commissionRate: "2" } }))
-    .id;
+  const sales = (
+    await prisma.salesperson.create({
+      data: { code: `${P}-N`, name: "Sales uji", commissionSystem: "INVOICE_TOTAL", commissionRate: "2" },
+    })
+  ).id;
   await beli(d, d.A, "10000", null, awalLalu); // stok awal
 
   // faktur bulan lalu: 10 x 5.000 diskon baris 10% = 45.000; diskon nota 10% = 40.500; pajak 11% = 4.455; biaya 1.000; dibayar 5.955
@@ -242,13 +245,19 @@ async function main() {
   );
   cek("urut nama", (await rekap("per-item", awalLalu, akhirLalu, { urut: "nama" })).replace(/[/][^,]*/g, ""), "A, B");
 
-  // komisi 2% tanpa pembagian: 40.500 (810), 20.000 (400), 15.000 (300), retur 10.000 (200) dan 4.050 (81); nota batal nol
-  cek("komisi", await rekap("komisi", awalLalu, ini), "Sales uji/3/75500/14050/61450/1510/281/1229");
-  cek("komisi: bulan lalu", await rekap("komisi", awalLalu, akhirLalu), "Sales uji/1/40500/0/40500/810/0/810");
-  // faktur dua sales, 2% dan 3% + 1.000: 10.001 dibagi dua = 5.000,50 -> 100,01 dan 150,02 + 500 (dibulatkan setengah ke atas)
+  // 2% dari total akhir: 45.955 (40.500 + pajak 4.455 + biaya 1.000), 20.000, 15.000; retur 10.000 dan 4.495,5; nota batal nol
+  cek("komisi", await rekap("komisi", awalLalu, ini), "Sales uji/3/75500/14050/61450/1619.1/289.91/1329.19");
+  cek("komisi: bulan lalu", await rekap("komisi", awalLalu, akhirLalu), "Sales uji/1/40500/0/40500/919.1/0/919.1");
+  // faktur dua sales: masing-masing penuh, 2% x 10.001 = 200,02 dan 1.000 x 1
   const sales2 = (
     await prisma.salesperson.create({
-      data: { code: `${P}-N2`, name: "Sales dua", commissionRate: "3", commissionAmount: "1000" },
+      data: {
+        code: `${P}-N2`,
+        name: "Sales dua",
+        commissionSystem: "SALE_PRICE",
+        commissionByAmount: true,
+        commissionAmount: "1000",
+      },
     })
   ).id;
   const f3 = await faktur(
@@ -260,12 +269,14 @@ async function main() {
     null,
   );
   // komisi di master diubah sesudahnya: komisi lama tidak ikut berubah
-  await prisma.salesperson.update({ where: { id: sales2 }, data: { commissionRate: "50" } });
+  await prisma.salesperson.update({ where: { id: sales2 }, data: { commissionAmount: "50" } });
   const rinci = await lapor("penjualan", "komisi-rincian", { ...(await lalu()), values: { nomor: f3.number } });
   cek(
-    "komisi dibagi dua sales",
-    rinci.baris.map((b) => [b.Sales, b["Nilai nota"], b.Dibagi, b["Bagian sales"], b.Komisi].join("/")).join(", "),
-    "Sales uji/10001.00/2/5000.50/100.01, Sales dua/10001.00/2/5000.50/650.02",
+    "dua sales di satu faktur: komisinya tidak dibagi",
+    rinci.baris
+      .map((b) => [b.Sales, b["Nilai nota"], b["Sistem komisi"], b["Dihitung untuk sales"], b.Komisi].join("/"))
+      .join(", "),
+    "Sales uji/10001.00/Total faktur/10001.00/200.02, Sales dua/10001.00/Perbarang harga jual/10001.00/1000.00",
   );
 
   // kartu kredit di kasir, pelunasan piutang dengan kartu debit yang lalu dibatalkan; QRIS yang batal tidak ikut

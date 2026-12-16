@@ -1,5 +1,6 @@
 // Data yang dibaca layar kasir: pencarian item bergambar dan hitungan keranjang beserta peringatan stok.
-import { Prisma } from "../../generated/prisma/client";
+import { Prisma, type CommissionSystem } from "../../generated/prisma/client";
+import { commissionText } from "../sales/commission";
 import { searchItems } from "../catalog/item-search";
 import { pricesOfUnit, priceCart, type Cart, type PricedCart } from "./pos-pricing";
 import { stockNeeds } from "../sales/sale-goods";
@@ -110,11 +111,23 @@ export async function posItems(
   });
 }
 
+/** Sales di keranjang atau faktur. commission = teks isian, hanya untuk sales yang komisinya diketik. */
+export type SalesRow = { id: number; name: string; manual: boolean; commission: string };
+export const salesRow = (
+  s: { id: number; name: string; commissionSystem: CommissionSystem },
+  commission?: Prisma.Decimal,
+): SalesRow => ({
+  id: s.id,
+  name: s.name,
+  manual: s.commissionSystem === "NONE",
+  commission: commission && !commission.isZero() ? String(Number(commission)).replace(".", ",") : "",
+});
+
 /** Pilihan pelanggan atau sales (20 teratas, hanya yang aktif). */
 export async function partyOptions(
   kind: "pelanggan" | "sales",
   text: string,
-): Promise<{ id: number; name: string; info: string }[]> {
+): Promise<{ id: number; name: string; info: string; manual?: boolean }[]> {
   const q = text.trim().slice(0, 100);
   const like = { contains: q, mode: "insensitive" as const };
   const query = {
@@ -123,7 +136,12 @@ export async function partyOptions(
     take: 20,
   };
   return kind === "sales"
-    ? (await prisma.salesperson.findMany(query)).map((s) => ({ id: s.id, name: s.name, info: s.code }))
+    ? (await prisma.salesperson.findMany(query)).map((s) => ({
+        id: s.id,
+        name: s.name,
+        info: `${s.code} · ${commissionText(s)}`,
+        manual: s.commissionSystem === "NONE",
+      }))
     : (await prisma.customer.findMany({ ...query, include: { group: true } })).map((c) => ({
         id: c.id,
         name: c.name,

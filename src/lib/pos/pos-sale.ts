@@ -1,7 +1,7 @@
 // Simpan nota kasir: dokumen, stok, pembayaran, komisi, dan jurnal dalam SATU transaksi database.
 // Pemanggil: prisma.$transaction((tx) => postSale(tx, ...)). Kesalahan apa pun membatalkan semuanya.
 import { Prisma, type PayMethod } from "../../generated/prisma/client";
-import { commissionBase, saleCommissions } from "../sales/commission";
+import { commissionOf, goodsValue, termsOf } from "../sales/commission";
 import { postJournal, type BranchRef, type JournalLineInput } from "../accounting/journal";
 import { advisoryLock } from "../core/lock";
 import { nextNumber } from "../core/numbering";
@@ -42,6 +42,7 @@ export type SaleInput = {
   cart: Cart;
   warehouseId: number;
   sales: number[];
+  commissions?: string[]; // searah dengan sales; hanya dipakai sales yang sistem komisinya tidak aktif
   payments: PayInput[];
   expectedTotal: Dec; // total yang dilihat kasir; bila berbeda dengan hitungan server, ditolak
   note: string | null;
@@ -61,6 +62,15 @@ export function readSales(v: unknown): number[] {
   if (list.length > MAX_SALES) throw new PosError(`Maksimal ${MAX_SALES} sales per nota.`);
   if (new Set(list).size !== list.length) throw new PosError("Sales yang sama dipilih lebih dari sekali.");
   return list;
+}
+
+/** Komisi yang diketik, searah dengan daftar sales. Yang tidak dikirim atau kosong = 0. */
+export function readCommissions(v: unknown, count: number): string[] {
+  const list: unknown = v ?? [];
+  if (!Array.isArray(list) || list.length > MAX_SALES) throw new PosError("Data komisi tidak valid.");
+  return Array.from({ length: count }, (_, i) =>
+    readMoney(list[i] || "0", `Komisi sales ke-${i + 1}`, { allowZero: true }).toFixed(2),
+  );
 }
 
 /** Periksa bentuk permintaan bayar dari browser. */
@@ -89,11 +99,13 @@ export function parseSale(raw: unknown): SaleInput {
     };
   });
   if (payments.filter((p) => p.method === "POINT").length > 1) throw new PosError("Tukar poin cukup satu baris.");
+  const sales = readSales(r.sales);
   return {
     clientKey: readClientKey(r.clientKey),
     cart,
     warehouseId: r.warehouseId,
-    sales: readSales(r.sales),
+    sales,
+    commissions: readCommissions(r.commissions, sales.length),
     payments,
     expectedTotal: readMoney(r.expectedTotal, "Total", { allowZero: true }),
     note: typeof r.note === "string" ? r.note.trim().slice(0, 200) || null : null,
@@ -274,22 +286,19 @@ export async function postSale(
     saved.sort((x, y) => x.lineNo - y.lineNo).map((x) => x.id),
   );
 
-  // 7. sales: komisi persen + komisi per barang, dibagi rata (lihat sales/commission.ts)
+  // 7. sales: tiap sales menurut sistem komisinya sendiri (lihat sales/commission.ts)
   if (input.sales.length > 0) {
-    const sellers = input.sales.map((id) => people.find((p) => p.id === id)!);
-    const commissions = saleCommissions(
-      commissionBase(cart),
-      cart.lines.map((l, i) => ({ ...l, goods: netTotal[i] })),
-      sellers,
-    );
     await tx.documentSales.createMany({
-      data: input.sales.map((salespersonId, i) => ({
-        documentId,
-        position: i + 1,
-        salespersonId,
-        commission: commissions[i],
-        commissionAmount: sellers[i].commissionAmount,
-      })),
+      data: input.sales.map((salespersonId, i) => {
+        const terms = termsOf(people.find((p) => p.id === salespersonId)!);
+        return {
+          documentId,
+          position: i + 1,
+          salespersonId,
+          ...terms,
+          commission: commissionOf(terms, cart, new D(input.commissions?.[i] ?? 0)),
+        };
+      }),
     });
   }
 
@@ -319,7 +328,7 @@ export async function postSale(
     cart.customerId === null
       ? 0
       : earnedPoints(rule, {
-          base: commissionBase(cart),
+          base: goodsValue(cart),
           total: cart.total,
           paidByPoint: settled.find((p) => p.method === "POINT")?.amount,
         });

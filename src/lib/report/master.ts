@@ -1,4 +1,5 @@
 // Laporan master data: barang, supplier, pelanggan, dan sales. Data master berlaku untuk semua cabang.
+import { commissionText } from "../sales/commission";
 import { Prisma } from "../../generated/prisma/client";
 import { baseUnitOf, TYPE_LABEL } from "../catalog/item";
 import type { Db, Filter, Option, ReportDef } from "./types";
@@ -283,8 +284,7 @@ const salespeople: ReportDef = {
     { header: "Email" },
     { header: "Alamat" },
     { header: "Kota" },
-    { header: "Komisi (%)", kind: "qty" },
-    { header: "Komisi per barang (Rp)", kind: "money" },
+    { header: "Komisi" },
     { header: "Pelanggan", kind: "qty" },
     { header: "Rekening" },
     { header: "Status" },
@@ -308,8 +308,7 @@ const salespeople: ReportDef = {
         r.email,
         r.address,
         r.city,
-        r.commissionRate.toString(),
-        r.commissionAmount.toString(),
+        commissionText(r),
         String(r._count.customers),
         bankText(r),
         activeText(r.active),

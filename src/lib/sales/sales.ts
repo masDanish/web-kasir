@@ -8,7 +8,7 @@ import { netTotals } from "../catalog/pricing";
 import { nextNumber } from "../core/numbering";
 import { localDate } from "../core/dates";
 import { PosError } from "../pos/pos-pricing";
-import { readSales } from "../pos/pos-sale";
+import { readCommissions, readSales } from "../pos/pos-sale";
 import { documentDate, lockDocument } from "../purchase/purchase";
 import {
   parseSalesPricing,
@@ -30,6 +30,7 @@ export type SalesDraftInput = SalesPricingInput & {
   warehouseId: number;
   date: string; // YYYY-MM-DD menurut zona waktu cabang
   sales: number[]; // maksimal 4, urut
+  commissions?: string[]; // searah dengan sales; hanya dipakai sales yang sistem komisinya tidak aktif
   note: string | null;
 };
 export type SalesKind = { type: "SALES_ORDER" | "SALE"; label: string; numberCode: string; needCustomer: boolean };
@@ -42,11 +43,13 @@ export function parseSalesDraft(raw: unknown): SalesDraftInput {
   const r = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
   if (!isId(r.warehouseId)) throw new SalesError("Pilih gudang.");
   if (typeof r.date !== "string") throw new SalesError("Tanggal tidak valid.");
+  const sales = readSales(r.sales);
   return {
     ...parseSalesPricing(raw),
     warehouseId: r.warehouseId,
     date: r.date,
-    sales: readSales(r.sales),
+    sales,
+    commissions: readCommissions(r.commissions, sales.length),
     note: typeof r.note === "string" ? r.note.trim().slice(0, 200) || null : null,
   };
 }
@@ -73,6 +76,7 @@ export function storedSalesDraft(doc: SalesDoc, timezone: string): SalesDraftInp
     warehouseId: doc.warehouseId,
     date: localDate(doc.date, timezone),
     sales: doc.sales.map((s) => s.salespersonId),
+    commissions: doc.sales.map((s) => s.commission.toFixed(2)),
     discount: doc.discount,
     otherCost: doc.otherCost.toFixed(2),
     taxMode: doc.taxMode,
@@ -182,8 +186,14 @@ export async function saveSalesDraft(
         serialNos: kind.type === "SALE" ? l.serials : [], // pesanan belum memegang barangnya
       })),
     },
-    // komisi baru dihitung saat faktur diposting
-    sales: { create: input.sales.map((salespersonId, i) => ({ salespersonId, position: i + 1 })) },
+    // komisi baru dihitung saat faktur diposting; di draf kolomnya memuat nilai yang diketik
+    sales: {
+      create: input.sales.map((salespersonId, i) => ({
+        salespersonId,
+        position: i + 1,
+        commission: input.commissions?.[i] ?? "0",
+      })),
+    },
   };
   const select = { id: true, number: true } as const;
   if (p.id !== null) {

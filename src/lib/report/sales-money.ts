@@ -1,6 +1,7 @@
 // Laporan komisi sales, dan uang nontunai (kartu, QRIS, transfer, e-money) dari penjualan.
 import { Prisma, type PayMethod } from "../../generated/prisma/client";
 import { METHOD_LABEL } from "../pos/shift";
+import { COMMISSION_SYSTEMS } from "../sales/commission";
 import { branchTable, localText } from "./context";
 import {
   contains,
@@ -31,6 +32,12 @@ const money = (field: string, header: string): SqlColumn => ({
 
 // ---------- KOMISI ----------
 
+/** Sistem komisi yang dipakai nota itu. Nota dari sebelum 2026-12-16 tidak punya sistem dan nilainya dibagi rata. */
+const SYSTEM = sql`CASE ds."commissionSystem" ${Prisma.join(
+  Object.entries(COMMISSION_SYSTEMS).map(([k, label]) => sql`WHEN ${k}::"CommissionSystem" THEN ${label}`),
+  " ",
+)} ELSE 'Cara lama, dibagi ' || c."people" END`;
+
 /**
  * Satu baris per sales per kejadian dokumen. Komisi dibaca dari dokumennya (dihitung saat transaksi), bukan dari
  * isian di master sekarang. Komisi retur sudah tersimpan minus; pembatalan membalik tandanya.
@@ -38,8 +45,9 @@ const money = (field: string, header: string): SqlColumn => ({
 const commissionLines = ({ values: v, ...ctx }: ReportCtx) => sql`
   SELECT d."id" || ':' || ds."position" || ':' || e."sign" AS "id", d."id" AS "docId", d."branchId", d."type", e."sign", e."at", e."branch",
     ds."position", ds."salespersonId", d."number", ${dayOf(true)} AS "day", n."code", n."name" AS "person", COALESCE(p."name", 'Umum') AS "party",
-    CASE d."type" WHEN 'POS_SALE' THEN 'Kasir' WHEN 'SALE' THEN 'Faktur' ELSE 'Retur' END AS "kind", ${REMARK}, c."people",
-    e."sign" * k."dir" * ${NET} AS "net", e."sign" * k."dir" * ROUND(${NET} / c."people", 2) AS "share", e."sign" * ds."commission" AS "commission"
+    CASE d."type" WHEN 'POS_SALE' THEN 'Kasir' WHEN 'SALE' THEN 'Faktur' ELSE 'Retur' END AS "kind", ${REMARK}, ${SYSTEM} AS "system",
+    e."sign" * k."dir" * ${NET} AS "net",
+    e."sign" * k."dir" * CASE WHEN ds."commissionSystem" IS NULL THEN ROUND(${NET} / c."people", 2) ELSE ${NET} END AS "share", e."sign" * ds."commission" AS "commission"
   FROM ${docEvents({ ...ctx, values: v }, ["SALE", "POS_SALE", "SALES_RETURN"])} e JOIN "Document" d ON d."id" = e."docId"
     JOIN "DocumentSales" ds ON ds."documentId" = d."id" JOIN "Salesperson" n ON n."id" = ds."salespersonId"
     CROSS JOIN LATERAL (SELECT COUNT(*) AS "people" FROM "DocumentSales" o WHERE o."documentId" = d."id") c
@@ -50,7 +58,7 @@ const commissionLines = ({ values: v, ...ctx }: ReportCtx) => sql`
     ${v.sales ? sql`AND ds."salespersonId" = ${Number(v.sales)}` : none}
     ${v.macam ? sql`AND COALESCE(s."type", d."type") = ${v.macam}::"DocType"` : none}`;
 const NOTE_COMMISSION =
-  "Komisi dihitung saat transaksi: persen dari nilai setelah diskon (tanpa pajak dan biaya lain), ditambah komisi nominal sales dan komisi per satuan item, keduanya dikali jumlah barang, lalu dibagi rata ke semua sales di nota. Yang dipakai adalah komisi saat itu. Retur dan pembatalan mengurangi komisi di tanggal kejadiannya. Komisi tidak dijurnal otomatis.";
+  "Komisi dihitung saat transaksi menurut sistem komisi tiap sales waktu itu. Bila satu nota punya beberapa sales, tiap sales mendapat komisinya penuh dan nilai notanya muncul di tiap sales, jadi jumlah kolom Penjualan bisa lebih besar dari omzet. Retur dan pembatalan mengurangi komisi di tanggal kejadiannya. Komisi tidak dijurnal otomatis.";
 
 const commission = sqlReport({
   slug: "komisi",
@@ -64,9 +72,9 @@ const commission = sqlReport({
     { field: "person", header: "Sales" },
     { field: "code", header: "Kode" },
     { field: "docs", header: "Jumlah nota", kind: "qty" },
-    money("sold", "Bagian penjualan"),
-    money("returned", "Bagian retur"),
-    money("share", "Bagian bersih"),
+    money("sold", "Penjualan"),
+    money("returned", "Retur"),
+    money("share", "Penjualan bersih"),
     money("earned", "Komisi penjualan"),
     money("revoked", "Dikurangi retur"),
     money("commission", "Komisi bersih"),
@@ -109,8 +117,8 @@ const commissionDetail = sqlReport({
     { field: "party", header: "Pelanggan" },
     { field: "person", header: "Sales" },
     { field: "net", header: "Nilai nota (Rp)", kind: "money" },
-    { field: "people", header: "Dibagi", kind: "qty" },
-    money("share", "Bagian sales"),
+    { field: "system", header: "Sistem komisi" },
+    money("share", "Dihitung untuk sales"),
     money("commission", "Komisi"),
     { field: "note", header: "Keterangan" },
   ],

@@ -4,7 +4,8 @@ import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Search } from "lucide-react";
 
-export type PickRow = { id: number; name: string; info: string };
+/** manual: sales yang komisinya diketik di transaksi */
+export type PickRow = { id: number; name: string; info: string; manual?: boolean };
 
 /** Dialog di atas layar kasir. Esc menutup; Tab tetap di dalam dialog. */
 export function PosDialog({

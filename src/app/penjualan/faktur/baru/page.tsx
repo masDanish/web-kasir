@@ -7,6 +7,7 @@ import { can, requirePermission } from "@/lib/core/auth";
 import { localDate } from "@/lib/core/dates";
 import { first } from "@/lib/core/paging";
 import { readPosSettings } from "@/lib/pos/pos-settings";
+import { salesRow } from "@/lib/pos/pos-catalog";
 import { prisma } from "@/lib/core/prisma";
 import { orderState } from "@/lib/purchase/orders";
 import { editorTerms, editorWarehouses, pageId } from "../../../pembelian/editor-data";
@@ -28,7 +29,10 @@ async function Isi({ searchParams }: { searchParams: SP }) {
           where: { id: orderId, branchId: branch.id, type: "SALES_ORDER" },
           include: {
             customer: { select: { id: true, name: true } },
-            sales: { include: { salesperson: { select: { id: true, name: true } } }, orderBy: { position: "asc" } },
+            sales: {
+              include: { salesperson: { select: { id: true, name: true, commissionSystem: true } } },
+              orderBy: { position: "asc" },
+            },
             lines: { orderBy: { lineNo: "asc" } },
           },
         });
@@ -97,7 +101,7 @@ async function Isi({ searchParams }: { searchParams: SP }) {
         ...head,
         ...terms,
         customer: order.customer,
-        sales: order.sales.map((s) => s.salesperson),
+        sales: order.sales.map((s) => salesRow(s.salesperson)),
         warehouseId,
         lines: await shipLines(warehouseId, order.lines, null),
       }}

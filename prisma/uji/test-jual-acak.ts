@@ -183,11 +183,17 @@ async function main() {
       ).id,
     );
   const sales: number[] = [];
-  for (const k of ["1", "2", "3", "4"])
+  const sistem = [
+    { commissionSystem: "INVOICE_TOTAL", commissionRate: "1" },
+    { commissionSystem: "SALE_PRICE", commissionRate: "2" },
+    { commissionSystem: "SALE_PRICE", commissionByAmount: true, commissionAmount: "750" },
+    { commissionSystem: "ITEM" },
+  ] as const;
+  for (const [i, s] of sistem.entries())
     sales.push(
       (
         await prisma.salesperson.create({
-          data: { code: `UJI8J-N${k}`, name: `Sales ${k}`, commissionRate: k, commissionAmount: Number(k) * 250 },
+          data: { code: `UJI8J-N${i + 1}`, name: `Sales ${i + 1}`, ...s },
         })
       ).id,
     );
@@ -604,34 +610,23 @@ async function main() {
               .map((y) => y.commission),
           ),
         );
-        // komisi bersih = persen sebanding nilai + per barang sebanding jumlah yang tidak diretur (selisih sen pembulatan)
-        const dasar = d.total.sub(d.tax).sub(d.otherCost);
-        const wajar = dasar.isZero()
-          ? new D(0)
-          : dasar
-              .sub(jumlah(balik.map((k) => k.subtotal)))
-              .mul(x.salesperson.commissionRate)
-              .div(100)
-              .add(
-                jumlah(
-                  d.lines
-                    .filter((l) => l.netTotal.gt(0))
-                    .map((l) =>
-                      l.qty
-                        .sub(
-                          jumlah(
-                            balik
-                              .flatMap((k) => k.lines)
-                              .filter((y) => y.sourceLineId === l.id)
-                              .map((y) => y.qty),
-                          ),
-                        )
-                        .mul(x.salesperson.commissionAmount.add(l.itemUnit.salesCommission)),
-                    ),
-                ),
-              )
-              .div(d.sales.length);
-        if (bersih.sub(wajar).abs().gt("0.05") || (habis && !bersih.isZero()))
+        // komisi bersih = rumus sistemnya atas barang yang tidak diretur (selisih sen pembulatan)
+        const tinggal = d.lines.map((l) => {
+          const balikBaris = balik.flatMap((k) => k.lines).filter((y) => y.sourceLineId === l.id);
+          return { ...l, sisa: l.qty.sub(jumlah(balikBaris.map((y) => y.qty))) };
+        });
+        const perBarang = (nilai: (l: (typeof tinggal)[number]) => Prisma.Decimal) =>
+          jumlah(tinggal.filter((l) => l.total.gt(0)).map((l) => l.sisa.mul(nilai(l))));
+        const wajar =
+          x.commissionSystem === "INVOICE_TOTAL"
+            ? d.total.sub(jumlah(balik.map((k) => k.total))).div(100)
+            : x.commissionSystem === "ITEM"
+              ? perBarang((l) => l.itemUnit.salesCommission)
+              : x.commissionByAmount
+                ? perBarang(() => new D(750))
+                : perBarang((l) => l.total.div(l.qty).mul(2).div(100));
+        const tetap = x.commissionSystem === "INVOICE_TOTAL" ? d.otherCost.div(100) : new D(0); // biaya lain tidak kembali
+        if (bersih.sub(wajar).abs().gt("0.05") || (habis && bersih.sub(tetap).abs().gt("0.01")))
           beda.push(`${d.number} komisi bersih ${bersih}`);
       }
     }

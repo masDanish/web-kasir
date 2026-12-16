@@ -5,6 +5,7 @@ import type { Result } from "@/components/action-form";
 import { requirePermission } from "@/lib/core/auth";
 import { checkCode, readParty } from "@/lib/core/party";
 import { prisma } from "@/lib/core/prisma";
+import { COMMISSION_SYSTEMS } from "@/lib/sales/commission";
 
 const fail = (message: string): Result => ({ ok: false, message });
 const errCode = (e: unknown) => (e as { code?: string }).code;
@@ -28,7 +29,21 @@ export async function submit(_prev: Result, form: FormData): Promise<Result> {
     if (!/^\d{1,16}(\.\d{1,2})?$/.test(amount)) {
       return fail("Komisi nominal harus angka tidak negatif, maksimal 2 desimal.");
     }
-    const data = { ...party.data, commissionRate: rate, commissionAmount: amount };
+    const system = String(form.get("commissionSystem") ?? "NONE");
+    if (!Object.hasOwn(COMMISSION_SYSTEMS, system)) return fail("Sistem komisi tidak dikenal.");
+    const commissionSystem = system as keyof typeof COMMISSION_SYSTEMS;
+    const commissionByAmount = form.get("commissionKind") === "nominal";
+    const uses = commissionSystem === "SALE_PRICE" || commissionSystem === "INVOICE_TOTAL";
+    if (uses && Number(commissionByAmount ? amount : rate) === 0)
+      return fail(`Isi komisi ${commissionByAmount ? "nominal" : "persen"}, atau pilih sistem komisi lain.`);
+    const data = {
+      ...party.data,
+      commissionSystem,
+      // nilai yang tidak dipakai disimpan 0 supaya tidak disangka berlaku
+      commissionByAmount: uses && commissionByAmount,
+      commissionRate: uses && !commissionByAmount ? rate : "0",
+      commissionAmount: uses && commissionByAmount ? amount : "0",
+    };
 
     if (id) {
       if (!(await prisma.salesperson.findUnique({ where: { id } }))) return fail("Data tidak ditemukan.");

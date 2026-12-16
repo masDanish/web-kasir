@@ -17,6 +17,14 @@ enum ItemType {
   NON_INVENTORY
 }
 
+/// Sistem komisi sales, sama dengan pilihan di iPOS
+enum CommissionSystem {
+  NONE // tidak aktif: nilainya diketik di transaksi
+  SALE_PRICE // perbarang harga jual
+  INVOICE_TOTAL // total faktur
+  ITEM // per item: komisi sales di satuan item
+}
+
 enum PriceMode {
   SINGLE
   BY_QUANTITY
@@ -345,6 +353,10 @@ model Salesperson {
   phone            String?
   address          String?
   commissionAmount Decimal @default(0) @db.Decimal(18, 2)
+
+  // --- Sistem komisi seperti iPOS (2026-12-16) ---
+  commissionSystem   CommissionSystem @default(NONE)
+  commissionByAmount Boolean          @default(false) // nilai dari commissionAmount (Rp), bukan commissionRate (%)
 }
 
 // ---------- ITEM ----------
@@ -616,6 +628,11 @@ model DocumentSales {
 
   // --- Modul 13 ---
   commissionAmount Decimal @default(0) @db.Decimal(18, 2) // komisi nominal sales saat dijual, dipakai menghitung retur
+
+  // --- Sistem komisi saat dijual (2026-12-16); kosong = draf, atau nota lama yang memakai rumus penjumlahan ---
+  commissionSystem   CommissionSystem?
+  commissionByAmount Boolean           @default(false)
+  commissionRate     Decimal           @default(0) @db.Decimal(5, 2)
 
   @@id([documentId, position])
 }

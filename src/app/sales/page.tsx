@@ -1,5 +1,4 @@
 import { Skeleton } from "@/components/skeleton";
-import { rp } from "@/lib/core/format";
 import Link from "next/link";
 import { Suspense } from "react";
 import { ActionForm } from "@/components/action-form";
@@ -11,6 +10,7 @@ import { StatusBadge } from "@/components/status-badge";
 import { Field, inputClass } from "@/components/field";
 import { can, requirePermission } from "@/lib/core/auth";
 import { pageInfo, readParams, type SP } from "@/lib/core/paging";
+import { COMMISSION_SYSTEMS, commissionText } from "@/lib/sales/commission";
 import { prisma } from "@/lib/core/prisma";
 import { submit } from "./actions";
 
@@ -73,7 +73,30 @@ export async function Isi({ searchParams, formOnly = false }: { searchParams: SP
                   className={inputClass}
                 />
               </Field>
-              <Field label="Komisi (%)">
+              <Field label="Sistem komisi">
+                <select
+                  name="commissionSystem"
+                  defaultValue={editing?.commissionSystem ?? "NONE"}
+                  className={inputClass}
+                >
+                  {Object.entries(COMMISSION_SYSTEMS).map(([k, label]) => (
+                    <option key={k} value={k}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Nilai komisi">
+                <select
+                  name="commissionKind"
+                  defaultValue={editing?.commissionByAmount ? "nominal" : "persen"}
+                  className={inputClass}
+                >
+                  <option value="persen">Persen</option>
+                  <option value="nominal">Nominal (Rp)</option>
+                </select>
+              </Field>
+              <Field label="Komisi persen (%)">
                 <input
                   name="commissionRate"
                   type="number"
@@ -84,7 +107,7 @@ export async function Isi({ searchParams, formOnly = false }: { searchParams: SP
                   className={inputClass}
                 />
               </Field>
-              <Field label="Komisi nominal per barang (Rp)">
+              <Field label="Komisi nominal (Rp)">
                 <input
                   name="commissionAmount"
                   type="number"
@@ -94,6 +117,12 @@ export async function Isi({ searchParams, formOnly = false }: { searchParams: SP
                   className={inputClass}
                 />
               </Field>
+              <p className="ipos-muted text-sm md:col-span-3">
+                Perbarang harga jual: persen dari nilai tiap baris setelah diskon baris, atau Rp dikali jumlah barang.
+                Total faktur: persen dari total akhir nota, atau Rp per nota. Per item: memakai komisi sales di satuan
+                item. Tidak aktif: komisinya diketik di kasir atau faktur. Tiap sales mendapat komisinya penuh, tidak
+                dibagi dengan sales lain di nota yang sama.
+              </p>
               <Field label="Telepon">
                 <input name="phone" defaultValue={editing?.phone ?? ""} maxLength={30} className={inputClass} />
               </Field>
@@ -175,7 +204,7 @@ export async function Isi({ searchParams, formOnly = false }: { searchParams: SP
             { header: "Kode", cell: (r) => r.code },
             { header: "Nama", cell: (r) => r.name },
             { header: "Telepon", cell: (r) => r.phone ?? "-" },
-            { header: "Komisi", cell: (r) => `${rp(r.commissionRate)}% + Rp ${rp(r.commissionAmount)} per barang` },
+            { header: "Komisi", cell: (r) => commissionText(r) },
             {
               header: "Status",
               className: "ipos-status-column",

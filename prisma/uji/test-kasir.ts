@@ -115,11 +115,17 @@ async function main() {
   const bank = await prisma.bank.create({ data: { name: "UJI5-bank", debitAccountId: akun.BANK } });
   const em = await prisma.eMoneyProduct.create({ data: { name: "UJI5-em", accountId: akun.EMONEY } });
   const sales: number[] = [];
-  for (const [i, rate] of ["1", "2", "0", "5"].entries())
+  const sistem = [
+    { commissionSystem: "INVOICE_TOTAL", commissionRate: "1" },
+    { commissionSystem: "SALE_PRICE", commissionRate: "2" },
+    { commissionSystem: "SALE_PRICE", commissionByAmount: true, commissionAmount: "200" },
+    { commissionSystem: "NONE" },
+  ] as const;
+  for (const [i, s] of sistem.entries())
     sales.push(
       (
         await prisma.salesperson.create({
-          data: { code: `UJI5-S${i}`, name: `S${i}`, commissionRate: rate, commissionAmount: i * 100 },
+          data: { code: `UJI5-S${i}`, name: `S${i}`, ...s },
         })
       ).id,
     );
@@ -252,7 +258,7 @@ async function main() {
   cek(
     "4 sales dan komisi",
     k1.map((k) => `${k.position}:${k.commission.toFixed(0)}`).join(" "),
-    "1:300 2:900 3:600 4:2400",
+    "1:1200 2:2400 3:2400 4:0",
   );
   cek("nomor nota", n1.number.startsWith("0001/KSR/UJI5/"), true);
 

@@ -584,6 +584,30 @@ async function main() {
       const baru = await prisma.branch.findUnique({ where: { code: "UJIHC" } });
       if (!baru || (await peta(baru.id)) !== (await peta(cabB)))
         salah.push("cabang: setting akuntansi asal tidak tersalin");
+      const komisi = async (isian: Record<string, string>) => {
+        const r = await kirim("/sales/tambah", { code: "UJIHS", name: "Sales HTTP", ...isian });
+        const s = await prisma.salesperson.findUnique({ where: { code: "UJIHS" } });
+        if (s) await prisma.salesperson.delete({ where: { id: s.id } });
+        return s
+          ? `${s.commissionSystem} ${s.commissionByAmount} ${s.commissionRate} ${s.commissionAmount}`
+          : (r.isi.match(/Sistem komisi tidak dikenal|Isi komisi \w+/)?.[0] ?? "ditolak");
+      };
+      for (const [isian, harus] of [
+        [
+          { commissionSystem: "SALE_PRICE", commissionKind: "nominal", commissionAmount: "500", commissionRate: "9" },
+          "SALE_PRICE true 0 500",
+        ],
+        [
+          { commissionSystem: "INVOICE_TOTAL", commissionKind: "persen", commissionRate: "2.5" },
+          "INVOICE_TOTAL false 2.5 0",
+        ],
+        [{ commissionSystem: "ITEM", commissionKind: "persen", commissionRate: "5" }, "ITEM false 0 0"],
+        [{ commissionSystem: "INVOICE_TOTAL", commissionKind: "nominal", commissionRate: "5" }, "Isi komisi nominal"],
+        [{ commissionSystem: "constructor" }, "Sistem komisi tidak dikenal"],
+      ] as [Record<string, string>, string][]) {
+        const ada = await komisi(isian);
+        if (ada !== harus) salah.push(`sales: ${ada}, seharusnya ${harus}`);
+      }
       cek("isian baru tersimpan dan yang salah ditolak", salah);
     }
     console.log("-- isi promo lewat aksi server");

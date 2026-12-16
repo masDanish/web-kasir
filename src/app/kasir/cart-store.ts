@@ -1,5 +1,6 @@
 // Keranjang di browser. Tidak ada harga yang dipercaya dari sini; server selalu menghitung ulang.
 import type { PosItem } from "@/lib/pos/pos-catalog";
+import type { SalesPick } from "./commission-input";
 
 export type CartRow = {
   itemUnitId: number;
@@ -18,7 +19,7 @@ export type CartState = {
   warehouseId: number;
   rows: CartRow[];
   customer: { id: number; name: string; info: string } | null;
-  sales: { id: number; name: string }[]; // urutan = posisi 1 sampai 4
+  sales: SalesPick[]; // urutan = posisi 1 sampai 4
   note: string; // nama atau nomor meja saat ditahan
 };
 

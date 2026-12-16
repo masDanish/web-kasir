@@ -1,7 +1,7 @@
 // Retur jual untuk faktur dan nota kasir: barang kembali dengan harga dan HPP transaksi asal, piutang berkurang, kelebihannya dikembalikan.
 // Aturan sementara (belum terverifikasi di iPOS): retur wajib dari faktur atau nota; barang kembali ke gudang asal; biaya lain tidak ikut
 // dikembalikan; nilai retur memotong piutang faktur itu dulu; uang kembali tidak lewat laci shift; komisi sales ikut dikurangi.
-import { Prisma } from "../../generated/prisma/client";
+import { Prisma, type CommissionSystem } from "../../generated/prisma/client";
 import {
   assertPeriodOpen,
   assertVoidable,
@@ -65,6 +65,7 @@ export type SoldLine = {
   returnedQty: Dec;
   returnedGoods: Dec; // dari retur yang masih berlaku
   goods: Dec; // nilai bersih: setelah semua diskon, tanpa pajak dan biaya lain
+  net: Dec; // nilai baris setelah diskon baris, sebelum diskon nota
   tax: Dec;
   salesCommission: Dec; // komisi per satuan saat dijual
   revenue: Dec; // nilai yang dulu dicatat sebagai pendapatan; revenue - goods = bagian diskon nota
@@ -82,7 +83,16 @@ export type SoldDoc = {
   returnedTax: Dec;
   returnedGoods: Dec;
   // returned = komisi yang sudah dikurangi retur
-  sales: { salespersonId: number; position: number; commission: Dec; commissionAmount: Dec; returned: Dec }[];
+  sales: {
+    salespersonId: number;
+    position: number;
+    commission: Dec;
+    commissionSystem: CommissionSystem | null; // null = nota lama
+    commissionByAmount: boolean;
+    commissionRate: Dec;
+    commissionAmount: Dec;
+    returned: Dec;
+  }[];
   lines: SoldLine[];
   points: SalePoints;
 };
@@ -134,6 +144,9 @@ export async function loadSold(db: Tx, branchId: number, id: number): Promise<So
       salespersonId: s.salespersonId,
       position: s.position,
       commission: s.commission,
+      commissionSystem: s.commissionSystem,
+      commissionByAmount: s.commissionByAmount,
+      commissionRate: s.commissionRate,
       commissionAmount: s.commissionAmount,
       returned: sum(
         prior.flatMap((p) => p.sales.filter((x) => x.position === s.position).map((x) => x.commission.neg())),
@@ -161,6 +174,7 @@ export async function loadSold(db: Tx, branchId: number, id: number): Promise<So
         returnedQty: sum(mine.map((p) => p.qty)),
         returnedGoods: sum(mine.map((p) => p.total)),
         goods: values[i].goods,
+        net: nets[i],
         salesCommission: l.salesCommission,
         tax: values[i].tax,
         revenue: nets[i].sub(inside[i]),
@@ -240,8 +254,12 @@ export function quoteSalesReturn(sold: SoldDoc, wanted: SalesReturnInput["lines"
   const subtotal = sum(lines.map((l) => l.goods));
   const total = subtotal.add(tax);
   const offset = D.min(total, D.max(sold.debt, zero));
+  const returned = {
+    goods: sold.returnedGoods.add(subtotal),
+    total: sold.returnedGoods.add(sold.returnedTax).add(total),
+  };
   const commissions = sold.sales.map((s) =>
-    returnedCommission({ ...s, people: sold.sales.length }, until, sold.returnedGoods.add(subtotal)).sub(s.returned),
+    returnedCommission({ ...s, people: sold.sales.length }, until, returned).sub(s.returned),
   );
   const points = returnPoints(sold.points, total);
   const pointValue = D.min(points.value, total.sub(offset));
@@ -362,6 +380,10 @@ export async function postSalesReturn(
           salespersonId: s.salespersonId,
           position: s.position,
           commission: q.commissions[i].neg(),
+          commissionSystem: s.commissionSystem,
+          commissionByAmount: s.commissionByAmount,
+          commissionRate: s.commissionRate,
+          commissionAmount: s.commissionAmount,
         })),
       },
     },

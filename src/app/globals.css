@@ -974,3 +974,4 @@ tr.report-row-minus td { font-style: italic; }
 .ipos-swatch:has(input:checked) { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary); }
 .ipos-swatch:has(input:focus-visible) { outline: 2px solid var(--ring); outline-offset: 2px; }
 .ipos-field[hidden] { display: none; }
+.ipos-commission-input { width: 112px; min-height: 28px; padding: 3px 8px; border: 1px solid var(--input); border-radius: var(--radius-sm); background: var(--surface); text-align: right; font-size: 12px; }

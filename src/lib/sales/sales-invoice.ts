@@ -2,7 +2,7 @@
 // Aturan sementara (belum terverifikasi di iPOS): satu faktur satu pesanan; jumlah tidak boleh melebihi sisa pesanan;
 // stok boleh minus; biaya lain menjadi pendapatan (JUAL_BIAYA); melewati limit kredit butuh hak limitkredit.update.
 import { Prisma } from "../../generated/prisma/client";
-import { commissionBase, saleCommissions } from "./commission";
+import { commissionOf, goodsValue, TERMS_SELECT, termsOf } from "./commission";
 import {
   assertPeriodOpen,
   assertVoidable,
@@ -134,14 +134,13 @@ export async function postSalesInvoice(
 
   const people = await tx.salesperson.findMany({
     where: { id: { in: doc.sales.map((s) => s.salespersonId) } },
-    select: { id: true, commissionRate: true, commissionAmount: true },
+    select: { id: true, ...TERMS_SELECT },
   });
-  const sellers = doc.sales.map((s) => people.find((x) => x.id === s.salespersonId)!);
-  const commissions = saleCommissions(commissionBase(priced), priced.lines, sellers);
-  for (const [i, s] of doc.sales.entries()) {
+  for (const s of doc.sales) {
+    const terms = termsOf(people.find((x) => x.id === s.salespersonId)!);
     await tx.documentSales.update({
       where: { documentId_position: { documentId: doc.id, position: s.position } },
-      data: { commission: commissions[i], commissionAmount: sellers[i].commissionAmount },
+      data: { ...terms, commission: commissionOf(terms, priced, s.commission) },
     });
   }
 
@@ -151,7 +150,7 @@ export async function postSalesInvoice(
     await postPoints(tx, { branch, userId, date, refNo: doc.number }, { documentId: doc.id }, doc.customerId, [
       {
         type: "EARN",
-        points: earnedPoints(await readPointRule(tx), { base: commissionBase(priced), total: priced.total }),
+        points: earnedPoints(await readPointRule(tx), { base: goodsValue(priced), total: priced.total }),
       },
     ]);
   const journal: JournalLineInput[] = [];

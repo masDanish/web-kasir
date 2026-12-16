@@ -4,6 +4,7 @@ import { AppShell } from "@/components/app-shell";
 import { Skeleton } from "@/components/skeleton";
 import { can, requirePermission } from "@/lib/core/auth";
 import { localDate } from "@/lib/core/dates";
+import { salesRow } from "@/lib/pos/pos-catalog";
 import { prisma } from "@/lib/core/prisma";
 import { editorTerms, editorWarehouses, pageId } from "../../../../pembelian/editor-data";
 import { SalesEditor } from "../../../editor";
@@ -20,7 +21,10 @@ async function Isi({ params }: { params: Params }) {
     where: { id, branchId: branch.id, type: "SALES_ORDER" },
     include: {
       customer: { select: { id: true, name: true } },
-      sales: { include: { salesperson: { select: { id: true, name: true } } }, orderBy: { position: "asc" } },
+      sales: {
+        include: { salesperson: { select: { id: true, name: true, commissionSystem: true } } },
+        orderBy: { position: "asc" },
+      },
       lines: { orderBy: { lineNo: "asc" } },
     },
   });
@@ -39,7 +43,7 @@ async function Isi({ params }: { params: Params }) {
       history={can(user.role.permissions, "penjualan.view")}
       initial={{
         customer: d.customer,
-        sales: d.sales.map((s) => s.salesperson),
+        sales: d.sales.map((s) => salesRow(s.salesperson, s.commission)),
         warehouseId,
         date: localDate(d.date, branch.timezone),
         note: d.note ?? "",

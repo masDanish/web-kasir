@@ -250,6 +250,7 @@ async function main() {
     for (const x of perintah) {
       const tabel = x.match(/^CREATE TABLE "(\w+)"/)?.[1];
       const indeks = x.match(/^CREATE (?:UNIQUE )?INDEX "(\w+)"/)?.[1];
+      const tipe = x.match(/^CREATE TYPE "(\w+)"/)?.[1];
       const ubah = x.match(/^ALTER TABLE "(\w+)" (.+)$/);
       if (tabel) balikan.push(`DROP TABLE ${P.ident(tabel)} CASCADE`);
       else if (indeks) balikan.push(`DROP INDEX IF EXISTS ${P.ident(indeks)}`);
@@ -264,7 +265,8 @@ async function main() {
           else if (bolehKosong) balikan.push(`${t} ALTER COLUMN ${P.ident(bolehKosong)} SET NOT NULL`);
           else asing.push(bagian);
         }
-      } else asing.push(x);
+      } else if (tipe) balikan.push(`DROP TYPE ${P.ident(tipe)}`);
+      else if (!x.startsWith("UPDATE ")) asing.push(x); // pengisian kolom baru ikut hilang bersama kolomnya
     }
     balikan.reverse(); // yang dibuat terakhir dibuang lebih dulu
     cek("semua perintah migrasi terakhir bisa dibalik", asing, []);

@@ -8,6 +8,7 @@ import { AlertCircle, AlertTriangle, LoaderCircle, Plus, Trash2, UserRound, X } 
 import { ItemImage } from "@/components/item-image";
 import { SerialField, serialNeed } from "@/components/serial-field";
 import type { PosItem, PosUnit } from "@/lib/pos/pos-catalog";
+import { COMMISSION_ERROR, CommissionInput, commissionsOf, type SalesPick } from "../kasir/commission-input";
 import { addQty, isDiscount, MAX_SALES } from "../kasir/cart-store";
 import { Picker } from "../kasir/picker";
 import type { SaveResult } from "../pembelian/editor";
@@ -33,7 +34,7 @@ export type SalesEditorLine = {
 type Party = { id: number; name: string };
 export type SalesEditorDoc = {
   customer: Party | null;
-  sales: Party[]; // urutan = posisi 1 sampai 4
+  sales: SalesPick[]; // urutan = posisi 1 sampai 4
   warehouseId: number;
   date: string;
   dueDate?: string; // hanya faktur; kosong = menurut lama kredit pelanggan
@@ -266,6 +267,7 @@ export function SalesEditor({
             : "Belum ada barang."
           : problem;
     if (bad) return setState({ busy: false, error: bad });
+    if (invoice && !commissionsOf(doc.sales)) return setState({ busy: false, error: COMMISSION_ERROR });
     setState({ busy: true, error: null });
     clientKey.current ??= crypto.randomUUID(); // kunci tetap sama bila tombol ditekan lagi setelah koneksi putus
     try {
@@ -277,6 +279,7 @@ export function SalesEditor({
         clientKey: clientKey.current,
         warehouseId: doc.warehouseId,
         sales: doc.sales.map((s) => s.id),
+        commissions: invoice ? commissionsOf(doc.sales) : null,
         note: doc.note,
         dueDate: doc.dueDate || null,
       });
@@ -375,6 +378,14 @@ export function SalesEditor({
             {doc.sales.map((s) => (
               <span key={s.id} className="ipos-sales-chip">
                 {s.name}
+                {invoice && (
+                  <CommissionInput
+                    sales={s}
+                    onChange={(commission) =>
+                      patch({ sales: doc.sales.map((x) => (x.id === s.id ? { ...x, commission } : x)) })
+                    }
+                  />
+                )}
                 <button
                   type="button"
                   aria-label={`Hapus sales ${s.name}`}
@@ -710,7 +721,7 @@ export function SalesEditor({
           exclude={doc.sales.map((s) => s.id)}
           onClose={() => setPicking(null)}
           onPick={(s) => {
-            patch({ sales: [...doc.sales, { id: s.id, name: s.name }] });
+            patch({ sales: [...doc.sales, { id: s.id, name: s.name, manual: s.manual }] });
             setPicking(null);
           }}
         />
