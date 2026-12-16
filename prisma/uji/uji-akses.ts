@@ -459,7 +459,7 @@ async function main() {
         ["/item?q=UJIH&urut=kode&arah=turun", /UJIH2[\s\S]*UJIH1/, null],
         [`/item?q=UJIH&tipe=${asal.type}`, /UJIH2/, asal.type === "GOODS" ? null : /UJIH1/],
         [`/item?gudang=${a.gudang.A}&tipe=GOODS&urut=merek`, /Stok/, null],
-        ["/item?tipe=ngawur&urut=constructor&gudang=x&arah=y", /Urut nama/, null],
+        ["/item?tipe=ngawur&urut=constructor&gudang=x&arah=y", /Urut (<!-- -->)?nama/, null],
       ];
       const aneh: string[] = [];
       for (const [alamat, ada, tidak] of tampil) {

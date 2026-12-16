@@ -31,7 +31,7 @@ Kolom peragaan menunjuk naskah dan bagiannya, misalnya `beli 3` = `docs/peragaan
 
 | No | Butir | Menu | Data | Status | Peragaan | Catatan |
 | ---: | --- | --- | --- | --- | --- | --- |
-| 10 | Master Item | Item | Item | Selesai | `master 5` |  |
+| 10 | Master Item | Item | Item | Selesai | `master 5` | Perbandingan dengan iPOS: `banding-ipos-master.md` |
 | 11 | Jenis item (Barang, Jasa, Rakitan, Non Inventory) | Item | Item, AssemblyPart | Selesai | `master 5, 7` |  |
 | 12 | Multi Satuan | Item > Satuan | ItemUnit | Selesai | `master 5, 7, 9` | Komisi per satuan ikut dihitung di komisi sales |
 | 13 | Multi Harga Jual | Item > Harga | ItemPrice | Selesai | `master 5, 7` | Batas jumlah bertingkat perlu dicek di iPOS |
