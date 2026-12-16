@@ -53,6 +53,7 @@ async function Isi({ params }: { params: Params }) {
           payment: {
             include: {
               bank: { select: { name: true } },
+              eMoney: { select: { name: true } },
               user: { select: { username: true } },
               reversedBy: { select: { id: true } },
             },
@@ -89,6 +90,13 @@ async function Isi({ params }: { params: Params }) {
     draft && d.source ? Prisma.Decimal.max((await salesDepositOf(prisma, d.source.id)).balance, 0) : null;
   const banks = draft
     ? await prisma.bank.findMany({
+        where: { active: true },
+        select: { id: true, name: true },
+        orderBy: { name: "asc" },
+      })
+    : [];
+  const wallets = draft
+    ? await prisma.eMoneyProduct.findMany({
         where: { active: true },
         select: { id: true, name: true },
         orderBy: { name: "asc" },
@@ -252,6 +260,7 @@ async function Isi({ params }: { params: Params }) {
               total={d.total.toFixed(2)}
               depositLeft={depositLeft?.gt(0) ? depositLeft.toFixed(2) : null}
               banks={banks}
+              wallets={wallets}
               credit={credit}
               canOverride={allow("limitkredit.update")}
             />

@@ -15,7 +15,14 @@ import {
 import { termOf } from "../core/app-settings";
 import { localDate } from "../core/dates";
 import { matchOrder, type FromOrder } from "../purchase/orders";
-import { documentDate, dueDateOf, readMoney, type MoneyInput } from "../purchase/purchase";
+import {
+  BANK_METHODS,
+  documentDate,
+  dueDateOf,
+  parseMoneyInput,
+  readMoney,
+  type MoneyInput,
+} from "../purchase/purchase";
 import { hasReturnOffset, livePayments } from "../purchase/purchase-invoice";
 import { earnedPoints, expiryOf, pointBase, postPoints, readPointRule, voidPoints } from "../points/points";
 import { checkCredit } from "./receivable";
@@ -74,15 +81,37 @@ export const deleteSalesInvoice = (tx: Tx, ctx: SalesCtx, id: number) => deleteS
 
 export type PostedInvoice = { number: string; debt: Dec; overLimit: boolean; shortages: { code: string; qty: Dec }[] };
 
+/** Uang yang diterima saat faktur diposting. Selain cara bayar pembelian, faktur jual menerima e-money. */
+export type SaleMoney = Omit<MoneyInput, "method"> & {
+  method: MoneyInput["method"] | "EMONEY";
+  eMoneyId?: number | null;
+};
+export const MAX_PAYMENTS = 10;
+/** Pembayaran campuran dari formulir. */
+export function parseSaleMoney(raw: unknown): SaleMoney[] {
+  if (!Array.isArray(raw) || raw.length > MAX_PAYMENTS)
+    throw new SalesError(`Pembayaran tidak valid, paling banyak ${MAX_PAYMENTS} cara bayar.`);
+  return raw.map((x: unknown): SaleMoney => {
+    const r = (typeof x === "object" && x !== null ? x : {}) as Record<string, unknown>;
+    if (r.method !== "EMONEY") return parseMoneyInput(r, ["CASH", ...BANK_METHODS]);
+    const id = r.eMoneyId;
+    if (typeof id !== "number" || !Number.isSafeInteger(id) || id < 1 || id > 2147483647)
+      throw new SalesError("Pilih produk e-money.");
+    // jumlah dan referensinya dibaca dengan aturan yang sama dengan uang tunai
+    return { ...parseMoneyInput({ ...r, method: "CASH" }), method: "EMONEY", eMoneyId: id };
+  });
+}
+
 /**
- * Posting faktur. deposit = DP pesanan yang dipotong, payment = uang yang diterima sekarang; sisanya menjadi piutang.
+ * Posting faktur. deposit = DP pesanan yang dipotong, payment = uang yang diterima sekarang, boleh beberapa cara bayar;
+ * sisanya menjadi piutang.
  * overrideCredit = izin melewati limit; pemanggil WAJIB sudah memeriksa hak limitkredit.update.
  * Urutan kunci: faktur, pesanan, kredit pelanggan, stok, lalu nomor.
  */
 export async function postSalesInvoice(
   tx: Tx,
   ctx: SalesCtx,
-  p: { id: number; deposit: string; payment: MoneyInput | null; overrideCredit: boolean },
+  p: { id: number; deposit: string; payment: SaleMoney | SaleMoney[] | null; overrideCredit: boolean },
 ): Promise<PostedInvoice> {
   const { branch, userId } = ctx;
   const doc = await lockSales(tx, ctx, SALES_INVOICE, p.id);
@@ -98,7 +127,8 @@ export async function postSalesInvoice(
     if (deposit.gt(balance)) throw new SalesError(`Sisa DP pesanan hanya ${balance.toFixed(2)}.`);
     if (deposit.gt(priced.total)) throw new SalesError("Potongan DP melebihi total faktur.");
   }
-  const paid = new D(p.payment?.amount ?? 0);
+  const payments = p.payment === null ? [] : Array.isArray(p.payment) ? p.payment : [p.payment];
+  const paid = payments.reduce((s, x) => s.add(x.amount), new D(0));
   const debt = priced.total.sub(deposit).sub(paid);
   if (debt.isNegative())
     throw new SalesError(`Pembayaran melebihi tagihan. Paling banyak ${priced.total.sub(deposit).toFixed(2)}.`);
@@ -167,24 +197,25 @@ export async function postSalesInvoice(
       },
     ]);
   const journal: JournalLineInput[] = [];
-  if (p.payment) {
-    const [accountId] = await paymentAccounts(tx, branch.id, "JUAL", [p.payment]);
+  const payAccounts = await paymentAccounts(tx, branch.id, "JUAL", payments);
+  for (const [i, x] of payments.entries()) {
     await tx.payment.create({
       data: {
-        number: `${doc.number}-1`,
+        number: `${doc.number}-${i + 1}`,
         date,
         direction: "IN",
-        method: p.payment.method,
-        amount: paid,
-        bankId: p.payment.bankId,
-        reference: p.payment.reference,
+        method: x.method,
+        amount: x.amount,
+        bankId: x.bankId,
+        eMoneyId: x.eMoneyId,
+        reference: x.reference,
         customerId: doc.customerId,
         branchId: branch.id,
         userId,
-        allocations: { create: { documentId: doc.id, amount: paid } },
+        allocations: { create: { documentId: doc.id, amount: x.amount } },
       },
     });
-    journal.push({ accountId, debit: paid });
+    journal.push({ accountId: payAccounts[i], debit: new D(x.amount) });
   }
   const account = async (key: "SO_DP" | "JUAL_KREDIT" | "JUAL_BIAYA") =>
     (await mappedAccounts(tx, branch.id, [key]))[key];
@@ -219,7 +250,7 @@ export async function voidSalesInvoice(tx: Tx, ctx: SalesCtx, id: number, reason
     throw new SalesError("Piutang faktur ini sudah dipotong retur lain. Batalkan returnya lebih dulu.");
   const payments = await livePayments(tx, id);
   // pembayaran saat posting ikut jurnal faktur; pelunasan sesudahnya punya jurnal sendiri dan harus dibatalkan lebih dulu
-  if (payments.some((x) => x.number !== `${doc.number}-1`))
+  if (payments.some((x) => !x.number.startsWith(`${doc.number}-`)))
     throw new SalesError("Faktur ini sudah punya pelunasan piutang. Batalkan pelunasannya lebih dulu.");
 
   const ref = { branch, refType: REF, refNo: doc.number };
@@ -235,15 +266,16 @@ export async function voidSalesInvoice(tx: Tx, ctx: SalesCtx, id: number, reason
     if (l.sourceLineId !== null)
       await tx.documentLine.update({ where: { id: l.sourceLineId }, data: { fulfilledQty: { decrement: l.qty } } });
   }
-  for (const x of payments) {
+  for (const [i, x] of payments.entries()) {
     await tx.payment.create({
       data: {
-        number: `${doc.number}-V1`,
+        number: `${doc.number}-V${i + 1}`,
         date,
         direction: "OUT",
         method: x.method,
         amount: x.amount,
         bankId: x.bankId,
+        eMoneyId: x.eMoneyId,
         reference: x.reference,
         customerId: x.customerId,
         branchId: branch.id,

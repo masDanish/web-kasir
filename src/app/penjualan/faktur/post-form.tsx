@@ -4,16 +4,8 @@ import { useState } from "react";
 import { ActionForm } from "@/components/action-form";
 import { senText, senView, toSen } from "../../kasir/money";
 import { editable } from "../../pembelian/input";
-import { MoneyFields } from "../../pembelian/money-fields";
 import { postFaktur } from "./actions";
-
-const METHODS = [
-  { value: "TRANSFER", label: "Transfer bank" },
-  { value: "QRIS", label: "QRIS" },
-  { value: "DEBIT_CARD", label: "Kartu debit" },
-  { value: "CREDIT_CARD", label: "Kartu kredit" },
-];
-const read = (t: string) => (t.trim() === "" ? 0 : toSen(t));
+import { firstLine, linePayload, PaymentLines, readSen as read, sumLines } from "./payment-lines";
 
 /** Posting faktur: potongan DP diusulkan sampai sebesar total, pembayaran sekarang boleh kosong, sisanya menjadi piutang. Limit kredit diperiksa lagi di server. */
 export function PostForm({
@@ -21,6 +13,7 @@ export function PostForm({
   total,
   depositLeft,
   banks,
+  wallets,
   credit,
   canOverride,
 }: {
@@ -28,15 +21,16 @@ export function PostForm({
   total: string;
   depositLeft: string | null;
   banks: { id: number; name: string }[];
+  wallets: { id: number; name: string }[]; // produk e-money
   credit: { limit: string; used: string; old: string; maxDays: number } | null; // null = pelanggan umum
   canOverride: boolean; // hak limitkredit.update
 }) {
   const totalSen = toSen(total) ?? 0;
   const left = toSen(depositLeft ?? "0") ?? 0;
   const [deposit, setDeposit] = useState(editable(senText(Math.min(left, totalSen))));
-  const [amount, setAmount] = useState("");
+  const [lines, setLines] = useState([firstLine]);
   const dp = read(deposit);
-  const paid = read(amount);
+  const paid = sumLines(lines);
   const debt = dp === null || paid === null ? null : totalSen - dp - paid;
   const limit = toSen(credit?.limit ?? "0") ?? 0;
   const used = toSen(credit?.used ?? "0") ?? 0;
@@ -60,14 +54,8 @@ export function PostForm({
             />
           </label>
         )}
-        <MoneyFields
-          banks={banks}
-          amount=""
-          amountLabel="Bayar sekarang (kosong = belum dibayar)"
-          optional
-          onAmount={setAmount}
-          methods={METHODS}
-        />
+        <input type="hidden" name="payments" value={paid === null ? "null" : linePayload(lines)} />
+        <PaymentLines lines={lines} banks={banks} wallets={wallets} rest={debt ?? 0} onChange={setLines} />
         <p aria-live="polite">
           {debt === null ? (
             "Jumlah uang belum benar. Contoh: 100000 atau 100.000"

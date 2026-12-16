@@ -21,8 +21,13 @@ export const METHOD_LABEL: Record<PayMethod, string> = {
 };
 
 /** Cara bayar dan banknya; BG atau cek yang belum cair diberi tanda. */
-export const methodText = (p: { method: PayMethod; clearedAt: Date | null; bank: { name: string } | null }) =>
-  [METHOD_LABEL[p.method], p.bank?.name, p.method === "GIRO" && !p.clearedAt && "(belum cair)"]
+export const methodText = (p: {
+  method: PayMethod;
+  clearedAt: Date | null;
+  bank: { name: string } | null;
+  eMoney?: { name: string } | null;
+}) =>
+  [METHOD_LABEL[p.method], p.bank?.name ?? p.eMoney?.name, p.method === "GIRO" && !p.clearedAt && "(belum cair)"]
     .filter(Boolean)
     .join(" ");
 

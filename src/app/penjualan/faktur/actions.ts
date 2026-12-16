@@ -2,16 +2,30 @@
 
 import { revalidatePath } from "next/cache";
 import type { Result } from "@/components/action-form";
-import { BANK_METHODS, readKey, readMoney, readVoidReason } from "@/lib/purchase/purchase";
+import { readKey, readMoney, readVoidReason } from "@/lib/purchase/purchase";
 import { lockSales, parseSalesDraft, SALES_INVOICE, SalesError } from "@/lib/sales/sales";
-import { deleteSalesInvoice, postSalesInvoice, saveSalesInvoice, voidSalesInvoice } from "@/lib/sales/sales-invoice";
+import {
+  deleteSalesInvoice,
+  parseSaleMoney,
+  postSalesInvoice,
+  saveSalesInvoice,
+  voidSalesInvoice,
+} from "@/lib/sales/sales-invoice";
 import type { SaveResult } from "../../pembelian/editor";
 import { readPrice } from "../../pembelian/input";
-import { formMoney, readId, toResult } from "../../pembelian/run";
+import { readId, toResult } from "../../pembelian/run";
 import { runSales } from "../run";
 
 /** Faktur mengubah stok, piutang, pesanan, dan jurnal, jadi semua halaman dibaca ulang. */
 const refresh = () => revalidatePath("/", "layout");
+
+const readJson = (v: FormDataEntryValue | null): unknown => {
+  try {
+    return JSON.parse(String(v ?? "[]"));
+  } catch {
+    return null;
+  }
+};
 
 export async function saveFaktur(raw: unknown): Promise<SaveResult> {
   const r = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
@@ -36,11 +50,10 @@ export async function postFaktur(_prev: Result, form: FormData): Promise<Result>
     const { total } = await lockSales(tx, ctx, SALES_INVOICE, id);
     if (!total.eq(readMoney(form.get("seenTotal"), "Total")))
       throw new SalesError("Draf ini baru saja diubah. Muat ulang halaman, lalu periksa lagi.");
-    const pay = readPrice(String(form.get("amount") ?? ""));
     const r = await postSalesInvoice(tx, ctx, {
       id,
       deposit: readPrice(String(form.get("deposit") ?? "")) ?? "",
-      payment: pay !== null && Number(pay) === 0 ? null : formMoney(form, ["CASH", ...BANK_METHODS]),
+      payment: parseSaleMoney(readJson(form.get("payments"))),
       overrideCredit: form.get("izin") === "1" && allow("limitkredit.update"),
     });
     const short = r.shortages
