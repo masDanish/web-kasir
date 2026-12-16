@@ -4,6 +4,7 @@ import { searchItems } from "../catalog/item-search";
 import { pickUnitPrice } from "../catalog/pricing";
 import { prisma } from "../core/prisma";
 import { pricesOfUnit } from "../pos/pos-pricing";
+import { encodeCost, readCostCode } from "./cost-code";
 import { parseLabelSize, type LabelItem, type LabelSize } from "./label";
 
 type Tx = Prisma.TransactionClient;
@@ -20,6 +21,7 @@ export async function labelItems(db: Tx, itemIds: number[]): Promise<LabelItem[]
     select: { barcode: true, itemId: true },
   });
   const byId = new Map(items.map((i) => [i.id, i]));
+  const code = await readCostCode(db);
   return itemIds.flatMap((id): LabelItem[] => {
     const item = byId.get(id);
     if (!item) return [];
@@ -42,6 +44,7 @@ export async function labelItems(db: Tx, itemIds: number[]): Promise<LabelItem[]
         unit: u.unit.name,
         barcode,
         price,
+        cost: encodeCost(code, u.cost.isZero() ? item.costPrice.mul(u.conversion) : u.cost),
         problem:
           barcode === null
             ? `satuan ${u.unit.name} belum punya barcode`

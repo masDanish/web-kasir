@@ -6,7 +6,7 @@ export class LabelError extends Error {}
 
 export type Align = "left" | "center" | "right";
 export type Box = { x: number; y: number; w: number; h: number; size: number; align: Align; bold: boolean }; // size: pt
-export const PARTS = ["name", "barcode", "digits", "price", "code"] as const;
+export const PARTS = ["name", "barcode", "digits", "price", "code", "cost"] as const;
 export type Part = (typeof PARTS)[number];
 export const PART_LABEL: Record<Part, string> = {
   name: "Nama item",
@@ -14,6 +14,7 @@ export const PART_LABEL: Record<Part, string> = {
   digits: "Tulisan barcode",
   price: "Harga",
   code: "Kode item",
+  cost: "Sandi harga pokok",
 };
 export type Elements = Record<Part, Box | null>; // null = tidak dicetak
 
@@ -41,11 +42,12 @@ export type LabelItem = {
   unit: string;
   barcode: string | null; // isi barcode: barcode satuan, atau kode item untuk satuan dasar
   price: string | null; // "Rp5.000" atau "Rp50.000/dus"; null = belum ada harga
+  cost: string | null; // harga pokok dalam sandi; null = sandi atau harga pokoknya belum diisi
   problem: string | null; // alasan tidak bisa dicetak
 };
 
 export const textOf = (part: Exclude<Part, "barcode">, item: LabelItem): string =>
-  ({ name: item.name, digits: item.barcode, price: item.price, code: item.code })[part] ?? "";
+  ({ name: item.name, digits: item.barcode, price: item.price, code: item.code, cost: item.cost })[part] ?? "";
 
 const MM_PER_PT = 25.4 / 72;
 export const LINE = 1.15; // tinggi baris
@@ -72,6 +74,7 @@ export function autoElements(width: number, height: number, paper: LabelSize["pa
     digits: box(0.14, 1),
     price: box(0.2, 1, { bold: true }),
     code: null,
+    cost: null,
   };
 }
 

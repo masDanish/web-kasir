@@ -15,6 +15,7 @@ export const NAVIGATION: NavSection[] = [
       { label: "Daftar Harga Jual", href: "/item/harga-massal", icon: "priceSheet", permission: "item.view" },
       { label: "Promo", href: "/promo", icon: "promo", permission: "promo.view" },
       { label: "Cetak Barcode", href: "/label", icon: "label", permission: "label.view" },
+      { label: "Sandi Harga Pokok", href: "/sandi", icon: "costCode", permission: "sandi.view" },
       { label: "Supplier", href: "/supplier", icon: "supplier", permission: "supplier.view" },
       { label: "Pelanggan", href: "/pelanggan", icon: "customer", permission: "pelanggan.view" },
       { label: "Grup Pelanggan", href: "/grup", icon: "customerGroup", permission: "grup.view" },

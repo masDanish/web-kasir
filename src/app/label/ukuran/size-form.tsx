@@ -27,6 +27,7 @@ const SAMPLE: LabelItem = {
   unit: "pcs",
   barcode: "8991234567890",
   price: "Rp125.000",
+  cost: "ABCDE",
   problem: null,
 };
 const SIZES = [

@@ -69,6 +69,8 @@ export const MENUS = [
   "tukarpoin",
   // label: view = cetak label barcode, create, update, dan delete = kelola ukuran dan isi label
   "label",
+  // sandi: view = lihat, update = atur huruf pengganti harga pokok di label (aksi lain tidak dipakai)
+  "sandi",
   // laporan (Modul 11), hanya view yang dipakai: satu hak untuk layar, cetak, dan ekspor tiap kelompok
   "lapmaster",
   "lappembelian",
