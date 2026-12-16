@@ -51,7 +51,7 @@ Yang dibandingkan baru nama layar dan tombolnya. Isian formulir tambah atau ubah
 | Pelanggan: data diri, rekening, tanggal lahir, grup, wilayah dan sub wilayah, sales, limit jumlah piutang | Pelanggan | Ada |
 | Pelanggan: Limit Hari Piutang | Limit hari piutang | Ditambahkan 2026-12-16; umur dihitung dari tanggal faktur, perlu dicek di iPOS |
 | Pelanggan: Sales Kordinator | Sales koordinator | Ditambahkan 2026-12-16; hanya dicatat, pengaruhnya ke komisi perlu dicek di iPOS |
-| Pelanggan: "0 = tanpa limit" di bawah kedua limit | Limit jumlah 0 = tidak boleh kredit | **Berbeda**: di iPOS kredit 29.000 diterima untuk pelanggan berlimit jumlah 0 |
+| Pelanggan: "0 = tanpa limit" di bawah kedua limit | Batas kredit 0 = tanpa limit | Disamakan 2026-12-16 (di iPOS kredit 29.000 diterima untuk pelanggan berlimit jumlah 0) |
 | Pelanggan: Tipe Potongan (Pot. Grup Per Item, Pot. Grup Per Faktur, Pot. Daftar Item) | - | **Belum ada** |
 | Sales: data diri dan rekening | Sales | Ada |
 | Sales: Sistem Komisi (Tidak Aktif, Perbarang Harga Jual, Total Faktur, Per Item) dengan Prosentase atau Nominal | Sales, sistem komisi | Disamakan 2026-12-16, lihat percobaan di bawah |
@@ -78,7 +78,7 @@ Faktur jasa 3 x 10.000, potongan baris 10% (27.000), potongan nota 2.000, pajak 
 - Nominal, faktur 3 barang: Perbarang Rp100 menjadi 300, Total Faktur Rp1.000 tetap 1.000.
 - Formulir Retur Penjualan memakai rumus yang sama atas nilai returnya: 1 barang menjadi 100, 1.000, dan 500.
 - Proses Bulanan di iPOS menghitung persediaan dan membuat jurnal, boleh diulang kapan saja; jurnal baru terlihat di Neraca Saldo sesudahnya. Di web jurnal langsung dibuat dan tutup bulan mengunci periode.
-- Jurnal faktur itu: debit Piutang 29.000, Potongan Jual 2.000, Biaya 1.000, Komisi Penjualan 7.877; kredit Pendapatan Jasa 28.000, PPN Keluaran 3.000, Kas Kecil 8.877 (komisi dan biaya). Di web komisi tidak dijurnal.
+- Jurnal faktur itu: debit Piutang 29.000, Potongan Jual 2.000, Biaya 1.000, Komisi Penjualan 7.877; kredit Pendapatan Jasa 28.000, PPN Keluaran 3.000, Kas Kecil 8.877 (komisi dan biaya). Di web komisi dijurnal sama sejak 2026-12-16, sebagai jurnal tersendiri di samping jurnal fakturnya.
 
 ## Belum dibandingkan
 

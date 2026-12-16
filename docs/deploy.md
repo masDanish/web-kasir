@@ -80,7 +80,7 @@ sudo -u kasir --set-home npx tsx prisma/seed.ts
 sudo -u kasir --set-home npm run build
 ```
 
-`seed.ts` membuat cabang dan gudang pertama, pengguna `admin`, serta 28 akun awal dengan Setting Perkiraannya.
+`seed.ts` membuat cabang dan gudang pertama, pengguna `admin`, serta 29 akun awal dengan Setting Perkiraannya.
 
 ## 4. Jalankan
 

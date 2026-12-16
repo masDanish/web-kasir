@@ -69,5 +69,5 @@ Memakai data contoh (`npx tsx prisma/data-contoh.ts`): Andi Total faktur 1%, Cit
 
 ## Yang perlu dikatakan jujur bila ditanya
 
-- Komisi dikali jumlah menurut satuan yang dijual: 1 dus dihitung 1, bukan isi pcs-nya. Di iPOS komisi juga dijurnal sebagai beban yang langsung mengurangi kas; di sini belum.
+- Komisi dikali jumlah menurut satuan yang dijual: 1 dus dihitung 1, bukan isi pcs-nya. Seperti di iPOS, komisi langsung dijurnal: debit Beban Komisi Penjualan, kredit kas. Uang di laci shift tidak ikut dikurangi, jadi bila komisinya belum dibayar, kas di buku lebih kecil daripada uang yang ada.
 - Urutan sumber diskon dan cara batas jumlah bertingkat perlu dicek di iPOS.

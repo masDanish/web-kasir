@@ -102,7 +102,7 @@ Skrip lain: `npm run build`, `npm run start`, `npm run lint`, `npm run format`, 
 
 ### Data awal
 
-`prisma/seed.ts` aman dijalankan berulang. Skrip ini membuat cabang `UTM` (Cabang Utama), gudang `GD`, role `Admin` dengan permission `*`, pengguna `admin`, serta 28 akun awal dengan Setting Perkiraannya (hanya bila daftar akun masih kosong).
+`prisma/seed.ts` aman dijalankan berulang. Skrip ini membuat cabang `UTM` (Cabang Utama), gudang `GD`, role `Admin` dengan permission `*`, pengguna `admin`, serta 29 akun awal dengan Setting Perkiraannya (hanya bila daftar akun masih kosong).
 
 ### Skrip uji
 

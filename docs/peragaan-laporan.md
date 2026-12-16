@@ -48,11 +48,11 @@ Semua laporan ada di menu **Laporan**. Untuk laporan berperiode, isi kedua tangg
 
 ## 5. Dari laporan ke neraca
 
-1. **Laba Rugi**: pendapatan **265.000**, HPP 217.000, laba kotor 48.000, beban 28.100, laba bersih **19.900**. Pendapatan sama dengan Penjualan per Item.
+1. **Laba Rugi**: pendapatan **265.000**, HPP 217.000, laba kotor 48.000, beban 31.110 (termasuk komisi sales 3.010), laba bersih **16.890**. Pendapatan sama dengan Penjualan per Item.
 2. Klik **Penjualan** di Laba Rugi: **Buku Besar** akun itu terbuka, saldo akhirnya 265.000.
 3. **Neraca Saldo**: saldo akhir debit dan kredit sama, **7.106.800**.
-4. **Neraca Lajur**: baris Laba bersih 19.900 membuat setiap pasang kolom sama.
-5. **Neraca**: aset **6.861.700** sama dengan kewajiban dan ekuitas. Persediaan 5.981.700, piutang 72.000, dan hutang 100.000 sama dengan laporannya masing-masing.
+4. **Neraca Lajur**: baris Laba bersih 16.890 membuat setiap pasang kolom sama.
+5. **Neraca**: aset **6.858.690** sama dengan kewajiban dan ekuitas. Persediaan 5.981.700, piutang 72.000, dan hutang 100.000 sama dengan laporannya masing-masing.
 
 ## 6. Cetak, ekspor, dan hak akses
 
