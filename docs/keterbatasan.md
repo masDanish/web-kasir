@@ -24,7 +24,7 @@ Aturan ini memakai asumsi yang wajar dan **perlu dicek di iPOS**:
 
 - urutan sumber diskon, pembulatan, dan batas harga bertingkat;
 - penutupan stok minus dan selisih HPP-nya;
-- perhitungan komisi sales, poin, dan limit kredit;
+- perhitungan poin dan umur piutang;
 - pembatalan retur dan transfer antar cabang;
 - isi cabang baru (salinan Setting Perkiraan dan format nomor, akses Admin) dan zona waktu yang terkunci sesudah ada transaksi;
 - susunan laporan dan arti tiap kunci Setting Perkiraan.

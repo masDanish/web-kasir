@@ -22,7 +22,7 @@ Kolom peragaan menunjuk naskah dan bagiannya, misalnya `beli 3` = `docs/peragaan
 | ---: | --- | --- | --- | --- | --- | --- |
 | 4 | Supplier | Supplier | Supplier | Selesai | `master 3` |  |
 | 5 | Pelanggan dan Grup | Pelanggan, Grup Pelanggan, Wilayah | Customer, CustomerGroup, Region | Selesai | `master 3` |  |
-| 6 | Sales | Sales | Salesperson | Selesai | `master 3, 9` | Komisi persen, nominal, dan per satuan dijumlahkan; pembagian antar sales perlu dicek di iPOS |
+| 6 | Sales | Sales | Salesperson | Selesai | `master 3, 9` | Empat sistem komisi, angkanya dicocokkan dengan iPOS 4.0.9.0 |
 | 7 | Satuan, Jenis, Bank, Gudang | Satuan, Jenis, Bank, Gudang | Unit, Category, Bank, Warehouse | Selesai | `master 3` |  |
 | 8 | Daftar Akun | Daftar Akun | Account | Selesai | `master 4` |  |
 | 9 | Setting Perkiraan | Setting Perkiraan | AccountMapping | Selesai | `master 4` | Arti tiap kunci perlu dicek di iPOS |
@@ -33,7 +33,7 @@ Kolom peragaan menunjuk naskah dan bagiannya, misalnya `beli 3` = `docs/peragaan
 | ---: | --- | --- | --- | --- | --- | --- |
 | 10 | Master Item | Item | Item | Selesai | `master 5` | Perbandingan dengan iPOS: `banding-ipos-master.md` |
 | 11 | Jenis item (Barang, Jasa, Rakitan, Non Inventory) | Item | Item, AssemblyPart | Selesai | `master 5, 7` |  |
-| 12 | Multi Satuan | Item > Satuan | ItemUnit | Selesai | `master 5, 7, 9` | Komisi per satuan ikut dihitung di komisi sales |
+| 12 | Multi Satuan | Item > Satuan | ItemUnit | Selesai | `master 5, 7, 9` | Komisi per satuan dipakai sales bersistem Per Item |
 | 13 | Multi Harga Jual | Item > Harga | ItemPrice | Selesai | `master 5, 7` | Batas jumlah bertingkat perlu dicek di iPOS |
 | 14 | Item bergambar | Item > Foto | ItemImage | Selesai | `kasir 2` |  |
 | 15 | Diskon bertingkat | Item > Diskon, Grup Pelanggan | GroupDiscount | Selesai | `master 5, 7` | Paling banyak 4 tingkat |

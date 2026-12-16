@@ -20,8 +20,8 @@ Dicek 16 Desember 2026 pada iPOS 4.0 Pro FE versi 4.0.9.0 (database latihan) den
 | Data Pendukung Pajak: opsi barang/jasa, kode referensi Coretax | Formulir item | Ditambahkan 2026-12-16; belum dipakai di ekspor faktur pajak |
 | Data Umum: Mata Uang | - | **Belum ada**, menyangkut semua transaksi (kurs, selisih kurs) |
 | Data Umum: Dept / Gudang | - | **Belum ada**, artinya perlu dicek di iPOS |
-| Satuan Salah | - | **Belum ada**, fungsinya perlu dicek di iPOS |
-| Pilihan (centang) | Pengaturan item | Isi pilihannya belum terbaca |
+| Satuan Salah: daftar konversi satuan yang salah | - | Tidak perlu; konversi yang salah sudah ditolak saat disimpan |
+| Pilihan: Serial, Tidak dapat point | Memakai nomor seri | "Tidak dapat point" **belum ada** |
 
 ## Sudah dibandingkan: daftar layar lain
 
@@ -35,12 +35,12 @@ Yang dibandingkan baru nama layar dan tombolnya. Isian formulir tambah atau ubah
 | Daftar Wilayah, Daftar Sub Wilayah | Wilayah (wilayah induk) | Ada, satu layar |
 | Daftar Sales, Satuan, Jenis, Merek, Bank, E-Money | Menu yang sama | Ada |
 | Dept./Gudang | Gudang dan Cabang | Ada; beda dept dan gudang perlu dicek di iPOS |
-| Daftar Disk./Potongan | Promo | Ada; isian formulirnya belum dibandingkan |
+| Disk. Periode: kode, aktif, prioritas, tanggal dan jam, jam berulang, hari, item dan satuan, 4 tingkat potongan | Promo | Ada |
 | Barcode: pilih item, satuan, tipe harga, jumlah, ukuran label, preview | Cetak Barcode | Ada; desainer label bebas tidak ada, ukuran diatur lewat angka |
 | Barcode: Print dari BarTender | - | **Belum ada**, perlu program BarTender |
 | Kartu Stok: gudang, periode, saldo awal, total masuk dan keluar, saldo akhir, cetak | Kartu Stok Barang | Ada |
 | Kartu Stok: Buka Transaksi | - | **Belum ada**, nomor transaksi belum bisa diklik |
-| Sandi | - | **Belum ada**, fungsinya perlu dicek di iPOS |
+| Sandi: tabel angka 0 sampai 9 ke huruf | - | **Belum ada**; pemakaiannya belum dilihat |
 
 ## Sudah dibandingkan: isian formulir
 
@@ -51,15 +51,35 @@ Yang dibandingkan baru nama layar dan tombolnya. Isian formulir tambah atau ubah
 | Pelanggan: data diri, rekening, tanggal lahir, grup, wilayah dan sub wilayah, sales, limit jumlah piutang | Pelanggan | Ada |
 | Pelanggan: Limit Hari Piutang | Limit hari piutang | Ditambahkan 2026-12-16; umur dihitung dari tanggal faktur, perlu dicek di iPOS |
 | Pelanggan: Sales Kordinator | Sales koordinator | Ditambahkan 2026-12-16; hanya dicatat, pengaruhnya ke komisi perlu dicek di iPOS |
-| Pelanggan: keterangan "0 = tanpa limit" di bawah kedua limit | Limit jumlah 0 = tidak boleh kredit | **Mungkin berbeda**; perlu dipastikan apakah berlaku untuk limit jumlah juga |
-| Pelanggan: Tipe Potongan | - | **Belum ada**, pilihannya belum terbaca |
+| Pelanggan: "0 = tanpa limit" di bawah kedua limit | Limit jumlah 0 = tidak boleh kredit | **Berbeda**: di iPOS kredit 29.000 diterima untuk pelanggan berlimit jumlah 0 |
+| Pelanggan: Tipe Potongan (Pot. Grup Per Item, Pot. Grup Per Faktur, Pot. Daftar Item) | - | **Belum ada** |
 | Sales: data diri dan rekening | Sales | Ada |
-| Sales: Sistem Komisi (tidak aktif, Perbarang Harga Jual, Total Faktur) | Persen, nominal, dan komisi satuan dijumlahkan | **Berbeda**: di iPOS dipilih salah satu, dan bila tidak aktif komisinya diketik di transaksi |
+| Sales: Sistem Komisi (Tidak Aktif, Perbarang Harga Jual, Total Faktur, Per Item) dengan Prosentase atau Nominal | Sales, sistem komisi | Disamakan 2026-12-16, lihat percobaan di bawah |
 | Dept/Gudang: kode, keterangan, alamat, telepon, fax | Gudang | Ada; fax ditambahkan 2026-12-16 |
 | Dept/Gudang: fungsi | Cabang dan Gudang dipisah | Ada, susunannya berbeda |
 | Dept/Gudang: Copy Setting Akuntansi dari | Tambah Cabang, pilihan cabang asal | Ditambahkan 2026-12-16 |
 | Mata Uang di supplier, pelanggan, dan sales | - | **Belum ada** |
 
+| Grup Pelanggan: potongan dan level harga | Grup Pelanggan | Ada |
+| Point: tukar hadiah atau menjadi potongan, masa pengumpulan, masa tukar, masa berlaku per transaksi, kalimat di struk | Aturan Poin & Hadiah | Sebagian; masa pengumpulan, masa tukar, dan masa berlaku **belum ada** |
+
+## Percobaan di iPOS (16 Desember 2026)
+
+Faktur jasa 3 x 10.000, potongan baris 10% (27.000), potongan nota 2.000, pajak 12% (3.000), biaya lain 1.000 ditambah ke total: total akhir 29.000.
+
+| Sistem komisi | Nilai | Komisi | Artinya |
+| --- | --- | ---: | --- |
+| Perbarang Harga Jual | 10% | 2.700 | nilai baris setelah potongan baris |
+| Total Faktur | 10% | 2.900 | total akhir; 2.500 tanpa pajak dan biaya, 2.800 dengan pajak |
+| Per Item | komisi item 500 | 1.500 | komisi item x jumlah |
+| Tidak Aktif | diketik | 777 | bebas |
+
+- Keempatnya sales di faktur yang sama; tidak ada yang dibagi.
+- Nominal, faktur 3 barang: Perbarang Rp100 menjadi 300, Total Faktur Rp1.000 tetap 1.000.
+- Formulir Retur Penjualan memakai rumus yang sama atas nilai returnya: 1 barang menjadi 100, 1.000, dan 500.
+- Proses Bulanan di iPOS menghitung persediaan dan membuat jurnal, boleh diulang kapan saja; jurnal baru terlihat di Neraca Saldo sesudahnya. Di web jurnal langsung dibuat dan tutup bulan mengunci periode.
+- Jurnal faktur itu: debit Piutang 29.000, Potongan Jual 2.000, Biaya 1.000, Komisi Penjualan 7.877; kredit Pendapatan Jasa 28.000, PPN Keluaran 3.000, Kas Kecil 8.877 (komisi dan biaya). Di web komisi tidak dijurnal.
+
 ## Belum dibandingkan
 
-Formulir wilayah, sub wilayah, bank, e-money, dan potongan; Grup Pelanggan; isi kotak pilihan dan centang di semua layar.
+Formulir wilayah, sub wilayah, bank, dan e-money; isi kotak pilihan yang tidak disebut di atas.

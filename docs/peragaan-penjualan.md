@@ -37,7 +37,7 @@ Isi `200000`, klik **Terima DP**. Sisa DP: 200.000. Selama masih ada sisa DP, pe
 1. **Kirim barang**. Ubah dus menjadi `11`, **Simpan draf**: ditolak karena melebihi sisa pesanan.
 2. Ubah dus menjadi `4`, mi menjadi `0`, biaya lain `15000`. Total **379.435,2**.
 3. **Simpan draf**. DP 200.000 diusulkan sendiri, "Menjadi piutang: Rp179.435,2". Klik **Posting faktur**.
-4. Komisi: Andi 1.641,6 dan Citra 3.283,2.
+4. Komisi: Andi 3.794,35 (1%) dan Citra 7.588,7 (2%) dari total faktur.
 5. Buka pesanannya: **Dikirim sebagian**, dus dikirim 4 sisa 6.
 
 ## 5. Limit kredit

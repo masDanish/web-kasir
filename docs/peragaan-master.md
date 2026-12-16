@@ -57,16 +57,17 @@ Diskon lima tingkat, misalnya `1+2+3+4+5`, ditolak: paling banyak 4 tingkat.
 
 ## 9. Komisi sales
 
-Memakai data contoh (`npx tsx prisma/data-contoh.ts`): Andi 1%, Citra 2%.
+Memakai data contoh (`npx tsx prisma/data-contoh.ts`): Andi Total faktur 1%, Citra Total faktur 2%. Bila data contoh dibuat sebelum 16 Desember 2026, migrasinya sudah mengubahnya menjadi seperti itu.
 
-1. **Sales > Andi > Ubah**: isi **Komisi nominal per barang** `500`.
+1. **Sales > Citra > Ubah**: sistem komisi **Perbarang harga jual**, nilai **Nominal**, komisi nominal `500`.
 2. **Item > CTH001 > Satuan > pcs > Ubah**: isi **Komisi sales per satuan** `100`.
-3. Kasir: `10*CTH001` dan `2*CTH002`, total 50.000, **Tambah sales** Andi dan Citra. Andi (1% x 50.000 + 12 x 500 + 10 x 100) / 2 = **3.750**. Citra (2% x 50.000 + 10 x 100) / 2 = **1.000**.
-4. Kasir: `CTH001`, total 4.000, sales Andi. 40 + 500 + 100 = **640**.
-5. **Retur Penjualan** nota pertama, `CTH001` 4 pcs. Komisi berkurang: Andi (160 + 2.000 + 400) / 2 = **1.280**, Citra (320 + 400) / 2 = **360**.
-6. **Laporan Penjualan > Laporan Komisi Sales**: komisi bersih Andi **3.110**, Citra **640**, bila belum ada penjualan lain. Klik namanya untuk melihat tiap nota.
+3. Kasir: `10*CTH001` dan `2*CTH002`, total 50.000, **Tambah sales** Andi dan Citra. Andi 1% x 50.000 = **500**. Citra 12 x 500 = **6.000**. Keduanya mendapat penuh, tidak dibagi.
+4. **Sales > Citra > Ubah**: sistem komisi **Per item**. Kasir: `CTH001`, total 4.000, sales Andi dan Citra. Andi **40**, Citra **100**.
+5. **Retur Penjualan** nota pertama, `CTH001` 4 pcs. Komisi berkurang: Andi 1% x 16.000 = **160**, Citra 4 x 500 = **2.000** (memakai sistem saat nota itu dibuat).
+6. **Laporan Penjualan > Laporan Komisi Sales**: komisi bersih Andi **380**, Citra **4.100**, bila belum ada penjualan lain. Klik namanya untuk melihat tiap nota.
+7. **Sales > Citra > Ubah**: sistem komisi **Tidak aktif**. Di kasir, sesudah Citra dipilih muncul isian **Komisi Rp** di samping namanya.
 
 ## Yang perlu dikatakan jujur bila ditanya
 
-- Komisi dikali jumlah menurut satuan yang dijual: 1 dus dihitung 1, bukan isi pcs-nya. Persen, nominal, dan per satuan dibagi rata antar sales. Cara membaginya perlu dicek di iPOS.
+- Komisi dikali jumlah menurut satuan yang dijual: 1 dus dihitung 1, bukan isi pcs-nya. Di iPOS komisi juga dijurnal sebagai beban yang langsung mengurangi kas; di sini belum.
 - Urutan sumber diskon dan cara batas jumlah bertingkat perlu dicek di iPOS.
