@@ -41,7 +41,8 @@ export function ReportChart({ chart }: { chart: Chart }) {
       </figure>
     );
 
-  const step = stepOf(top - bottom);
+  const round = stepOf(top - bottom);
+  const step = values.every(Number.isInteger) ? Math.ceil(round) : round; // jumlah nota tidak punya pecahan
   const from = Math.floor(bottom / step) * step;
   const to = Math.ceil(top / step) * step;
   const y = (v: number) => ((v - from) / (to - from)) * 100;

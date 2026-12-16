@@ -151,6 +151,7 @@ async function main() {
       "[kelompok]": "akuntansi",
       "[laporan]": "jurnal",
       "[master]": "supplier",
+      "[jenis]": "supplier",
     };
     const isiAlamat = (pola: string) => {
       const induk = pola.split("/[id]")[0].slice(1);
@@ -552,12 +553,16 @@ async function main() {
       await kirim("/gudang/tambah", { code: "UJIHG", name: "Gudang HTTP", fax: "021-1" });
       if ((await prisma.warehouse.findUnique({ where: { code: "UJIHG" } }))?.fax !== "021-1")
         salah.push("gudang: fax tidak tersimpan");
-      const umum = { appName: "Uji", pageSize: "20", dueDaysPurchase: "45" };
+      const umum = { appName: "Uji", pageSize: "20", dueDaysPurchase: "45", stockCheck: "BLOCK", remindDays: "3" };
       const r2 = await kirim("/pengaturan/umum", { ...umum, dueDaysSale: "9999" }, "saveGeneral");
       if (!r2.isi.includes("Jatuh tempo bawaan 0 sampai")) salah.push("jatuh tempo 9999 tidak ditolak");
       await kirim("/pengaturan/umum", { ...umum, dueDaysSale: "21" }, "saveGeneral");
       const isi = (await prisma.setting.findUnique({ where: { key: "umum" } }))?.value as Record<string, unknown>;
       if (isi?.dueDaysPurchase !== 45 || isi.dueDaysSale !== 21) salah.push("jatuh tempo bawaan tidak tersimpan");
+      if (isi?.stockCheck !== "BLOCK" || isi.remindDays !== 3) salah.push("cek stok dan pengingat tidak tersimpan");
+      await kirim("/pengaturan/umum", { ...umum, dueDaysSale: "0", stockCheck: "NGAWUR" }, "saveGeneral");
+      const tetap = (await prisma.setting.findUnique({ where: { key: "umum" } }))?.value as Record<string, unknown>;
+      if (tetap?.stockCheck !== "BLOCK" || tetap.dueDaysSale !== 21) salah.push("cek stok yang tidak dikenal diterima");
       const cabang = { name: "Cabang HTTP", timezone: "Asia/Jakarta", warehouseName: "Gudang" };
       await kirim("/cabang/tambah", {
         ...cabang,
