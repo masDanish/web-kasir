@@ -17,6 +17,7 @@ import {
   ChartColumn,
   ClipboardCheck,
   ClipboardList,
+  CircleDollarSign,
   Clock,
   Coins,
   Database,
@@ -89,6 +90,7 @@ const ICONS = {
   // master data
   item: Package,
   itemSearch: PackageSearch,
+  priceSheet: CircleDollarSign,
   promo: Percent,
   label: Barcode,
   supplier: Truck,

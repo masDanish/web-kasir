@@ -468,6 +468,64 @@ async function main() {
       }
       cek("halaman duplikasi dan saringan daftar item", aneh);
     }
+    console.log("-- harga massal dan saldo awal dari daftar");
+    {
+      const id = Object.entries(manifest.node).find(
+        ([, v]) =>
+          v.exportedName === "submit" && Object.keys(v.workers).some((w) => w === "app/item/harga-massal/page"),
+      )![0];
+      const unit = await prisma.itemUnit.findFirstOrThrow({
+        where: { item: { code: "UJIH1" } },
+        include: { prices: true },
+      });
+      const kunci = `${unit.id}:1:1`;
+      const simpan = (lama: string, harga: string, cookie = adminA) => {
+        const f = new FormData();
+        f.append(`_1_o:${kunci}`, lama);
+        f.append(`_1_p:${kunci}`, harga);
+        f.append("0", JSON.stringify([{ ok: true, message: "" }, "$K1"]));
+        return minta("/item/harga-massal", cookie, {
+          method: "POST",
+          body: f,
+          headers: { "next-action": id, origin: URL_DASAR, accept: "text/x-component" },
+        });
+      };
+      const harga = async () =>
+        Number((await prisma.itemPrice.findFirstOrThrow({ where: { itemUnitId: unit.id } })).price);
+      const salah: string[] = [];
+      await simpan("7500.00", "8000", perMenu.get("supplier")!);
+      if ((await harga()) !== 7500) salah.push("pengguna tanpa hak item bisa mengubah harga");
+      if (!(await simpan("7500.00", "8000")).isi.includes("1 harga disimpan")) salah.push("pesan simpan tidak muncul");
+      if ((await harga()) !== 8000) salah.push("harga tidak tersimpan");
+      if (!(await simpan("7500.00", "9000")).isi.includes("sudah diubah orang lain"))
+        salah.push("harga lama tidak ditolak");
+      if ((await harga()) !== 8000) salah.push("harga lama menimpa");
+      cek("simpan harga massal", salah);
+
+      const pelanggan = await prisma.customer.findFirstOrThrow({ where: { active: true } });
+      const supplier = await prisma.supplier.findFirstOrThrow({ where: { active: true } });
+      const aneh: string[] = [];
+      for (const [alamat, ada] of [
+        ["/item/harga-massal?q=UJIH1", `p:${kunci}`],
+        [`/saldo-awal/piutang/baru?pihak=${pelanggan.id}`, pelanggan.name],
+        [`/saldo-awal/hutang/baru?pihak=${supplier.id}`, supplier.name],
+        ["/saldo-awal/hutang/baru?pihak=99999999999", "Pilih supplier"],
+        ["/pelanggan", "Isi saldo awal piutang"],
+        ["/supplier", "Isi saldo awal hutang"],
+      ]) {
+        const r = await minta(alamat, adminA);
+        if (r.status >= 500 || !r.isi.includes(ada)) aneh.push(`${alamat}: ${r.status}, tanpa "${ada}"`);
+      }
+      const ekspor = await fetch(`${URL_DASAR}/api/item/harga?q=UJIH1`, { headers: { cookie: `session=${adminA}` } });
+      if (
+        !ekspor.ok ||
+        !Buffer.from(await ekspor.arrayBuffer())
+          .subarray(0, 2)
+          .equals(Buffer.from("PK"))
+      )
+        aneh.push(`ekspor Excel: ${ekspor.status}`);
+      cek("halaman harga massal, ekspor, dan saldo awal", aneh);
+    }
     console.log("-- isi promo lewat aksi server");
     {
       const id = Object.entries(manifest.node).find(
