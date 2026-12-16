@@ -9,6 +9,7 @@ import { ItemImage } from "@/components/item-image";
 import { SerialField, serialNeed } from "@/components/serial-field";
 import type { StockItem, StockQuote, StockUnit } from "@/lib/stock/stock-catalog";
 import type { FormType } from "@/lib/stock/stock-doc";
+import { AccountOptions, type AccountOption } from "../keuangan/cash-form";
 import { editable, readPrice, readQty, rupiah } from "../pembelian/input";
 import { ItemSearch } from "../pembelian/item-search";
 import { simpanDokumen } from "./actions";
@@ -27,7 +28,14 @@ export type StockLine = {
   useSerial: boolean;
   serials: string[]; // boleh dilengkapi sebelum diposting
 };
-export type StockForm = { warehouseId: number; toWarehouseId: number; date: string; note: string; lines: StockLine[] };
+export type StockForm = {
+  warehouseId: number;
+  toWarehouseId: number;
+  counterAccountId: number; // 0 = ikut Setting Perkiraan
+  date: string;
+  note: string;
+  lines: StockLine[];
+};
 type Row = StockLine & { key: number };
 export type Target = { id: number; name: string; branch: string; own: boolean };
 const angka = (v: string) => Number(v).toLocaleString("id-ID", { maximumFractionDigits: 4 });
@@ -39,6 +47,7 @@ export function StockEditor({
   initial,
   warehouses,
   targets = [],
+  accounts = [],
   today,
 }: {
   id: number | null;
@@ -46,6 +55,7 @@ export function StockEditor({
   initial: StockForm;
   warehouses: { id: number; name: string }[];
   targets?: Target[]; // transfer: gudang tujuan semua cabang
+  accounts?: AccountOption[]; // item masuk dan keluar: pilihan akun lawan
   today: string;
 }) {
   const uid = useId(); // halaman lain bisa masih tersimpan di dokumen, jadi id harus unik
@@ -183,6 +193,7 @@ export function StockEditor({
         id,
         clientKey: clientKey.current,
         toWarehouseId: target?.id,
+        counterAccountId: doc.counterAccountId,
         date: doc.date,
         note: doc.note,
       });
@@ -261,6 +272,18 @@ export function StockEditor({
                 onChange={(e) => patch({ date: e.target.value })}
               />
             </label>
+            {type !== "TRANSFER" && (
+              <label className="ipos-field">
+                <span>Akun lawan</span>
+                <select
+                  value={doc.counterAccountId}
+                  onChange={(e) => patch({ counterAccountId: Number(e.target.value) })}
+                >
+                  <option value={0}>Ikut Setting Perkiraan</option>
+                  <AccountOptions accounts={accounts} />
+                </select>
+              </label>
+            )}
             <label className="ipos-field">
               <span>Keterangan</span>
               <input

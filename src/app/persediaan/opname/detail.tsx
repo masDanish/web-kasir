@@ -9,10 +9,12 @@ import { ItemImage } from "@/components/item-image";
 import { Prisma } from "@/generated/prisma/client";
 import { can, requirePermission } from "@/lib/core/auth";
 import { prisma } from "@/lib/core/prisma";
+import { counterAccounts } from "@/lib/stock/stock-doc";
 import { opnameDiff, serialDiff } from "@/lib/stock/stock-opname";
 import { editorWarehouses, pageId } from "../../pembelian/editor-data";
 import { OPNAME } from "../kinds";
 import { angka, StockBadge, type Params } from "../pages";
+import { SheetImport } from "../sheet-import";
 import { batalOpname, hapusOpname, muatBarang } from "./actions";
 import { NewOpname } from "./new-form";
 import { CountSheet, SerialNotes } from "./sheet";
@@ -49,6 +51,7 @@ export async function OpnameDetail({ params }: { params: Params }) {
       user: who,
       voidedBy: who,
       toWarehouse: { select: { name: true } },
+      counterAccount: { select: { code: true, name: true } },
       lines: {
         include: {
           item: {
@@ -116,6 +119,11 @@ export async function OpnameDetail({ params }: { params: Params }) {
             <Fact label="Gudang">{d.toWarehouse?.name}</Fact>
             <Fact label={draft ? "Dibuka" : "Waktu posting"}>{waktu(d.date, branch.timezone)}</Fact>
             <Fact label="Dibuat oleh">{d.user?.username ?? "-"}</Fact>
+            {d.counterAccount && (
+              <Fact label="Akun lawan">
+                {d.counterAccount.code} {d.counterAccount.name}
+              </Fact>
+            )}
             {d.note && <Fact label="Keterangan">{d.note}</Fact>}
           </Info>
           {!counting && (
@@ -206,6 +214,7 @@ export async function OpnameDetail({ params }: { params: Params }) {
               </Field>
             </ActionForm>
           )}
+          {counting && <SheetImport kind="opname" id={d.id} />}
           <div className="ipos-doc-actions">
             {lines.length > 0 && (
               <Link href={`${OPNAME.path}/${d.id}/cetak`} className="ipos-btn">
@@ -239,6 +248,7 @@ export async function OpnameDetail({ params }: { params: Params }) {
         <CountSheet
           id={d.id}
           warehouseId={d.toWarehouseId!}
+          accounts={await counterAccounts(prisma, branch.id)}
           lines={lines.map((l) => ({
             id: l.id,
             itemId: l.itemId,

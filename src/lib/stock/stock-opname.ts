@@ -1,12 +1,12 @@
 // Stok opname (Modul 8). Stok sistem dicatat server saat jumlah fisik tiap barang disimpan, dan posting hanya menambahkan selisihnya.
 // Karena itu penjualan yang terjadi setelah sebuah barang dihitung tidak merusak hasilnya.
 import { Prisma } from "../../generated/prisma/client";
-import { mappedAccounts, postJournal } from "../accounting/journal";
+import { postJournal } from "../accounting/journal";
 import { advisoryLock } from "../core/lock";
 import { nextNumber } from "../core/numbering";
 import { lockSerials, serialsIn, serialsOut } from "./serial";
 import { lockStock, openDocument, StockError, stockIn, stockOut } from "./stock";
-import { checkStockItem, lockStockDraft, ownWarehouse, STOCK_DOC, type StockCtx } from "./stock-doc";
+import { checkStockItem, counterOf, lockStockDraft, ownWarehouse, STOCK_DOC, type StockCtx } from "./stock-doc";
 import { itemAccounts, postAdjustmentJournal } from "./stock-journal";
 
 const D = Prisma.Decimal;
@@ -199,11 +199,78 @@ export async function removeOpnameLine(tx: Tx, ctx: StockCtx, id: number, lineId
   if (r.count === 0) throw new StockError("Baris tidak ditemukan, muat ulang halaman.");
 }
 
+export type CountRow = { itemUnitId: number; qty: string };
+/**
+ * Isi banyak hitungan sekaligus dari berkas Excel. Barang yang belum ada di lembar ditambahkan; hitungan lama yang ikut
+ * di berkas diganti. Semuanya dicatat terhadap stok sistem pada saat yang sama. Barang berseri diisi lewat layar.
+ */
+export async function countOpnameRows(tx: Tx, ctx: StockCtx, id: number, rows: CountRow[]): Promise<number> {
+  const doc = await lockStockDraft(tx, ctx, "OPNAME", id);
+  const warehouseId = doc.toWarehouseId!;
+  const units = new Map(
+    (
+      await tx.itemUnit.findMany({
+        where: { id: { in: rows.map((r) => r.itemUnitId) } },
+        select: { id: true, itemId: true, conversion: true, item: true },
+      })
+    ).map((u) => [u.id, u]),
+  );
+  const counted = rows.map((r) => {
+    const unit = units.get(r.itemUnitId);
+    if (!unit) throw new StockError("Satuan item tidak ditemukan.");
+    checkStockItem(unit.item);
+    if (unit.item.useSerial)
+      throw new StockError(`Item ${unit.item.code} memakai nomor seri, hitung lewat layar lembar opname.`);
+    const base = new D(r.qty).mul(unit.conversion);
+    if (!base.eq(base.toDecimalPlaces(4)))
+      throw new StockError(`Item ${unit.item.code}: jumlah dalam satuan dasar maksimal 4 desimal.`);
+    return { qty: r.qty, unit };
+  });
+  if (new Set(counted.map((c) => c.unit.itemId)).size !== counted.length)
+    throw new StockError("Ada barang yang sama dua kali.");
+  const old = new Map(doc.lines.map((l) => [l.itemId, l.id]));
+  const total = doc.lines.length + counted.filter((c) => !old.has(c.unit.itemId)).length;
+  if (total > MAX_OPNAME_LINES)
+    throw new StockError(
+      `Lembar ini akan berisi ${total} barang, maksimal ${MAX_OPNAME_LINES}. Bagi ke beberapa lembar.`,
+    );
+  await lockStock(
+    tx,
+    counted.map((c) => ({ itemId: c.unit.itemId, warehouseId })),
+  );
+  const countedAt = new Date();
+  const stock = new Map(
+    (await tx.stockBalance.findMany({ where: { warehouseId, itemId: { in: counted.map((c) => c.unit.itemId) } } })).map(
+      (b) => [b.itemId, b.qty],
+    ),
+  );
+  for (const { qty, unit } of counted) {
+    const data = {
+      qty,
+      itemUnitId: unit.id,
+      conversion: unit.conversion,
+      systemQty: stock.get(unit.itemId) ?? new D(0),
+      countedAt,
+    };
+    const lineId = old.get(unit.itemId);
+    if (lineId === undefined)
+      await tx.stockDocumentLine.create({ data: { ...data, stockDocumentId: id, itemId: unit.itemId } });
+    else await tx.stockDocumentLine.update({ where: { id: lineId }, data });
+  }
+  return counted.length;
+}
+
 /**
  * Posting selisih semua barang yang sudah dihitung; barang yang belum dihitung dikeluarkan dari lembar.
  * Lebih: barang masuk dengan harga pokok master (Dr Persediaan, Kr Selisih opname). Kurang: barang keluar FIFO (jurnal sebaliknya).
+ * counterAccountId: akun selisih pilihan pengguna, null = Setting Perkiraan.
  */
-export async function postOpname(tx: Tx, ctx: StockCtx, id: number): Promise<{ number: string; changed: number }> {
+export async function postOpname(
+  tx: Tx,
+  ctx: StockCtx,
+  id: number,
+  counterAccountId: number | null = null,
+): Promise<{ number: string; changed: number }> {
   const { branch } = ctx;
   const doc = await lockStockDraft(tx, ctx, "OPNAME", id);
   const counted = doc.lines.filter((l) => l.countedAt !== null);
@@ -291,7 +358,7 @@ export async function postOpname(tx: Tx, ctx: StockCtx, id: number): Promise<{ n
       branch.id,
       changed.map((l) => l.itemId),
     );
-    const { OP_HPP } = await mappedAccounts(tx, branch.id, ["OP_HPP"] as const);
+    const counter = await counterOf(tx, branch.id, counterAccountId, "OP_HPP");
     const journal: { accountId: number; debit?: Dec; credit?: Dec }[] = [];
     const adjustments: { itemId: number; amount: Dec }[] = [];
     for (const l of changed) {
@@ -304,17 +371,17 @@ export async function postOpname(tx: Tx, ctx: StockCtx, id: number): Promise<{ n
           unitCost: items.get(l.itemId)!.costPrice,
           stockLineId: l.id,
         });
-        journal.push({ accountId: inventory, debit: r.value }, { accountId: OP_HPP, credit: r.value });
+        journal.push({ accountId: inventory, debit: r.value }, { accountId: counter, credit: r.value });
         adjustments.push({ itemId: l.itemId, amount: r.adjustment });
       } else {
         const r = await stockOut(tx, ref, { itemId: l.itemId, warehouseId, qty: l.diff.neg(), stockLineId: l.id });
-        journal.push({ accountId: inventory, credit: r.totalCost }, { accountId: OP_HPP, debit: r.totalCost });
+        journal.push({ accountId: inventory, credit: r.totalCost }, { accountId: counter, debit: r.totalCost });
       }
     }
     await postAdjustmentJournal(tx, { ...ref, adjustments });
     await postJournal(tx, { ...ref, note: `Stok opname ${doc.number}`, lines: journal });
   }
   await tx.stockDocumentLine.deleteMany({ where: { stockDocumentId: id, countedAt: null } });
-  await tx.stockDocument.update({ where: { id }, data: { status: "POSTED", date } });
+  await tx.stockDocument.update({ where: { id }, data: { status: "POSTED", date, counterAccountId } });
   return { number: doc.number, changed: new Set(changed.map((l) => l.id)).size };
 }

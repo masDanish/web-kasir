@@ -8,6 +8,7 @@ import { ItemImage } from "@/components/item-image";
 import { SerialDialog } from "@/components/serial-field";
 import type { StockItem } from "@/lib/stock/stock-catalog";
 import { readQty } from "../../pembelian/input";
+import { AccountOptions, type AccountOption } from "../../keuangan/cash-form";
 import { ItemSearch } from "../../pembelian/item-search";
 import { hitungBarang, postingOpname, tambahBarang, ubahBaris } from "./actions";
 import { countStamp, type CountLine } from "./types";
@@ -26,7 +27,17 @@ const FILTERS: { value: Filter; label: string; test: (l: CountLine) => boolean }
 ];
 
 /** Lembar hitung. Tiap jumlah langsung disimpan ke server, yang mencatat stok sistem saat itu juga. */
-export function CountSheet({ id, warehouseId, lines }: { id: number; warehouseId: number; lines: CountLine[] }) {
+export function CountSheet({
+  id,
+  warehouseId,
+  lines,
+  accounts,
+}: {
+  id: number;
+  warehouseId: number;
+  lines: CountLine[];
+  accounts: AccountOption[]; // akun lawan selisih
+}) {
   const uid = useId();
   const searchRef = useRef<HTMLInputElement>(null);
   const viaScan = useRef<number | null>(null); // baris yang dibuka dari pencarian; setelah Enter kembali ke pencarian
@@ -196,6 +207,13 @@ export function CountSheet({ id, warehouseId, lines }: { id: number; warehouseId
               <ActionForm action={postingOpname} label="Posting opname">
                 <input type="hidden" name="id" value={id} />
                 <input type="hidden" name="seen" value={countStamp(lines)} />
+                <label className="ipos-field max-w-md">
+                  <span>Akun lawan selisih</span>
+                  <select name="counterAccountId" defaultValue="">
+                    <option value="">Ikut Setting Perkiraan</option>
+                    <AccountOptions accounts={accounts} />
+                  </select>
+                </label>
               </ActionForm>
             </>
           )}

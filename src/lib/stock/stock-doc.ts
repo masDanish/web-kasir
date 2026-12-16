@@ -2,6 +2,7 @@
 // Draf disimpan di sini; efek stok dan jurnal memakai mesin Modul 4. Opname ada di stock-opname.ts, kirim dan terima di stock-send.ts.
 import { Prisma } from "../../generated/prisma/client";
 import { assertVoidable, mappedAccounts, postJournal, reverseJournal, type BranchRef } from "../accounting/journal";
+import { controlAccounts } from "../accounting/finance";
 import { advisoryLock } from "../core/lock";
 import { nextNumber } from "../core/numbering";
 import { localDate } from "../core/dates";
@@ -38,6 +39,8 @@ export type StockDraftInput = {
   toWarehouseId: number | null;
   date: string;
   note: string | null;
+  /** akun lawan persediaan; null = Setting Perkiraan. Transfer tidak memakainya. */
+  counterAccountId?: number | null;
   lines: StockLineInput[];
 };
 
@@ -45,6 +48,41 @@ const isId = (v: unknown): v is number => typeof v === "number" && Number.isSafe
 const round2 = (v: Dec) => v.toDecimalPlaces(2, D.ROUND_HALF_UP);
 
 export const readNote = (v: unknown) => (typeof v === "string" ? v.trim().slice(0, 200) || null : null);
+/** Akun lawan dari browser; kosong atau 0 = ikut Setting Perkiraan. */
+export function readAccountId(v: unknown): number | null {
+  if (v === undefined || v === null || v === "" || Number(v) === 0) return null;
+  if (!isId(Number(v))) throw new StockError("Akun lawan tidak valid.");
+  return Number(v);
+}
+
+/** Akun yang boleh menjadi lawan persediaan: bukan akun induk, dan bukan akun hutang, piutang, uang muka, atau persediaan. */
+export async function counterAccounts(db: Tx, branchId: number) {
+  const control = await controlAccounts(db, branchId);
+  return (
+    await db.account.findMany({
+      where: { active: true, isGroup: false },
+      select: { id: true, code: true, name: true },
+      orderBy: { code: "asc" },
+    })
+  ).filter((a) => !control.has(a.id));
+}
+
+/** Pastikan akun pilihan pengguna masih boleh dipakai. Diperiksa saat disimpan dan saat diposting. */
+async function checkCounter(tx: Tx, branchId: number, id: number): Promise<number> {
+  const a = await tx.account.findUnique({ where: { id } });
+  if (!a) throw new StockError("Akun lawan tidak ditemukan. Muat ulang halaman.");
+  if (a.isGroup || !a.active)
+    throw new StockError(`Akun ${a.code} ${a.name} ${a.isGroup ? "adalah akun induk" : "nonaktif"}. Pilih akun lain.`);
+  const kind = (await controlAccounts(tx, branchId)).get(id);
+  if (kind) throw new StockError(`Akun ${a.code} ${a.name} adalah akun ${kind}, tidak bisa menjadi akun lawan.`);
+  return id;
+}
+
+/** Akun lawan jurnal: pilihan di dokumen, atau kunci Setting Perkiraan. */
+export async function counterOf(tx: Tx, branchId: number, chosen: number | null, key: string): Promise<number> {
+  return chosen === null ? (await mappedAccounts(tx, branchId, [key]))[key] : checkCounter(tx, branchId, chosen);
+}
+
 /** Jumlah dari browser: teks, 0 sampai 9 digit, maksimal 4 desimal. */
 export function readStockQty(v: unknown, where: string, zero = false): string {
   if (typeof v !== "string" || !/^\d{1,9}(\.\d{1,4})?$/.test(v) || (!zero && new D(v).isZero())) {
@@ -79,6 +117,7 @@ export function parseStockDraft(raw: unknown, type: FormType): StockDraftInput {
     toWarehouseId: type === "TRANSFER" ? (r.toWarehouseId as number) : null,
     date: r.date,
     note: readNote(r.note),
+    counterAccountId: type === "TRANSFER" ? null : readAccountId(r.counterAccountId),
     lines: parseStockLines(r.lines, type),
   };
 }
@@ -178,6 +217,8 @@ export async function saveStockDraft(
   const date = documentDate(input.date, ctx.branch.timezone);
   await ownWarehouse(tx, ctx.branch.id, input.warehouseId);
   if (type === "TRANSFER") await targetWarehouse(tx, input.warehouseId, input.toWarehouseId!);
+  const counterAccountId = input.counterAccountId ?? null;
+  if (counterAccountId !== null) await checkCounter(tx, ctx.branch.id, counterAccountId);
   const loaded = await loadStockLines(tx, input.lines);
   const lines = input.lines.map((l, i) => ({
     itemId: loaded[i].itemId,
@@ -190,6 +231,7 @@ export async function saveStockDraft(
   const head = {
     date,
     note: input.note,
+    counterAccountId,
     fromWarehouseId: type === "ITEM_IN" ? null : input.warehouseId,
     toWarehouseId: type === "ITEM_IN" ? input.warehouseId : input.toWarehouseId,
   };
@@ -296,13 +338,13 @@ export async function postItemIn(tx: Tx, ctx: StockCtx, id: number): Promise<{ n
     ctx.branch.id,
     lines.map((l) => l.itemId),
   );
-  const { IM_HPP } = await mappedAccounts(tx, ctx.branch.id, ["IM_HPP"] as const);
+  const counter = await counterOf(tx, ctx.branch.id, doc.counterAccountId, "IM_HPP");
   await postJournal(tx, {
     ...ref,
     note: `Item masuk ${doc.number}`,
     lines: [
       ...r.done.map((d) => ({ accountId: acc.get(d.itemId)!.inventory, debit: d.value })),
-      { accountId: IM_HPP, credit: r.totalValue },
+      { accountId: counter, credit: r.totalValue },
     ],
   });
   await tx.stockDocument.update({ where: { id }, data: { status: "POSTED", date } });
@@ -331,13 +373,13 @@ export async function postItemOut(tx: Tx, ctx: StockCtx, id: number): Promise<{ 
     ctx.branch.id,
     lines.map((l) => l.itemId),
   );
-  const { IK_HPP } = await mappedAccounts(tx, ctx.branch.id, ["IK_HPP"] as const);
+  const counter = await counterOf(tx, ctx.branch.id, doc.counterAccountId, "IK_HPP");
   await postJournal(tx, {
     ...ref,
     note: `Item keluar ${doc.number}`,
     lines: [
       ...r.done.map((d) => ({ accountId: acc.get(d.itemId)!.inventory, credit: d.totalCost })),
-      { accountId: IK_HPP, debit: r.totalCost },
+      { accountId: counter, debit: r.totalCost },
     ],
   });
   await tx.stockDocument.update({ where: { id }, data: { status: "POSTED", date } });

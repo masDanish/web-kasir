@@ -16,7 +16,7 @@ import { localDate } from "@/lib/core/dates";
 import { pageInfo, readParams, type SP } from "@/lib/core/paging";
 import { prisma } from "@/lib/core/prisma";
 import { draftStamp, stockItems } from "@/lib/stock/stock-catalog";
-import type { FormType, StockDocType } from "@/lib/stock/stock-doc";
+import { counterAccounts, type FormType, type StockDocType } from "@/lib/stock/stock-doc";
 import { editorWarehouses, pageId } from "../pembelian/editor-data";
 import { editable } from "../pembelian/input";
 import { batalDokumen, hapusDokumen, postingDokumen } from "./actions";
@@ -238,6 +238,7 @@ export async function DocDetail({
       user: who,
       voidedBy: who,
       receivedBy: who,
+      counterAccount: { select: { code: true, name: true } },
       fromWarehouse: { include: { branch: true } },
       toWarehouse: { include: { branch: true } },
       lines: {
@@ -320,6 +321,11 @@ export async function DocDetail({
             {cross && d.receivedAt && (
               <Fact label="Diterima">
                 {waktu(d.receivedAt, branch.timezone)} oleh {d.receivedBy?.username ?? "-"}
+              </Fact>
+            )}
+            {d.counterAccount && (
+              <Fact label="Akun lawan">
+                {d.counterAccount.code} {d.counterAccount.name}
               </Fact>
             )}
             {d.note && <Fact label="Keterangan">{d.note}</Fact>}
@@ -477,8 +483,16 @@ export async function DocNew({ type }: { type: FormType }) {
       type={type}
       warehouses={warehouses}
       targets={type === "TRANSFER" ? await transferTargets(branch.id) : []}
+      accounts={type === "TRANSFER" ? [] : await counterAccounts(prisma, branch.id)}
       today={today}
-      initial={{ warehouseId: warehouses[0].id, toWarehouseId: 0, date: today, note: "", lines: [] }}
+      initial={{
+        warehouseId: warehouses[0].id,
+        toWarehouseId: 0,
+        counterAccountId: 0,
+        date: today,
+        note: "",
+        lines: [],
+      }}
     />
   );
 }
@@ -503,10 +517,12 @@ export async function DocEdit({ type, params }: { type: FormType; params: Params
       type={type}
       warehouses={await editorWarehouses(branch.id, warehouseId)}
       targets={type === "TRANSFER" ? await transferTargets(branch.id) : []}
+      accounts={type === "TRANSFER" ? [] : await counterAccounts(prisma, branch.id)}
       today={localDate(new Date(), branch.timezone)}
       initial={{
         warehouseId,
         toWarehouseId: type === "TRANSFER" ? (d.toWarehouseId ?? 0) : 0,
+        counterAccountId: d.counterAccountId ?? 0,
         date: localDate(d.date, branch.timezone),
         note: d.note ?? "",
         lines: d.lines.map((l) => {

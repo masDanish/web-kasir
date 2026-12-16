@@ -5,7 +5,14 @@ import type { Result } from "@/components/action-form";
 import { readKey, readVoidReason } from "@/lib/purchase/purchase";
 import { readSerials } from "@/lib/stock/serial";
 import { StockError } from "@/lib/stock/stock";
-import { deleteStockDraft, lockStockDraft, readNote, readStockQty, voidStockDoc } from "@/lib/stock/stock-doc";
+import {
+  deleteStockDraft,
+  lockStockDraft,
+  readAccountId,
+  readNote,
+  readStockQty,
+  voidStockDoc,
+} from "@/lib/stock/stock-doc";
 import {
   addOpnameItem,
   countOpnameLine,
@@ -106,7 +113,7 @@ export async function postingOpname(_prev: Result, form: FormData): Promise<Resu
     const doc = await lockStockDraft(tx, ctx, "OPNAME", id);
     if (countStamp(doc.lines) !== form.get("seen"))
       throw new StockError("Hitungan di lembar ini baru saja berubah. Muat ulang halaman, lalu periksa lagi.");
-    const r = await postOpname(tx, ctx, id);
+    const r = await postOpname(tx, ctx, id, readAccountId(form.get("counterAccountId")));
     return { message: `Opname ${r.number} diposting. ${r.changed} barang dikoreksi.` };
   });
   if (res.ok) refreshAll();

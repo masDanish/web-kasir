@@ -844,6 +844,10 @@ model StockDocument {
   customer   Customer?       @relation(fields: [customerId], references: [id], onDelete: Restrict)
   points     PointMovement[]
 
+  // akun lawan persediaan pilihan pengguna (item masuk, item keluar, opname); kosong = Setting Perkiraan
+  counterAccountId Int?
+  counterAccount   Account? @relation("StockDocCounter", fields: [counterAccountId], references: [id], onDelete: Restrict)
+
   @@index([branchId, type, date])
   @@index([toWarehouseId])
 }
@@ -921,6 +925,7 @@ model Account {
   bankDebit        Bank[]                @relation("BankDebit")
   bankCredit       Bank[]                @relation("BankCredit")
   eMoney           EMoneyProduct[]
+  stockCounter     StockDocument[]       @relation("StockDocCounter")
   itemInventory    Item[]                @relation("ItemInventoryAccount")
   itemCogs         Item[]                @relation("ItemCogsAccount")
   itemRevenue      Item[]                @relation("ItemRevenueAccount")

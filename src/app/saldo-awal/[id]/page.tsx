@@ -11,6 +11,7 @@ import { AppShell } from "@/components/app-shell";
 import { can, requirePermission } from "@/lib/core/auth";
 import { STATUS_LABEL } from "@/lib/core/dates";
 import { prisma } from "@/lib/core/prisma";
+import { SheetImport } from "../../persediaan/sheet-import";
 import { submit } from "../actions";
 
 async function Isi({ params }: { params: Promise<{ id: string }> }) {
@@ -157,7 +158,8 @@ async function Isi({ params }: { params: Promise<{ id: string }> }) {
       {draft && canUpdate && (
         <section className="ipos-card max-w-3xl">
           <div className="ipos-card-title">Tambah baris</div>
-          <div className="ipos-card-body">
+          <div className="ipos-card-body flex flex-col gap-5">
+            <SheetImport kind="saldoawal" id={doc.id} />
             <ActionForm action={submit} label="Tambah baris">
               <div className="ipos-form-grid">
                 <input type="hidden" name="intent" value="addLine" />
