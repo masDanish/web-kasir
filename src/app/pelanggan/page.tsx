@@ -13,6 +13,7 @@ import { Field, inputClass } from "@/components/field";
 import { can, requirePermission } from "@/lib/core/auth";
 import { pageInfo, readParams, type SP } from "@/lib/core/paging";
 import { prisma } from "@/lib/core/prisma";
+import { DISCOUNT_TYPES } from "@/lib/catalog/discount";
 import { submit } from "./actions";
 
 export async function Isi({ searchParams, formOnly = false }: { searchParams: SP; formOnly?: boolean }) {
@@ -100,6 +101,19 @@ export async function Isi({ searchParams, formOnly = false }: { searchParams: SP
                       {groups.map((g) => (
                         <option key={g.id} value={g.id}>
                           {g.name}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                  <Field label="Tipe potongan grup">
+                    <select
+                      name="discountType"
+                      defaultValue={editing?.discountType ?? "GROUP_LINE"}
+                      className={inputClass}
+                    >
+                      {Object.entries(DISCOUNT_TYPES).map(([k, label]) => (
+                        <option key={k} value={k}>
+                          {label}
                         </option>
                       ))}
                     </select>

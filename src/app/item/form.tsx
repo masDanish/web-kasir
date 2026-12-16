@@ -238,6 +238,9 @@ export async function ItemForm({ editing, copy = null }: { editing: LoadedItem |
                 <input type="checkbox" name="isConsignment" defaultChecked={source?.isConsignment ?? false} />{" "}
                 Konsinyasi (barang)
               </label>
+              <label className="flex items-center gap-2">
+                <input type="checkbox" name="noPoints" defaultChecked={source?.noPoints ?? false} /> Tidak dapat poin
+              </label>
               {editing && (
                 <label className="flex items-center gap-2">
                   <input type="checkbox" name="active" defaultChecked={editing.active} /> Item aktif

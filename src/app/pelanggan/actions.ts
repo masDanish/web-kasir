@@ -5,6 +5,7 @@ import type { Result } from "@/components/action-form";
 import { requirePermission } from "@/lib/core/auth";
 import { checkCode, readParty } from "@/lib/core/party";
 import { prisma } from "@/lib/core/prisma";
+import { DISCOUNT_TYPES } from "@/lib/catalog/discount";
 
 const fail = (message: string): Result => ({ ok: false, message });
 const errCode = (e: unknown) => (e as { code?: string }).code;
@@ -77,8 +78,12 @@ export async function submit(_prev: Result, form: FormData): Promise<Result> {
       if (!s || (!s.active && s.id !== current?.coordinatorId)) return fail("Sales koordinator tidak valid.");
     }
 
+    const discountType = String(form.get("discountType") ?? "GROUP_LINE");
+    if (!Object.hasOwn(DISCOUNT_TYPES, discountType)) return fail("Tipe potongan tidak dikenal.");
+
     const data = {
       ...party.data,
+      discountType: discountType as keyof typeof DISCOUNT_TYPES,
       taxNumber: taxNumber || null,
       creditDays,
       creditLimit,

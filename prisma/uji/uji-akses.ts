@@ -584,6 +584,41 @@ async function main() {
       const baru = await prisma.branch.findUnique({ where: { code: "UJIHC" } });
       if (!baru || (await peta(baru.id)) !== (await peta(cabB)))
         salah.push("cabang: setting akuntansi asal tidak tersalin");
+      // tipe potongan, item tanpa poin, aturan poin, sandi, dan tautan kartu stok
+      const r3 = await kirim("/pelanggan/tambah", { code: "UJIHQ", name: "Tipe", discountType: "constructor" });
+      if (!r3.isi.includes("Tipe potongan tidak dikenal")) salah.push("tipe potongan ngawur tidak ditolak");
+      await kirim("/pelanggan/tambah", { code: "UJIHQ", name: "Tipe", discountType: "GROUP_INVOICE" });
+      if ((await prisma.customer.findUnique({ where: { code: "UJIHQ" } }))?.discountType !== "GROUP_INVOICE")
+        salah.push("tipe potongan tidak tersimpan");
+      const satuan = await prisma.unit.findFirstOrThrow({ where: { active: true } });
+      await kirim("/item/baru", {
+        code: "UJIHN",
+        name: "Tanpa poin",
+        type: "GOODS",
+        unitId: String(satuan.id),
+        noPoints: "on",
+      });
+      if (!(await prisma.item.findUnique({ where: { code: "UJIHN" } }))?.noPoints) salah.push("item tanpa poin");
+      const poin = { active: "on", earnPer: "10000", payValue: "100" };
+      await kirim("/poin/aturan", { ...poin, validDays: "15", redeemTo: "2030-01-31" }, "simpanAturan");
+      const aturan = (await prisma.setting.findUnique({ where: { key: "poin" } }))?.value as Record<string, unknown>;
+      if (aturan?.validDays !== 15 || aturan.redeemTo !== "2030-01-31") salah.push("aturan poin tidak tersimpan");
+      await kirim("/poin/aturan", poin, "simpanAturan");
+      const huruf = (teks: string) => Object.fromEntries([...teks].map((h, i) => [`angka${i}`, h]));
+      if (!(await kirim("/sandi", huruf("KMNPQRSTUK"), "simpanSandi")).isi.includes("dipakai dua kali"))
+        salah.push("sandi kembar tidak ditolak");
+      await kirim("/sandi", huruf("kmnpqrstuv"), "simpanSandi");
+      if (!(await minta("/sandi", adminA)).isi.includes("MNRKK")) salah.push("contoh sandi tidak tampil");
+      const gerak = await prisma.stockMovement.findFirstOrThrow({
+        where: { refType: "PURCHASE", warehouse: { branchId: cabA } },
+        include: { item: true },
+      });
+      const dokumen = await prisma.document.findUniqueOrThrow({ where: { number: gerak.refNo! } });
+      const kartu = (cookie: string) =>
+        minta(`/kartu-stok?item=${gerak.item.code}&from=2020-01-01&to=2030-01-01`, cookie);
+      const tautan = `/pembelian/faktur/${dokumen.id}`;
+      if (!(await kartu(adminA)).isi.includes(tautan)) salah.push("kartu stok tidak menautkan transaksinya");
+      if ((await kartu(perMenu.get("item")!)).isi.includes(tautan)) salah.push("tautan tampil tanpa hak pembelian");
       const komisi = async (isian: Record<string, string>) => {
         const r = await kirim("/sales/tambah", { code: "UJIHS", name: "Sales HTTP", ...isian });
         const s = await prisma.salesperson.findUnique({ where: { code: "UJIHS" } });

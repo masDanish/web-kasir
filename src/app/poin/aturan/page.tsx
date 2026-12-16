@@ -8,7 +8,7 @@ import { Skeleton } from "@/components/skeleton";
 import { StatusBadge } from "@/components/status-badge";
 import { can, requirePermission } from "@/lib/core/auth";
 import { prisma } from "@/lib/core/prisma";
-import { readPointRule } from "@/lib/points/points";
+import { MAX_VALID_DAYS, readPointRule } from "@/lib/points/points";
 import { simpanAturan, simpanHadiah, ubahHadiah } from "../actions";
 import { poin, ruleText } from "../text";
 import { RewardForm } from "./reward-form";
@@ -55,7 +55,35 @@ async function Isi() {
                       className={inputClass}
                     />
                   </Field>
+                  <Field label="Masa berlaku poin (hari, 0 = tidak hangus)">
+                    <input
+                      name="validDays"
+                      type="number"
+                      min={0}
+                      max={MAX_VALID_DAYS}
+                      defaultValue={rule.validDays ?? 0}
+                      className={inputClass}
+                    />
+                  </Field>
                 </div>
+                <div className="ipos-form-grid">
+                  {(
+                    [
+                      ["earnFrom", "Masa pengumpulan dari"],
+                      ["earnTo", "Masa pengumpulan sampai"],
+                      ["redeemFrom", "Masa tukar barang dari"],
+                      ["redeemTo", "Masa tukar barang sampai"],
+                    ] as const
+                  ).map(([name, label]) => (
+                    <Field key={name} label={label}>
+                      <input name={name} type="date" defaultValue={rule[name] ?? ""} className={inputClass} />
+                    </Field>
+                  ))}
+                </div>
+                <p className="ipos-muted">
+                  Tanggal yang kosong berarti tanpa batas. Masa berlaku dihitung dari tanggal tiap transaksi; poin yang
+                  lebih dulu hangus dipakai lebih dulu, dan poin dari koreksi tidak hangus.
+                </p>
                 <p className="ipos-muted">
                   Isi nilai bayar 0 bila poin hanya boleh ditukar barang. Aturan berlaku untuk semua cabang dan tidak
                   mengubah poin dari transaksi yang sudah lewat.

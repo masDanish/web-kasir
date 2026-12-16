@@ -164,10 +164,19 @@ async function main() {
 
   // diskon
   cek("diskon item", await satu({ itemUnitId: I.pcs, qty: "1" }), "10000 ITEM 9500.00");
+  const tipe = (discountType: "GROUP_LINE" | "GROUP_INVOICE" | "ITEM_LIST") =>
+    prisma.customer.update({ where: { id: plg.id }, data: { discountType } });
+  await tipe("ITEM_LIST");
   cek(
     "diskon grup per item",
     await satu({ itemUnitId: G.pcs, qty: "10" }, { customerId: plg.id }),
     "10000 GROUP_ITEM 92000.00",
+  );
+  await tipe("GROUP_LINE");
+  cek(
+    "tipe potongan per barang mengabaikan potongan di item",
+    await satu({ itemUnitId: G.pcs, qty: "10" }, { customerId: plg.id }),
+    "10000 GROUP 97000.00",
   );
   cek(
     "di bawah tingkat -> diskon grup",

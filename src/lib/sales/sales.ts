@@ -293,6 +293,9 @@ export async function settleSalesDraft(
     );
   }
   const netTotal = netTotals(priced);
+  // potongan grup per faktur diberikan otomatis, jadi baru tersimpan di sini
+  if (priced.discount !== doc.discount)
+    await tx.document.update({ where: { id: doc.id }, data: { discount: priced.discount } });
   for (const [i, l] of priced.lines.entries()) {
     await tx.documentLine.update({
       where: { id: doc.lines[i].id },

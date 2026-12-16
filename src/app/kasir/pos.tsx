@@ -764,6 +764,12 @@ export function Pos({
             <dl>
               <dt>Subtotal ({rows.length} baris)</dt>
               <dd>{rp(quote?.subtotal ?? (rows.length ? null : "0"))}</dd>
+              {quote && Number(quote.discount) > 0 && (
+                <>
+                  <dt>Diskon nota {quote.discountText}%</dt>
+                  <dd>-{rp(quote.discount)}</dd>
+                </>
+              )}
               {quote && Number(quote.tax) > 0 && (
                 <>
                   <dt>

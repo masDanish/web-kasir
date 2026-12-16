@@ -2,14 +2,24 @@
 // Pemanggil: prisma.$transaction((tx) => postSale(tx, ...)). Kesalahan apa pun membatalkan semuanya.
 import { Prisma, type PayMethod } from "../../generated/prisma/client";
 import { postCommission } from "../sales/commission-journal";
-import { commissionOf, goodsValue, termsOf } from "../sales/commission";
+import { commissionOf, termsOf } from "../sales/commission";
 import { postJournal, type BranchRef, type JournalLineInput } from "../accounting/journal";
+import { localDate } from "../core/dates";
 import { advisoryLock } from "../core/lock";
 import { nextNumber } from "../core/numbering";
 import { parseCart, PosError, priceCart, type Cart } from "./pos-pricing";
 import { netTotals, type TaxMode } from "../catalog/pricing";
 import { issueGoods, paymentAccounts, saleJournalLines, stockNeeds } from "../sales/sale-goods";
-import { earnedPoints, lockPoints, postPoints, PointError, readPointRule, readPoints } from "../points/points";
+import {
+  earnedPoints,
+  expiryOf,
+  pointBase,
+  lockPoints,
+  postPoints,
+  PointError,
+  readPointRule,
+  readPoints,
+} from "../points/points";
 import { lockOpenShift, METHOD_LABEL, readMoney } from "./shift";
 import { lockStock } from "../stock/stock";
 
@@ -321,14 +331,15 @@ export async function postSale(
     cart.customerId === null
       ? 0
       : earnedPoints(rule, {
-          base: goodsValue(cart),
+          base: pointBase(cart.lines, netTotal),
+          day: localDate(date, branch.timezone),
           total: cart.total,
           paidByPoint: settled.find((p) => p.method === "POINT")?.amount,
         });
   if (cart.customerId !== null)
     await postPoints(tx, { branch, userId, date, refNo: number }, { documentId }, cart.customerId, [
       { type: "PAY", points: -points },
-      { type: "EARN", points: earned },
+      { type: "EARN", points: earned, expiresAt: expiryOf(rule, date, branch.timezone) },
     ]);
 
   // 9. jurnal

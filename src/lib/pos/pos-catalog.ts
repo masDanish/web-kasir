@@ -162,6 +162,7 @@ export type Quote = {
   lines: QuoteLine[];
   subtotal: string;
   discount: string;
+  discountText: string | null; // "10" = diskon nota 10%, termasuk potongan grup per faktur
   tax: string;
   taxMode: TaxMode;
   taxRate: string;
@@ -193,6 +194,7 @@ export async function quoteCart(
     })),
     subtotal: priced.subtotal.toFixed(2),
     discount: priced.discountAmount.toFixed(2),
+    discountText: priced.discount,
     tax: priced.tax.toFixed(2),
     taxMode: priced.taxMode,
     taxRate: priced.taxRate.toString(),

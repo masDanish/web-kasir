@@ -17,6 +17,13 @@ enum ItemType {
   NON_INVENTORY
 }
 
+/// Tipe potongan pelanggan, sama dengan pilihan di iPOS
+enum CustomerDiscountType {
+  GROUP_LINE // potongan grup di tiap baris
+  GROUP_INVOICE // potongan grup di total nota
+  ITEM_LIST // potongan grup yang diatur di tiap item
+}
+
 /// Sistem komisi sales, sama dengan pilihan di iPOS
 enum CommissionSystem {
   NONE // tidak aktif: nilainya diketik di transaksi
@@ -301,6 +308,7 @@ model Customer {
   salesperson   Salesperson?    @relation("CustomerSales", fields: [salespersonId], references: [id])
 
   // --- Perbandingan iPOS (2026-12-16) ---
+  discountType  CustomerDiscountType @default(GROUP_LINE)
   maxDebtDays   Int          @default(0) // limit hari piutang; 0 = tanpa limit
   coordinatorId Int? // sales koordinator
   coordinator   Salesperson? @relation("CustomerCoordinator", fields: [coordinatorId], references: [id])
@@ -409,6 +417,8 @@ model Item {
   serviceAccount        Account?   @relation("ItemServiceAccount", fields: [serviceAccountId], references: [id])
   nonInventoryAccount   Account?   @relation("ItemNonInventoryAccount", fields: [nonInventoryAccountId], references: [id])
   image                 ItemImage?
+
+  noPoints Boolean @default(false) // tidak dapat poin
 
   // --- Data pendukung pajak Coretax (2026-12-16) ---
   taxKind String? // A = barang, B = jasa; kosong = belum diisi
@@ -716,6 +726,7 @@ model PointMovement {
   id         Int      @id @default(autoincrement())
   customerId Int
   points     Int // + dapat, - tukar
+  expiresAt  DateTime? // gerakan masuk: poinnya hangus mulai waktu ini; kosong = tanpa masa berlaku
   refNo      String?
   date       DateTime @default(now())
   customer   Customer @relation(fields: [customerId], references: [id])

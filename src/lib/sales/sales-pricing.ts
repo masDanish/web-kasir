@@ -136,6 +136,7 @@ export async function priceSale(
       taxMode: input.taxMode,
       taxRate: input.taxRate,
       otherCost: input.otherCost,
+      groupInvoiceDiscount: !ctx.orderLines, // faktur dari pesanan memakai diskon nota pesanannya
     },
   );
   cart.lines.forEach((l, i) => {

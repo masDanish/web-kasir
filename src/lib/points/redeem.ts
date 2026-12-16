@@ -4,13 +4,23 @@
 import { Prisma } from "../../generated/prisma/client";
 import { assertPeriodOpen, mappedAccounts, postJournal } from "../accounting/journal";
 import { advisoryLock } from "../core/lock";
+import { localDate } from "../core/dates";
 import { nextNumber } from "../core/numbering";
 import { readClientKey } from "../pos/pos-sale";
 import { readSerials } from "../stock/serial";
 import { lockStock, postStockOut } from "../stock/stock";
 import { loadStockLines, ownWarehouse, requireStock, STOCK_DOC, voidStockDoc, type StockCtx } from "../stock/stock-doc";
 import { itemAccounts } from "../stock/stock-journal";
-import { lockPoints, MAX_POINTS, PointError, postPoints, readPoints, voidPoints } from "./points";
+import {
+  inPeriod,
+  lockPoints,
+  MAX_POINTS,
+  PointError,
+  postPoints,
+  readPointRule,
+  readPoints,
+  voidPoints,
+} from "./points";
 
 type Tx = Prisma.TransactionClient;
 const TYPE = "POINT_REDEEM";
@@ -75,6 +85,8 @@ export async function postRedeem(
   input: RedeemInput,
 ): Promise<{ id: number; number: string; points: number }> {
   const { branch, userId } = ctx;
+  const rule = await readPointRule(tx);
+  const today = localDate(new Date(), branch.timezone);
   await advisoryLock(tx, `tukar:${input.clientKey}`);
   const old = await tx.stockDocument.findUnique({ where: { clientKey: input.clientKey } });
   if (old) {
@@ -83,6 +95,8 @@ export async function postRedeem(
     if (old.status === "VOID") throw new PointError("Penukaran ini sudah dibatalkan. Muat ulang halaman.");
     return { id: old.id, number: old.number, points: input.expectedPoints };
   }
+  if (!inPeriod(today, rule.redeemFrom, rule.redeemTo))
+    throw new PointError("Sekarang di luar masa tukar poin. Lihat Aturan Poin & Hadiah.");
   const customer = await tx.customer.findUnique({ where: { id: input.customerId }, select: { active: true } });
   if (!customer?.active) throw new PointError("Pelanggan tidak ditemukan atau nonaktif.");
   const { id: warehouseId } = await ownWarehouse(tx, branch.id, input.warehouseId);

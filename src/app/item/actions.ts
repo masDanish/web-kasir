@@ -91,6 +91,7 @@ export async function submit(_prev: Result, form: FormData): Promise<Result> {
       taxKind: taxKind || null,
       taxCode: taxCode || null,
       forSale: form.get("forSale") === "on",
+      noPoints: form.get("noPoints") === "on",
       // hanya barang yang punya stok
       minStock: isGoods ? minStockText : "0",
       useSerial: isGoods && form.get("useSerial") === "on",

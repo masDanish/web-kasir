@@ -10,10 +10,10 @@ import { EmptyRow, Fact, Info } from "@/components/list-parts";
 import { Pager } from "@/components/pager";
 import { Skeleton } from "@/components/skeleton";
 import { can, requirePermission } from "@/lib/core/auth";
-import { waktu } from "@/lib/core/format";
+import { tanggal, waktu } from "@/lib/core/format";
 import { pageInfo, readParams, type SP } from "@/lib/core/paging";
 import { prisma } from "@/lib/core/prisma";
-import { pointBalance } from "@/lib/points/points";
+import { customerLedger } from "@/lib/points/points";
 import { pageId } from "../../pembelian/editor-data";
 import { koreksiPoin } from "../actions";
 import { poin, POINT_LABEL, signed } from "../text";
@@ -37,7 +37,8 @@ async function Isi({ params, searchParams }: { params: Params; searchParams: SP 
   const allow = (p: string) => can(user.role.permissions, p);
   const { page } = readParams(await searchParams);
   const where = { customerId: id };
-  const balance = await pointBalance(prisma, id);
+  const ledger = await customerLedger(prisma, id);
+  const { balance } = ledger;
   const total = await prisma.pointMovement.count({ where });
   const info = await pageInfo(total, page);
   const rows = await prisma.pointMovement.findMany({
@@ -51,11 +52,6 @@ async function Isi({ params, searchParams }: { params: Params; searchParams: SP 
       document: { select: { type: true } },
     },
   });
-  // saldo berjalan dihitung mundur dari gerakan terbaru di halaman ini
-  const until = rows[0]
-    ? await prisma.pointMovement.aggregate({ where: { ...where, id: { lte: rows[0].id } }, _sum: { points: true } })
-    : null;
-  const running = rows.map((_, i) => rows.slice(0, i).reduce((s, r) => s - r.points, until?._sum.points ?? 0));
   return (
     <div className="flex flex-col gap-5">
       <Link href="/poin" className="ipos-back-link">
@@ -71,6 +67,13 @@ async function Isi({ params, searchParams }: { params: Params; searchParams: SP 
             <Fact label="Saldo poin" strong>
               {balance < 0 ? <span className="ipos-danger-text">{poin(balance)}</span> : poin(balance)}
             </Fact>
+            {ledger.expired > 0 && <Fact label="Sudah hangus">{poin(ledger.expired)}</Fact>}
+            {ledger.next && (
+              <Fact label="Hangus berikutnya">
+                {poin(ledger.next.points)} poin sesudah{" "}
+                {tanggal(new Date(ledger.next.at.getTime() - 1), branch.timezone)}
+              </Fact>
+            )}
           </Info>
           {balance < 0 && (
             <p className="ipos-muted">
@@ -93,7 +96,7 @@ async function Isi({ params, searchParams }: { params: Params; searchParams: SP 
               </thead>
               <tbody>
                 {rows.length === 0 && <EmptyRow span={7}>Belum ada poin.</EmptyRow>}
-                {rows.map((r, i) => {
+                {rows.map((r) => {
                   const target: [string, string] | undefined = r.stockDocumentId
                     ? ["/poin/tukar", "poin"]
                     : PAGES[r.document?.type ?? ""];
@@ -121,7 +124,7 @@ async function Isi({ params, searchParams }: { params: Params; searchParams: SP 
                       <td className="num">
                         {r.points < 0 ? <span className="ipos-danger-text">{signed(r.points)}</span> : signed(r.points)}
                       </td>
-                      <td className="num">{poin(running[i])}</td>
+                      <td className="num">{poin(ledger.after.get(r.id) ?? 0)}</td>
                     </tr>
                   );
                 })}

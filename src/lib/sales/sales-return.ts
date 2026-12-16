@@ -15,7 +15,16 @@ import { nextNumber } from "../core/numbering";
 import { allocate, computeTotals, splitTotals, toBaseQty } from "../catalog/pricing";
 import { lockDocument, moneyAccount, readKey, type MoneyInput } from "../purchase/purchase";
 import { parseReturnLines } from "../purchase/purchase-return";
-import { loadSalePoints, postPoints, returnPoints, voidPoints, type SalePoints } from "../points/points";
+import {
+  expiryOf,
+  loadSalePoints,
+  pointBase,
+  postPoints,
+  readPointRule,
+  returnPoints,
+  voidPoints,
+  type SalePoints,
+} from "../points/points";
 import { receivableFrom, receivableSelect } from "./receivable";
 import { goodsAccounts, revenueAccounts, type Leaf } from "./sale-goods";
 import { hasCommissionJournal, postCommission, voidCommission } from "./commission-journal";
@@ -70,6 +79,7 @@ export type SoldLine = {
   tax: Dec;
   salesCommission: Dec; // komisi per satuan saat dijual
   revenue: Dec; // nilai yang dulu dicatat sebagai pendapatan; revenue - goods = bagian diskon nota
+  noPoints: boolean;
   useSerial: boolean;
   serials: string[]; // nomor seri yang terjual di baris ini dan belum kembali
 };
@@ -179,6 +189,7 @@ export async function loadSold(db: Tx, branchId: number, id: number): Promise<So
         salesCommission: l.salesCommission,
         tax: values[i].tax,
         revenue: nets[i].sub(inside[i]),
+        noPoints: l.item.noPoints,
         useSerial: l.item.useSerial,
         serials: l.serialNos.filter((n) => !mine.some((p) => p.serialNos.includes(n))),
       };
@@ -262,7 +273,11 @@ export function quoteSalesReturn(sold: SoldDoc, wanted: SalesReturnInput["lines"
   const commissions = sold.sales.map((s) =>
     returnedCommission({ ...s, people: sold.sales.length }, until, returned).sub(s.returned),
   );
-  const points = returnPoints(sold.points, total);
+  const pointGoods = pointBase(
+    lines.map((l) => l.source),
+    lines.map((l) => l.goods),
+  );
+  const points = returnPoints(sold.points, total, pointGoods);
   const pointValue = D.min(points.value, total.sub(offset));
   return {
     lines,
@@ -484,7 +499,7 @@ export async function postSalesReturn(
   }
   if (sold.customerId !== null)
     await postPoints(tx, { branch, userId, date, refNo: number }, { documentId: doc.id }, sold.customerId, [
-      { type: "PAY", points: q.pointsBack },
+      { type: "PAY", points: q.pointsBack, expiresAt: expiryOf(await readPointRule(tx), date, branch.timezone) },
       { type: "EARN", points: -q.pointsRevoked },
     ]);
 

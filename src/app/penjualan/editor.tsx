@@ -50,6 +50,7 @@ type Quote = {
   lines: { price: string; discount: string; nominal: boolean; source: string | null; net: string }[];
   subtotal: string;
   discount: string;
+  discountText: string | null;
   tax: string;
   otherCost: string;
   total: string;
@@ -605,7 +606,7 @@ export function SalesEditor({
                 <input
                   value={doc.discount}
                   maxLength={40}
-                  placeholder="10+5"
+                  placeholder={(!doc.discount && q?.discountText) || "10+5"}
                   onChange={(e) => patch({ discount: e.target.value })}
                 />
               </label>
@@ -650,7 +651,7 @@ export function SalesEditor({
             </div>
             {Number(q?.discount ?? 0) > 0 && (
               <div>
-                <dt>Diskon nota {doc.discount}%</dt>
+                <dt>Diskon nota {q?.discountText}%</dt>
                 <dd>-{rupiah(q?.discount)}</dd>
               </div>
             )}

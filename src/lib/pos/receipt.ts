@@ -2,6 +2,7 @@
 import { Prisma } from "../../generated/prisma/client";
 import type { TaxMode } from "../catalog/pricing";
 import { diskonBaris } from "../core/format";
+import { customerLedger } from "../points/points";
 import { METHOD_LABEL } from "./shift";
 
 const D = Prisma.Decimal;
@@ -81,10 +82,7 @@ export async function loadReceipt(
   // saldo tepat setelah nota ini, jadi cetak ulang menampilkan angka yang sama
   const lastPoint = d.points.at(-1);
   const balance = lastPoint
-    ? await db.pointMovement.aggregate({
-        where: { customerId: lastPoint.customerId, id: { lte: lastPoint.id } },
-        _sum: { points: true },
-      })
+    ? (await customerLedger(db, lastPoint.customerId, { upTo: lastPoint.id })).after.get(lastPoint.id)!
     : null;
   const beforeTax = d.taxMode === "EXCLUDE" ? d.total.sub(d.tax) : d.total;
   return {
@@ -125,7 +123,7 @@ export async function loadReceipt(
       amount: (p.tendered ?? p.amount).toFixed(2),
     })),
     change: change.toFixed(2),
-    points: balance && { earned: pointsOf("EARN"), spent: pointsOf("PAY"), balance: balance._sum.points ?? 0 },
+    points: balance === null ? null : { earned: pointsOf("EARN"), spent: pointsOf("PAY"), balance },
   };
 }
 

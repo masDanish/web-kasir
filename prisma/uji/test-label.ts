@@ -150,6 +150,7 @@ const item = (barcode: string | null, problem: string | null = null): LabelItem 
   unit: "pcs",
   barcode,
   price: null,
+  cost: null,
   problem,
 });
 cek(

@@ -77,6 +77,8 @@ function ujiHitungan() {
       total,
       returnedTotal: new D(0),
       returnedValue: new D(0),
+      base: total,
+      returnedBase: new D(0),
     };
     let uang = new D(0);
     while (x.returnedTotal.lt(total)) {

@@ -52,6 +52,7 @@ export async function POST(req: Request) {
       })),
       subtotal: r.subtotal.toFixed(2),
       discount: r.discountAmount.toFixed(2),
+      discountText: r.discount,
       tax: r.tax.toFixed(2),
       otherCost: r.otherCost.toFixed(2),
       total: r.total.toFixed(2),

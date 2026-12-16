@@ -3,7 +3,7 @@
 // stok boleh minus; biaya lain menjadi pendapatan (JUAL_BIAYA); melewati limit kredit butuh hak limitkredit.update.
 import { Prisma } from "../../generated/prisma/client";
 import { postCommission, voidCommission } from "./commission-journal";
-import { commissionOf, goodsValue, TERMS_SELECT, termsOf } from "./commission";
+import { commissionOf, TERMS_SELECT, termsOf } from "./commission";
 import {
   assertPeriodOpen,
   assertVoidable,
@@ -17,7 +17,7 @@ import { localDate } from "../core/dates";
 import { matchOrder, type FromOrder } from "../purchase/orders";
 import { documentDate, dueDateOf, readMoney, type MoneyInput } from "../purchase/purchase";
 import { livePayments } from "../purchase/purchase-invoice";
-import { earnedPoints, postPoints, readPointRule, voidPoints } from "../points/points";
+import { earnedPoints, expiryOf, pointBase, postPoints, readPointRule, voidPoints } from "../points/points";
 import { checkCredit } from "./receivable";
 import { issueGoods, paymentAccounts, saleJournalLines, stockNeeds } from "./sale-goods";
 import {
@@ -150,11 +150,20 @@ export async function postSalesInvoice(
 
   if (order && deposit.gt(0))
     await tx.depositUsage.create({ data: { orderDocumentId: order.id, invoiceDocumentId: doc.id, amount: deposit } });
+  const rule = await readPointRule(tx);
   if (doc.customerId !== null)
     await postPoints(tx, { branch, userId, date, refNo: doc.number }, { documentId: doc.id }, doc.customerId, [
       {
         type: "EARN",
-        points: earnedPoints(await readPointRule(tx), { base: goodsValue(priced), total: priced.total }),
+        points: earnedPoints(rule, {
+          base: pointBase(
+            priced.lines,
+            priced.lines.map((l) => l.goods),
+          ),
+          total: priced.total,
+          day: localDate(date, branch.timezone),
+        }),
+        expiresAt: expiryOf(rule, date, branch.timezone),
       },
     ]);
   const journal: JournalLineInput[] = [];

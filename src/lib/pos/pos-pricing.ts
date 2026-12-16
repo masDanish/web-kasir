@@ -86,6 +86,7 @@ export type PricedLine = LineResult & {
   conversion: Prisma.Decimal;
   salesCommission: Prisma.Decimal; // komisi sales per satuan ini
   serials: string[];
+  noPoints: boolean; // item yang tidak mendapat poin
 };
 export type PricedCart = Totals & {
   customerId: number | null;
@@ -118,6 +119,8 @@ export async function priceCart(
     taxMode?: TaxMode;
     taxRate?: Prisma.Decimal | string;
     otherCost?: string;
+    /** false = potongan grup per faktur tidak diberikan otomatis, misalnya faktur dari pesanan yang harganya sudah terkunci */
+    groupInvoiceDiscount?: boolean;
   },
 ): Promise<PricedCart> {
   if (!ctx.canDiscount && (cart.discount !== null || cart.lines.some((l) => l.discount !== null))) {
@@ -137,6 +140,14 @@ export async function priceCart(
   if (cart.customerId !== null && !customer) throw new PosError("Pelanggan tidak ditemukan.");
   if (customer && !customer.active) throw new PosError(`Pelanggan ${customer.name} nonaktif.`);
   const groupId = customer?.groupId ?? null;
+  // tipe potongan pelanggan menentukan dari mana potongan grupnya, hanya salah satu (dicoba di iPOS 4.0.9.0)
+  const kind = customer?.discountType;
+  const groupDiscount = customer?.group?.discount ?? null;
+  const invoiceDiscount =
+    cart.discount ??
+    (kind === "GROUP_INVOICE" && (ctx.groupInvoiceDiscount ?? true) && Number(groupDiscount) !== 0
+      ? groupDiscount
+      : null);
 
   const rows = await db.itemUnit.findMany({
     where: { id: { in: [...new Set(cart.lines.map((l) => l.itemUnitId))] } },
@@ -177,8 +188,11 @@ export async function priceCart(
         discounts: [
           { source: "MANUAL", discount: l.discount, amount: l.discount === null ? l.discountPerUnit : null },
           { source: "PROMO", discount: promo?.discount, amount: promo?.amount },
-          { source: "GROUP_ITEM", discount: pickGroupItemDiscount(item.groupDiscounts, groupId, l.qty) },
-          { source: "GROUP", discount: customer?.group?.discount },
+          {
+            source: "GROUP_ITEM",
+            discount: kind === "ITEM_LIST" ? pickGroupItemDiscount(item.groupDiscounts, groupId, l.qty) : null,
+          },
+          { source: "GROUP", discount: kind === "GROUP_LINE" ? groupDiscount : null },
           { source: "ITEM", discount: item.discount },
         ],
       });
@@ -197,6 +211,7 @@ export async function priceCart(
       conversion: row.conversion,
       salesCommission: row.salesCommission,
       serials: l.serials ?? [],
+      noPoints: item.noPoints,
     };
   });
 
@@ -204,10 +219,10 @@ export async function priceCart(
   const taxRate = new D(taxMode === "NONE" ? 0 : (ctx.taxRate ?? 0));
   const totals = computeTotals({
     nets: lines.map((l) => l.net),
-    discount: cart.discount,
+    discount: invoiceDiscount,
     otherCost: ctx.otherCost,
     taxMode,
     taxRate,
   });
-  return { ...totals, customerId: cart.customerId, discount: cart.discount, taxMode, taxRate, lines };
+  return { ...totals, customerId: cart.customerId, discount: invoiceDiscount, taxMode, taxRate, lines };
 }

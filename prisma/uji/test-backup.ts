@@ -234,17 +234,28 @@ async function main() {
     cek("restore di atas database kosong", await hitung(), asal);
 
     // 8. data dari versi lama diperbarui, dari versi lebih baru ditolak
-    const akhir = readdirSync("prisma/migrations", { withFileTypes: true })
+    const migrasi = readdirSync("prisma/migrations", { withFileTypes: true })
       .filter((d) => d.isDirectory())
       .map((d) => d.name)
-      .sort()
-      .at(-1)!;
-    // tiap perintah migrasi terakhir dibalik; yang jenisnya belum dikenal membuat uji gagal, bukan dilewati
-    const perintah = readFileSync(`prisma/migrations/${akhir}/migration.sql`, "utf8")
-      .replace(/--.*/g, "")
-      .split(";")
-      .map((x) => x.trim().replace(/\s+/g, " "))
-      .filter(Boolean);
+      .sort();
+    const akhir = migrasi.at(-1)!;
+    const isiMigrasi = (nama: string) =>
+      readFileSync(`prisma/migrations/${nama}/migration.sql`, "utf8")
+        .replace(/--.*/g, "")
+        .split(";")
+        .map((x) => x.trim().replace(/\s+/g, " "))
+        .filter(Boolean);
+    // pengisian data tidak dibalik: isinya harus aman dijalankan ulang
+    const isiData = (x: string) => /^(UPDATE|INSERT INTO) /.test(x);
+    // mundur sampai migrasi terakhir yang mengubah skema; yang hanya mengisi data ikut dilepas
+    // sekurangnya sampai migrasi akun komisi, supaya pemasangan akunnya di database lama ikut teruji
+    const awal = Math.min(
+      migrasi.findLastIndex((m) => !isiMigrasi(m).every(isiData)),
+      migrasi.indexOf("20261216120000_akun_komisi"),
+    );
+    const lepas = migrasi.slice(awal);
+    // tiap perintah dibalik; yang jenisnya belum dikenal membuat uji gagal, bukan dilewati
+    const perintah = lepas.flatMap(isiMigrasi);
     const balikan: string[] = [];
     const asing: string[] = [];
     for (const x of perintah) {
@@ -266,7 +277,7 @@ async function main() {
           else asing.push(bagian);
         }
       } else if (tipe) balikan.push(`DROP TYPE ${P.ident(tipe)}`);
-      else if (!x.startsWith("UPDATE ")) asing.push(x); // pengisian kolom baru ikut hilang bersama kolomnya
+      else if (!isiData(x)) asing.push(x);
     }
     balikan.reverse(); // yang dibuat terakhir dibuang lebih dulu
     cek("semua perintah migrasi terakhir bisa dibalik", asing, []);
@@ -288,7 +299,10 @@ async function main() {
     const tua = await D.createDatabase(pemilik, { ...data, label: "Versi lama" });
     await P.withClient(tua, async (c) => {
       for (const q of balikan) await c.query(q);
-      await c.query("DELETE FROM _prisma_migrations WHERE migration_name = $1", [akhir]);
+      await c.query("DELETE FROM _prisma_migrations WHERE migration_name = ANY($1)", [lepas]);
+      // database dari sebelum komisi dijurnal belum punya akunnya
+      await c.query(`DELETE FROM "AccountMapping" WHERE "key" LIKE '%_KOMISI'`);
+      await c.query(`DELETE FROM "Account" WHERE "code" = '5403'`);
     });
     cek("skema versi lama memang berbeda", JSON.stringify(await skema(tua)) !== skemaBaru, true);
     await D.switchDatabase("uji", tua, "Versi lama");
@@ -298,6 +312,17 @@ async function main() {
       "tabel dan kolom terbaru ada",
       [await prisma.importBatch.count(), await prisma.documentSales.findMany()],
       [0, []],
+    );
+    cek(
+      "akun komisi dipasang di database lama",
+      (
+        await prisma.accountMapping.findMany({
+          where: { key: { endsWith: "_KOMISI" } },
+          orderBy: { key: "asc" },
+          select: { key: true, account: { select: { code: true } } },
+        })
+      ).map((m) => `${m.key} ${m.account.code}`),
+      ["JUAL_KOMISI 5403", "KSR_KOMISI 5403", "RJ_KOMISI 5403"],
     );
     const masaDepan = await D.createDatabase(pemilik, { ...data, label: "Versi baru" });
     await P.withClient(masaDepan, (c) =>
