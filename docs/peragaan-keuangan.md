@@ -61,7 +61,7 @@ Buka pembayaran hutang yang lewat transfer tadi, isi alasan, centang, **Batalkan
 
 ## Yang perlu dikatakan jujur bila ditanya
 
-- Satu pembayaran memakai satu cara bayar; giro, kelebihan bayar, dan mata uang asing belum ada.
+- Satu pembayaran memakai satu cara bayar; kelebihan bayar dan mata uang asing belum ada.
 - Pembayaran hanya untuk faktur di cabang yang sedang dibuka.
 - Selisih shift dan kas laci kasir tidak dijurnal otomatis; dicatat lewat Kas Masuk atau Kas Keluar.
 - Buku besar, neraca, dan laba rugi ada di menu Laporan, lihat `docs/peragaan-laporan.md`.

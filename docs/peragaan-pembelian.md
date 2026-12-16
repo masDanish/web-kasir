@@ -64,4 +64,3 @@ Angka di bawah dihitung dari data contoh (`CTH...`). Semua aturan yang bertanda 
 - Pelunasan hutang diperagakan di `docs/peragaan-keuangan.md`.
 - Faktur bertanggal mundur diterima dan HPP penjualan sesudahnya dijurnal ulang sebagai penyesuaian. Ditolak bila sesudah tanggal itu ada retur, pembatalan, transfer, atau opname barang yang sama.
 - Rakitan tidak bisa dibeli, hanya komponennya.
-- Pesanan belum bisa dicetak.

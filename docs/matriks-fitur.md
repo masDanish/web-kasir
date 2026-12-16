@@ -60,10 +60,10 @@ Kolom peragaan menunjuk naskah dan bagiannya, misalnya `beli 3` = `docs/peragaan
 
 | No | Butir | Menu | Data | Status | Peragaan | Catatan |
 | ---: | --- | --- | --- | --- | --- | --- |
-| 24 | PO | Pesanan Pembelian | Document, DocumentLine | Selesai | `beli 1` | Bisa dicetak untuk supplier |
+| 24 | PO | Pesanan Pembelian | Document, DocumentLine | Selesai | `beli 1` | Bisa dicetak untuk supplier; tanggal kirim; isi dari stok minimum |
 | 25 | DP PO | Rincian pesanan pembelian | Payment, DepositUsage | Selesai | `beli 2` |  |
-| 26 | Pembelian | Faktur Pembelian | Document, StockLayer | Selesai | `beli 3, 4` | Bisa dicetak |
-| 27 | Retur Beli | Retur Pembelian | Document, ReturnOffset | Selesai | `beli 5` | Bisa dicetak |
+| 26 | Pembelian | Faktur Pembelian | Document, StockLayer | Selesai | `beli 3, 4` | Bisa dicetak; ubah harga jual dan cetak barcode dari faktur |
+| 27 | Retur Beli | Retur Pembelian | Document, ReturnOffset | Selesai | `beli 5` | Bisa dicetak; dari faktur atau tanpa faktur |
 | 28 | History Harga Beli | History Harga Beli | DocumentLine | Selesai | `beli 6` |  |
 
 ## Penjualan (Modul 7)
@@ -91,7 +91,7 @@ Kolom peragaan menunjuk naskah dan bagiannya, misalnya `beli 3` = `docs/peragaan
 
 | No | Butir | Menu | Data | Status | Peragaan | Catatan |
 | ---: | --- | --- | --- | --- | --- | --- |
-| 40 | Bayar Hutang | Pembayaran Hutang | Payment, PaymentAllocation | Selesai | `uang 3` | Bukti bisa dicetak |
+| 40 | Bayar Hutang | Pembayaran Hutang | Payment, PaymentAllocation | Selesai | `uang 3` | Bukti bisa dicetak; BG/cek dengan layar status cair |
 | 41 | Bayar Piutang | Pembayaran Piutang | Payment, PaymentAllocation | Selesai | `uang 4` | Bukti bisa dicetak |
 | 42 | Kas Masuk | Kas Masuk | CashTransaction | Selesai | `uang 5` | Bukti bisa dicetak |
 | 43 | Kas Keluar | Kas Keluar | CashTransaction | Selesai | `uang 5` | Bukti bisa dicetak |
