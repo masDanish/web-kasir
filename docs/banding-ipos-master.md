@@ -42,6 +42,24 @@ Yang dibandingkan baru nama layar dan tombolnya. Isian formulir tambah atau ubah
 | Kartu Stok: Buka Transaksi | - | **Belum ada**, nomor transaksi belum bisa diklik |
 | Sandi | - | **Belum ada**, fungsinya perlu dicek di iPOS |
 
+## Sudah dibandingkan: isian formulir
+
+| iPOS | Web | Keadaan |
+| --- | --- | --- |
+| Supplier: kode, nama, alamat lengkap, kontak, rekening, keterangan, NPWP, jatuh tempo | Supplier | Ada |
+| Supplier dan Pelanggan: jatuh tempo "0 = mengacu pada pengaturan" | Pengaturan Umum, jatuh tempo pembelian dan penjualan | Ditambahkan 2026-12-16 |
+| Pelanggan: data diri, rekening, tanggal lahir, grup, wilayah dan sub wilayah, sales, limit jumlah piutang | Pelanggan | Ada |
+| Pelanggan: Limit Hari Piutang | Limit hari piutang | Ditambahkan 2026-12-16; umur dihitung dari tanggal faktur, perlu dicek di iPOS |
+| Pelanggan: Sales Kordinator | Sales koordinator | Ditambahkan 2026-12-16; hanya dicatat, pengaruhnya ke komisi perlu dicek di iPOS |
+| Pelanggan: keterangan "0 = tanpa limit" di bawah kedua limit | Limit jumlah 0 = tidak boleh kredit | **Mungkin berbeda**; perlu dipastikan apakah berlaku untuk limit jumlah juga |
+| Pelanggan: Tipe Potongan | - | **Belum ada**, pilihannya belum terbaca |
+| Sales: data diri dan rekening | Sales | Ada |
+| Sales: Sistem Komisi (tidak aktif, Perbarang Harga Jual, Total Faktur) | Persen, nominal, dan komisi satuan dijumlahkan | **Berbeda**: di iPOS dipilih salah satu, dan bila tidak aktif komisinya diketik di transaksi |
+| Dept/Gudang: kode, keterangan, alamat, telepon, fax | Gudang | Ada; fax ditambahkan 2026-12-16 |
+| Dept/Gudang: fungsi | Cabang dan Gudang dipisah | Ada, susunannya berbeda |
+| Dept/Gudang: Copy Setting Akuntansi dari | Tambah Cabang, pilihan cabang asal | Ditambahkan 2026-12-16 |
+| Mata Uang di supplier, pelanggan, dan sales | - | **Belum ada** |
+
 ## Belum dibandingkan
 
-Formulir tambah atau ubah untuk supplier, pelanggan, sales, wilayah, bank, e-money, dept/gudang, dan potongan; Grup Pelanggan; isi kotak pilihan dan centang di semua layar.
+Formulir wilayah, sub wilayah, bank, e-money, dan potongan; Grup Pelanggan; isi kotak pilihan dan centang di semua layar.
