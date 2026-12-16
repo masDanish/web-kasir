@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import type { Result } from "@/components/action-form";
 import { checkPostableAccount } from "@/lib/accounting/account-check";
 import { requirePermission } from "@/lib/core/auth";
-import { ACCOUNT_FIELDS, checkItemCode, idOrNull, ITEM_TYPES, type BasicType } from "@/lib/catalog/item";
+import { ACCOUNT_FIELDS, checkItemCode, idOrNull, ITEM_TYPES, TAX_KINDS, type BasicType } from "@/lib/catalog/item";
 import { detectImage, MAX_IMAGE_BYTES } from "@/lib/catalog/item-image";
 import { prisma } from "@/lib/core/prisma";
 
@@ -25,6 +25,8 @@ export async function submit(_prev: Result, form: FormData): Promise<Result> {
     const description = String(form.get("description") ?? "").trim();
     const minStockText = String(form.get("minStock") || "0").trim();
     const costText = String(form.get("costPrice") || "0").trim();
+    const taxKind = String(form.get("taxKind") ?? "");
+    const taxCode = String(form.get("taxCode") ?? "").trim();
 
     if (!name) return fail("Nama item wajib diisi.");
     if (name.length > 100) return fail("Nama item maksimal 100 karakter.");
@@ -35,6 +37,10 @@ export async function submit(_prev: Result, form: FormData): Promise<Result> {
       return fail("Stok minimum harus angka 0 atau lebih (maks. 4 desimal).");
     if (!/^\d{1,16}(\.\d{1,2})?$/.test(costText))
       return fail("Harga pokok harus angka 0 atau lebih (maks. 2 desimal).");
+
+    if (taxKind && !Object.hasOwn(TAX_KINDS, taxKind)) return fail("Opsi barang/jasa tidak valid.");
+    if (taxCode && !/^[A-Za-z0-9.-]{1,20}$/.test(taxCode))
+      return fail("Kode referensi pajak maksimal 20 karakter: huruf, angka, titik, atau minus.");
 
     // gambar (opsional): dicek sebelum ada yang disimpan
     const imageFile = form.get("image");
@@ -81,6 +87,8 @@ export async function submit(_prev: Result, form: FormData): Promise<Result> {
       rack: rack || null,
       description: description || null,
       costPrice: costText,
+      taxKind: taxKind || null,
+      taxCode: taxCode || null,
       forSale: form.get("forSale") === "on",
       // hanya barang yang punya stok
       minStock: isGoods ? minStockText : "0",

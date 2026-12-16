@@ -10,6 +10,9 @@ export const TYPE_LABEL: Record<string, string> = {
   NON_INVENTORY: "Non Inventory",
 };
 
+// opsi barang/jasa pada berkas impor faktur Coretax
+export const TAX_KINDS: Record<string, string> = { A: "Barang (A)", B: "Jasa (B)" };
+
 // akun per item; kosong = memakai Setting Perkiraan cabang
 export const ACCOUNT_FIELDS = [
   { field: "inventoryAccountId", label: "Akun persediaan", key: "ITEM_PERS", types: ["GOODS"] },

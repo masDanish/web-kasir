@@ -1,7 +1,7 @@
 import { ActionForm } from "@/components/action-form";
 import { ItemImage } from "@/components/item-image";
 import { prisma } from "@/lib/core/prisma";
-import { ACCOUNT_FIELDS, baseUnitOf, ITEM_TYPES, TYPE_LABEL, type LoadedItem } from "@/lib/catalog/item";
+import { ACCOUNT_FIELDS, baseUnitOf, ITEM_TYPES, TAX_KINDS, TYPE_LABEL, type LoadedItem } from "@/lib/catalog/item";
 import { submit } from "./actions";
 
 export async function ItemForm({ editing }: { editing: LoadedItem | null }) {
@@ -229,6 +229,28 @@ export async function ItemForm({ editing }: { editing: LoadedItem | null }) {
                   </select>
                 </label>
               ))}
+            </div>,
+          )}
+
+          {section(
+            "Data pendukung pajak (opsional)",
+            "Dipakai saat faktur pajak diimpor ke Coretax. Sesuaikan kodenya dengan referensi barang dan jasa dari DJP.",
+            <div className="ipos-form-grid">
+              <label className="ipos-field">
+                Opsi barang/jasa
+                <select name="taxKind" defaultValue={editing?.taxKind ?? ""}>
+                  <option value="">(Belum diisi)</option>
+                  {Object.entries(TAX_KINDS).map(([k, label]) => (
+                    <option key={k} value={k}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="ipos-field">
+                Kode referensi
+                <input name="taxCode" defaultValue={editing?.taxCode ?? ""} maxLength={20} autoComplete="off" />
+              </label>
             </div>,
           )}
         </div>
