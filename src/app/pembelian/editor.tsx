@@ -4,13 +4,15 @@ import Link from "next/link";
 import { EmptyRow } from "@/components/list-parts";
 import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlertCircle, LoaderCircle, Trash2, Truck } from "lucide-react";
+import { AlertCircle, BellRing, LoaderCircle, Trash2, Truck } from "lucide-react";
 import { SerialField, serialNeed } from "@/components/serial-field";
 import type { PurchaseItem, PurchaseUnit } from "@/lib/purchase/purchase-catalog";
 import { isDiscount } from "../kasir/cart-store";
 import { Picker } from "../kasir/picker";
 import { editable, readPrice, readQty, rupiah } from "./input";
 import { ItemSearch } from "./item-search";
+import { LowStockDialog } from "./low-stock-dialog";
+import { PriceDialog } from "./price-dialog";
 
 export type EditorLine = {
   itemId: number;
@@ -31,6 +33,7 @@ export type EditorDoc = {
   warehouseId: number;
   date: string;
   dueDate?: string; // hanya faktur; kosong = menurut lama kredit supplier
+  deliveryDate?: string; // hanya pesanan; boleh kosong
   note: string;
   discount: string;
   otherCost: string;
@@ -65,6 +68,7 @@ export function PurchaseEditor({
   today,
   save,
   history = false,
+  canPrice = false,
 }: {
   id: number | null;
   order?: { id: number; number: string } | null;
@@ -74,12 +78,15 @@ export function PurchaseEditor({
   today: string;
   save: (payload: unknown) => Promise<SaveResult>;
   history?: boolean; // boleh melihat history harga beli
+  canPrice?: boolean; // boleh mengubah harga jual (hak ubah item)
 }) {
   const uid = useId(); // halaman lain bisa masih tersimpan di dokumen, jadi id harus unik
   const router = useRouter();
   const [doc, setDoc] = useState(initial);
   const [rows, setRows] = useState<Row[]>(() => initial.lines.map((l, i) => ({ ...l, key: i })));
   const [picking, setPicking] = useState(false);
+  const [filling, setFilling] = useState(false); // dialog stok minimum
+  const [pricingItem, setPricingItem] = useState<{ id: number; name: string } | null>(null);
   const [quote, setQuote] = useState<{ key: string; data: Quote | null; error: string | null }>({
     key: "",
     data: null,
@@ -108,28 +115,34 @@ export function PurchaseEditor({
     touch();
     setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...p } : r)));
   };
-  const add = (item: PurchaseItem) => {
+  const rowOf = (item: PurchaseItem, qty: string): Row => {
     const unit = item.units.find((u) => u.id === item.defaultUnitId) ?? item.units[0];
-    const key = nextKey.current++;
+    return {
+      key: nextKey.current++,
+      itemId: item.itemId,
+      code: item.code,
+      name: item.name,
+      units: item.units,
+      itemUnitId: unit.id,
+      qty,
+      price: editable(unit.price),
+      discount: "",
+      sourceLineId: null,
+      useSerial: item.useSerial,
+      serials: [],
+    };
+  };
+  const add = (item: PurchaseItem) => {
+    const row = rowOf(item, "1");
     touch();
-    setRows((rs) => [
-      ...rs,
-      {
-        key,
-        itemId: item.itemId,
-        code: item.code,
-        name: item.name,
-        units: item.units,
-        itemUnitId: unit.id,
-        qty: "1",
-        price: editable(unit.price),
-        discount: "",
-        sourceLineId: null,
-        useSerial: item.useSerial,
-        serials: [],
-      },
-    ]);
-    setFocusKey(key);
+    setRows((rs) => [...rs, row]);
+    setFocusKey(row.key);
+  };
+  const fill = (list: { item: PurchaseItem; qty: string }[]) => {
+    const more = list.map((x) => rowOf(x.item, String(Number(x.qty)).replace(".", ",")));
+    touch();
+    setRows((rs) => [...rs, ...more]);
+    setFilling(false);
   };
   const remove = (key: number) => {
     touch();
@@ -240,6 +253,7 @@ export function PurchaseEditor({
         note: doc.note,
         orderId: order?.id ?? null,
         dueDate: doc.dueDate || null,
+        deliveryDate: doc.deliveryDate || null,
       });
       if (!r.ok) return setState({ busy: false, error: r.message });
       setDirty(false);
@@ -315,6 +329,17 @@ export function PurchaseEditor({
                 />
               </label>
             )}
+            {doc.deliveryDate !== undefined && (
+              <label className="ipos-field">
+                <span>Tanggal kirim (boleh kosong)</span>
+                <input
+                  type="date"
+                  value={doc.deliveryDate}
+                  min={doc.date}
+                  onChange={(e) => patch({ deliveryDate: e.target.value })}
+                />
+              </label>
+            )}
             <label className="ipos-field">
               <span>Catatan</span>
               <input value={doc.note} maxLength={200} onChange={(e) => patch({ note: e.target.value })} />
@@ -331,7 +356,14 @@ export function PurchaseEditor({
               barang belum datang.
             </p>
           ) : (
-            <ItemSearch<PurchaseItem> endpoint="/api/pembelian/item" inputRef={searchRef} onPick={add} />
+            <>
+              <ItemSearch<PurchaseItem> endpoint="/api/pembelian/item" inputRef={searchRef} onPick={add} />
+              {!invoice && (
+                <button type="button" className="ipos-btn self-start" onClick={() => setFilling(true)}>
+                  <BellRing size={14} /> Isi dari stok minimum
+                </button>
+              )}
+            </>
           )}
           <div className="ipos-table-wrap ipos-table-scroll">
             <table className="ipos-table ipos-buy-table" aria-label="Barang">
@@ -368,7 +400,7 @@ export function PurchaseEditor({
                               {" "}
                               ·{" "}
                               <a
-                                href={`/pembelian/harga?item=${encodeURIComponent(r.code)}`}
+                                href={`/pembelian/harga?${new URLSearchParams({ item: r.code, ...(doc.supplier && { supplier: doc.supplier.name }) })}`}
                                 target="_blank"
                                 rel="noreferrer"
                                 tabIndex={-1}
@@ -376,6 +408,20 @@ export function PurchaseEditor({
                               >
                                 History harga
                               </a>
+                            </>
+                          )}
+                          {invoice && canPrice && (
+                            <>
+                              {" "}
+                              ·{" "}
+                              <button
+                                type="button"
+                                tabIndex={-1}
+                                className="ipos-link"
+                                onClick={() => setPricingItem({ id: r.itemId, name: r.name })}
+                              >
+                                Ubah harga jual
+                              </button>
                             </>
                           )}
                         </small>
@@ -565,6 +611,16 @@ export function PurchaseEditor({
         </button>
       </div>
 
+      {filling && (
+        <LowStockDialog
+          warehouseId={doc.warehouseId}
+          supplier={doc.supplier}
+          taken={rows.map((r) => r.itemId)}
+          onPick={fill}
+          onClose={() => setFilling(false)}
+        />
+      )}
+      {pricingItem && <PriceDialog item={pricingItem} onClose={() => setPricingItem(null)} />}
       {picking && (
         <Picker
           label="Pilih supplier"

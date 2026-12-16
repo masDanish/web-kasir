@@ -32,6 +32,7 @@ async function Isi({ params }: { params: Params }) {
       today={localDate(new Date(), branch.timezone)}
       save={saveFaktur}
       history={can(user.role.permissions, "pembelian.view")}
+      canPrice={can(user.role.permissions, "item.update")}
       initial={{
         supplier: d.supplier,
         warehouseId: d.warehouseId ?? warehouses[0]?.id ?? 0,

@@ -56,6 +56,7 @@ async function Isi({ searchParams }: { searchParams: SP }) {
     today,
     save: saveFaktur,
     history: can(user.role.permissions, "pembelian.view"),
+    canPrice: can(user.role.permissions, "item.update"),
   };
   if (!order)
     return (

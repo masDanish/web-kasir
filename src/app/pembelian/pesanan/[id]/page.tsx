@@ -81,6 +81,7 @@ async function Isi({ params }: { params: Params }) {
           <Info>
             <Fact label="Supplier">{d.supplier?.name ?? "-"}</Fact>
             <Fact label="Tanggal">{tanggal(d.date, branch.timezone)}</Fact>
+            {d.deliveryDate && <Fact label="Tanggal kirim">{tanggal(d.deliveryDate, branch.timezone)}</Fact>}
             <Fact label="Gudang">{d.warehouse?.name ?? "-"}</Fact>
             <Fact label="Dibuat oleh">{d.user.username}</Fact>
             {d.note && <Fact label="Catatan">{d.note}</Fact>}

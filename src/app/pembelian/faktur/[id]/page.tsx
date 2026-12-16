@@ -3,7 +3,7 @@ import { Fact, Info, Serials } from "@/components/list-parts";
 import { rp, tanggal, waktu } from "@/lib/core/format";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { ArrowLeft, NotebookPen, Pencil, Printer, Undo2, Wallet } from "lucide-react";
+import { ArrowLeft, Barcode, NotebookPen, Pencil, Printer, Undo2, Wallet } from "lucide-react";
 import { ActionForm } from "@/components/action-form";
 import { AppShell } from "@/components/app-shell";
 import { Field, inputClass } from "@/components/field";
@@ -152,6 +152,11 @@ async function Isi({ params }: { params: Params }) {
             <Link href={`/pembelian/faktur/${d.id}/cetak`} className="ipos-btn">
               <Printer size={14} /> Cetak
             </Link>
+            {d.status === "POSTED" && allow("label.view") && (
+              <Link href={`/label?faktur=${d.id}`} className="ipos-btn">
+                <Barcode size={14} /> Cetak barcode
+              </Link>
+            )}
             {draft && (
               <>
                 {allow("pembelian.update") && (

@@ -424,7 +424,9 @@ async function ujiLaporan(d: Data) {
     const r = await listLowStock(prisma, f, hal);
     return `${await countLowStock(prisma, f)} ${r[0]?.short ?? "-"}`;
   };
-  cek("minimum: stok sama dengan batas belum masuk", await rendah(punya), "0 -");
+  cek("minimum: stok sama dengan batas ikut masuk, seperti iPOS", await rendah(punya), "1 0.0000");
+  cek("minimum: stok di atas batas tidak masuk", await rendah(punya.sub("0.5")), "0 -");
+  cek("minimum: tanpa batas tidak masuk", await rendah(punya.mul(0)), "0 -");
   cek("minimum: kurang 1,5", await rendah(punya.add("1.5")), "1 1.5000");
   cek("pencarian % dan _ apa adanya", await rendah(punya.add(1), "%_"), "0 -");
 }

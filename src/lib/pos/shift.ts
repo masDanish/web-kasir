@@ -17,6 +17,7 @@ export const METHOD_LABEL: Record<PayMethod, string> = {
   EMONEY: "E-Money",
   DEPOSIT: "Deposit",
   POINT: "Poin",
+  GIRO: "BG/Cek",
 };
 
 /** Baca uang dari formulir: hanya angka, tanpa pemisah ribuan, maksimal 2 desimal. */

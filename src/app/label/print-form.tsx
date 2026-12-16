@@ -29,13 +29,11 @@ function LabelPage({ size, slots }: { size: LabelSize; slots: Slot[] }) {
 }
 
 /** Pilih barang dan jumlah label, lihat halaman pertamanya, lalu cetak dengan ukuran sebenarnya. */
-export function PrintForm({ sizes, initial }: { sizes: SizeOption[]; initial: LabelHit[] }) {
+export function PrintForm({ sizes, initial }: { sizes: SizeOption[]; initial: Omit<Row, "key">[] }) {
   const searchRef = useRef<HTMLInputElement>(null);
   const nextKey = useRef(initial.length);
   const [sizeKey, setSizeKey] = useState(sizes[0].key);
-  const [rows, setRows] = useState<Row[]>(() =>
-    initial.map((hit, key) => ({ key, hit, unitId: hit.defaultUnitId, qty: "1" })),
-  );
+  const [rows, setRows] = useState<Row[]>(() => initial.map((r, key) => ({ ...r, key })));
   const [start, setStart] = useState("1");
   const [error, setError] = useState<string | null>(null);
   const [job, setJob] = useState<Slot[][] | null>(null);

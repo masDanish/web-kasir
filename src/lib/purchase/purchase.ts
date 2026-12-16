@@ -287,7 +287,7 @@ export async function saveDraft(
     id: number | null;
     clientKey: string;
     input: DraftInput;
-    extra?: (date: Date) => Promise<{ sourceId: number | null; dueDate: Date | null }>;
+    extra?: (date: Date) => Promise<{ sourceId?: number | null; dueDate?: Date | null; deliveryDate?: Date | null }>;
   },
 ): Promise<{ id: number; number: string }> {
   const { branch, userId } = ctx;

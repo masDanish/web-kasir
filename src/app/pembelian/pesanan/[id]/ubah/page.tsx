@@ -34,6 +34,7 @@ async function Isi({ params }: { params: Params }) {
         supplier: d.supplier,
         warehouseId: d.warehouseId ?? warehouses[0]?.id ?? 0,
         date: localDate(d.date, branch.timezone),
+        deliveryDate: d.deliveryDate ? localDate(d.deliveryDate, branch.timezone) : "",
         note: d.note ?? "",
         ...editorTerms(d),
         lines: await editorLines(branch.id, d.lines),

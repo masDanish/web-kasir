@@ -3,13 +3,19 @@ import { Prisma } from "../../generated/prisma/client";
 
 const sql = Prisma.sql;
 type Db = Pick<Prisma.TransactionClient, "$queryRaw">;
-export type StockFilter = { branchId: number; warehouseId: number | null; categoryId: number | null; q: string };
+export type StockFilter = {
+  branchId: number;
+  warehouseId: number | null;
+  categoryId: number | null;
+  supplierId?: number | null;
+  q: string;
+};
 type Page = { skip: number; take: number };
 
 /** Saring item menurut kode, nama, dan jenis. Tanda % dan _ dari pengguna dicari apa adanya. */
 function itemWhere(f: StockFilter) {
   const like = `%${f.q.replace(/[\\%_]/g, "\\$&")}%`;
-  return sql`${f.q ? sql`AND (i."code" ILIKE ${like} OR i."name" ILIKE ${like})` : Prisma.empty} ${f.categoryId ? sql`AND i."categoryId" = ${f.categoryId}` : Prisma.empty}`;
+  return sql`${f.q ? sql`AND (i."code" ILIKE ${like} OR i."name" ILIKE ${like})` : Prisma.empty} ${f.categoryId ? sql`AND i."categoryId" = ${f.categoryId}` : Prisma.empty} ${f.supplierId ? sql`AND i."supplierId" = ${f.supplierId}` : Prisma.empty}`;
 }
 const warehouseWhere = (f: StockFilter) =>
   sql`w."branchId" = ${f.branchId} ${f.warehouseId ? sql`AND w."id" = ${f.warehouseId}` : Prisma.empty}`;
@@ -29,7 +35,7 @@ export type LowStockRow = {
 };
 
 /**
- * Barang aktif yang stoknya di bawah stok minimum (satuan dasar). Barang tanpa batas minimum hanya muncul bila stoknya minus.
+ * Barang aktif yang stoknya di bawah atau tepat di stok minimum (satuan dasar), sama dengan iPOS. Barang tanpa batas minimum hanya muncul bila stoknya minus.
  * Barang dalam perjalanan antar cabang belum bisa dijual, jadi tidak dihitung.
  */
 function lowStockSql(f: StockFilter) {
@@ -39,7 +45,7 @@ function lowStockSql(f: StockFilter) {
       SELECT s."itemId", SUM(s."qty") AS "qty" FROM "StockBalance" s JOIN "Warehouse" w ON w."id" = s."warehouseId"
       WHERE NOT w."isTransit" AND ${warehouseWhere(f)} GROUP BY s."itemId"
     ) b ON b."itemId" = i."id"
-    WHERE i."active" AND i."type" = 'GOODS' AND COALESCE(b."qty", 0) < i."minStock" ${itemWhere(f)}`;
+    WHERE i."active" AND i."type" = 'GOODS' AND (COALESCE(b."qty", 0) < i."minStock" OR (i."minStock" > 0 AND COALESCE(b."qty", 0) = i."minStock")) ${itemWhere(f)}`;
 }
 export async function countLowStock(db: Db, f: StockFilter): Promise<number> {
   return (await db.$queryRaw<{ n: number }[]>`SELECT COUNT(*)::int AS n FROM (${lowStockSql(f)}) x`)[0].n;

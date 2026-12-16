@@ -257,6 +257,16 @@ async function main() {
     "tidak ditemukan",
   );
   await tolak("DP untuk draf", () => dp(po.id, tunai("1000"), "0"), "sudah diposting");
+  const kirim = (deliveryDate: string | null, id: number | null = null) =>
+    tx((t) => saveOrder(t, ctx, { id, clientKey: randomUUID(), input: isi([b1]), deliveryDate }));
+  const tk = await kirim(geser(3));
+  const tglKirim = async () => (await dok(tk.id)).deliveryDate;
+  cek("tanggal kirim boleh sesudah hari ini", localDate((await tglKirim())!, cab.timezone), geser(3));
+  await kirim(null, tk.id);
+  cek("tanggal kirim bisa dikosongkan lagi", await tglKirim(), null);
+  await tolak("tanggal kirim sebelum tanggal pesanan", () => kirim(geser(-1), tk.id), "Tanggal kirim");
+  await tolak("tanggal kirim tidak ada", () => kirim("2026-02-30", tk.id), "Tanggal kirim");
+  await tx((t) => deleteOrder(t, ctx, tk.id));
   const buang = await simpan([b1]);
   await tx((t) => deleteOrder(t, ctx, buang.id));
   cek("hapus draf", await prisma.document.count({ where: { id: buang.id } }), 0);

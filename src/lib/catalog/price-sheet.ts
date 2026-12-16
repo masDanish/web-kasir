@@ -43,31 +43,35 @@ export const sheetWhere = (f: SheetFilter): Prisma.ItemWhereInput => ({
   ...(f.q && { OR: [{ code: like(f.q) }, { name: like(f.q) }, { units: { some: { barcode: like(f.q) } } }] }),
 });
 
+const sheetSelect = {
+  id: true,
+  code: true,
+  name: true,
+  priceMode: true,
+  units: {
+    orderBy: [{ conversion: "asc" }, { id: "asc" }],
+    select: {
+      id: true,
+      conversion: true,
+      cost: true,
+      unit: { select: { name: true } },
+      prices: {
+        orderBy: [{ level: "asc" }, { minQty: "asc" }],
+        select: { level: true, minQty: true, price: true },
+      },
+    },
+  },
+} as const satisfies Prisma.ItemSelect;
+
+export const loadItemSheet = (db: Db, id: number) => db.item.findUnique({ where: { id }, select: sheetSelect });
+
 export const loadSheet = (db: Db, f: SheetFilter, skip: number, take: number) =>
   db.item.findMany({
     where: sheetWhere(f),
     orderBy: [{ name: "asc" }, { id: "asc" }],
     skip,
     take,
-    select: {
-      id: true,
-      code: true,
-      name: true,
-      priceMode: true,
-      units: {
-        orderBy: [{ conversion: "asc" }, { id: "asc" }],
-        select: {
-          id: true,
-          conversion: true,
-          cost: true,
-          unit: { select: { name: true } },
-          prices: {
-            orderBy: [{ level: "asc" }, { minQty: "asc" }],
-            select: { level: true, minQty: true, price: true },
-          },
-        },
-      },
-    },
+    select: sheetSelect,
   });
 type SheetItem = Awaited<ReturnType<typeof loadSheet>>[number];
 

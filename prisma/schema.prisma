@@ -96,6 +96,7 @@ enum PayMethod {
   EMONEY
   DEPOSIT
   POINT
+  GIRO // BG atau cek: mengurangi tagihan saat dicatat, dijurnal saat cair
 }
 
 enum PayDirection {
@@ -166,6 +167,9 @@ model User {
 
   // --- Modul 12 ---
   imports ImportBatch[]
+
+  // --- BG dan cek (2026-12-16) ---
+  clearedPayments Payment[] @relation("PaymentClearedBy")
 }
 
 model Setting {
@@ -309,9 +313,9 @@ model Customer {
 
   // --- Perbandingan iPOS (2026-12-16) ---
   discountType  CustomerDiscountType @default(GROUP_LINE)
-  maxDebtDays   Int          @default(0) // limit hari piutang; 0 = tanpa limit
+  maxDebtDays   Int                  @default(0) // limit hari piutang; 0 = tanpa limit
   coordinatorId Int? // sales koordinator
-  coordinator   Salesperson? @relation("CustomerCoordinator", fields: [coordinatorId], references: [id])
+  coordinator   Salesperson?         @relation("CustomerCoordinator", fields: [coordinatorId], references: [id])
 
   // --- Modul 2 ---
   active          Boolean   @default(true)
@@ -575,7 +579,8 @@ model Document {
   points PointMovement[]
 
   // --- Modul 9 ---
-  externalNo String? // saldo awal hutang dan piutang: nomor faktur lama
+  deliveryDate DateTime? // pesanan: tanggal kirim yang diminta
+  externalNo   String? // saldo awal hutang dan piutang: nomor faktur lama
 
   @@index([branchId, type, date])
   @@index([branchId, voidedAt])
@@ -683,6 +688,11 @@ model Payment {
   reverses   Payment? @relation("PaymentReversal", fields: [reversesId], references: [id])
   reversedBy Payment? @relation("PaymentReversal")
 
+  // --- BG dan cek (2026-12-16) ---
+  clearedAt   DateTime? // GIRO: tanggal cair, saat itulah jurnalnya dibuat; kosong = belum cair
+  clearedById Int?
+  clearedBy   User?     @relation("PaymentClearedBy", fields: [clearedById], references: [id], onDelete: Restrict)
+
   @@index([branchId, date])
   @@index([shiftId])
   @@index([supplierId])
@@ -723,13 +733,13 @@ model CashierShift {
 }
 
 model PointMovement {
-  id         Int      @id @default(autoincrement())
+  id         Int       @id @default(autoincrement())
   customerId Int
   points     Int // + dapat, - tukar
   expiresAt  DateTime? // gerakan masuk: poinnya hangus mulai waktu ini; kosong = tanpa masa berlaku
   refNo      String?
-  date       DateTime @default(now())
-  customer   Customer @relation(fields: [customerId], references: [id])
+  date       DateTime  @default(now())
+  customer   Customer  @relation(fields: [customerId], references: [id])
 
   // --- Modul 10 ---
   type            PointType
