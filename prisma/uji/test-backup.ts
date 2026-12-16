@@ -262,6 +262,7 @@ async function main() {
       const tabel = x.match(/^CREATE TABLE "(\w+)"/)?.[1];
       const indeks = x.match(/^CREATE (?:UNIQUE )?INDEX "(\w+)"/)?.[1];
       const tipe = x.match(/^CREATE TYPE "(\w+)"/)?.[1];
+      if (/^ALTER TYPE "\w+" ADD VALUE IF NOT EXISTS /.test(x)) continue; // nilai enum tidak bisa dibuang, dan aman dipasang lagi
       const ubah = x.match(/^ALTER TABLE "(\w+)" (.+)$/);
       if (tabel) balikan.push(`DROP TABLE ${P.ident(tabel)} CASCADE`);
       else if (indeks) balikan.push(`DROP INDEX IF EXISTS ${P.ident(indeks)}`);

@@ -20,6 +20,12 @@ export const METHOD_LABEL: Record<PayMethod, string> = {
   GIRO: "BG/Cek",
 };
 
+/** Cara bayar dan banknya; BG atau cek yang belum cair diberi tanda. */
+export const methodText = (p: { method: PayMethod; clearedAt: Date | null; bank: { name: string } | null }) =>
+  [METHOD_LABEL[p.method], p.bank?.name, p.method === "GIRO" && !p.clearedAt && "(belum cair)"]
+    .filter(Boolean)
+    .join(" ");
+
 /** Baca uang dari formulir: hanya angka, tanpa pemisah ribuan, maksimal 2 desimal. */
 export function readMoney(raw: unknown, label: string, opts: { allowZero?: boolean } = {}): Dec {
   const text = typeof raw === "string" ? raw.trim() : "";

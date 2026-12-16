@@ -352,7 +352,7 @@ export const lockDocument = (tx: Tx, id: number) => advisoryLock(tx, `doc:${id}`
 
 /** Cara bayar yang dilayani lewat satu bank. DP dan pembelian hanya memakai transfer; faktur penjualan menerima semuanya. */
 export const BANK_METHODS = ["TRANSFER", "DEBIT_CARD", "CREDIT_CARD", "QRIS"] as const;
-export type MoneyMethod = "CASH" | (typeof BANK_METHODS)[number];
+export type MoneyMethod = "CASH" | (typeof BANK_METHODS)[number] | "GIRO"; // GIRO (BG/cek) hanya untuk pelunasan
 export type MoneyInput = { method: MoneyMethod; bankId: number | null; reference: string | null; amount: string };
 
 export function parseMoneyInput(raw: unknown, allowed: readonly MoneyMethod[] = ["CASH", "TRANSFER"]): MoneyInput {

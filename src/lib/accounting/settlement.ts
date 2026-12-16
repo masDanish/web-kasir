@@ -1,5 +1,6 @@
 // Pelunasan hutang dan piutang (Modul 9). Satu pembayaran bisa melunasi banyak faktur di cabang yang sama.
-// Aturan sementara (belum terverifikasi di iPOS): potongan diisi per faktur, satu cara bayar, tanpa giro, dan tanpa kelebihan bayar.
+// Aturan sementara (belum terverifikasi di iPOS): potongan diisi per faktur, satu cara bayar, dan tanpa kelebihan bayar.
+// BG dan cek (GIRO, mengikuti iPOS): sisa tagihan langsung berkurang, tetapi jurnalnya baru dibuat saat cair (clearGiro).
 // Pembatalan = pembayaran berlawanan arah yang menunjuk pelunasan asal, jadi rumus sisa tagihan tidak berubah.
 import { Prisma } from "../../generated/prisma/client";
 import { FinanceError, isId, readAmount, readNote, record, type FinanceCtx } from "./finance";
@@ -46,7 +47,7 @@ const SIDES = {
     refType: "BAYAR_HUTANG",
     debtKey: "BELI_KREDIT",
     discountKey: "HU_POT",
-    methods: ["CASH", "TRANSFER"],
+    methods: ["CASH", "TRANSFER", "GIRO"],
   },
   piutang: {
     label: "Pembayaran piutang",
@@ -58,7 +59,7 @@ const SIDES = {
     refType: "BAYAR_PIUTANG",
     debtKey: "JUAL_KREDIT",
     discountKey: "PI_POT",
-    methods: ["CASH", ...BANK_METHODS],
+    methods: ["CASH", ...BANK_METHODS, "GIRO"],
   },
 } as const satisfies Record<Side, { methods: readonly MoneyMethod[]; [k: string]: unknown }>;
 /** Kode jenis pembayaran di buku besar, untuk mencari jurnalnya. */
@@ -95,6 +96,7 @@ export function parseSettlement(raw: unknown, side: Side): SettlementInput {
   if (new Set(lines.map((l) => l.documentId)).size !== lines.length)
     throw new FinanceError("Ada faktur yang sama dua kali.");
   const money = parseMoneyInput(r.money, SIDES[side].methods);
+  if (money.method === "GIRO" && !money.reference) throw new FinanceError("Isi nomor BG atau cek.");
   const total = lines.reduce((s, l) => s.add(l.amount), zero);
   if (!total.eq(money.amount))
     throw new FinanceError("Jumlah uang tidak sama dengan jumlah semua faktur. Muat ulang halaman.");
@@ -142,6 +144,33 @@ export function openBills(
 }
 
 export type PostedSettlement = { id: number; number: string; amount: Dec; discount: Dec };
+
+/** Baris jurnal satu pelunasan: hutang atau piutang lunas, uang berpindah, dan potongan. */
+async function settlementLines(
+  tx: Tx,
+  branchId: number,
+  side: Side,
+  money: MoneyInput,
+  amount: Dec,
+  discount: Dec,
+): Promise<JournalLineInput[]> {
+  const s = SIDES[side];
+  const account = async <K extends string>(key: K) => (await mappedAccounts(tx, branchId, [key]))[key];
+  const debt = await account(s.debtKey);
+  const cash =
+    side === "hutang"
+      ? await moneyAccount(tx, money, () => account("BELI_TUNAI"))
+      : (await paymentAccounts(tx, branchId, "JUAL", [money]))[0];
+  if (cash === debt)
+    throw new FinanceError("Akun kas atau bank sama dengan akun hutang atau piutang. Perbaiki Setting Perkiraan.");
+  const out = side === "hutang";
+  const lines: JournalLineInput[] = [
+    { accountId: debt, [out ? "debit" : "credit"]: amount.add(discount) },
+    { accountId: cash, [out ? "credit" : "debit"]: amount },
+  ];
+  if (discount.gt(0)) lines.push({ accountId: await account(s.discountKey), [out ? "credit" : "debit"]: discount });
+  return lines;
+}
 
 /** Simpan pelunasan. Aman diulang: kunci klien yang sama mengembalikan pembayaran yang sudah tersimpan. */
 export async function postSettlement(
@@ -204,14 +233,8 @@ export async function postSettlement(
 
   const amount = new D(input.money.amount);
   const discount = lines.reduce((t, l) => t.add(l.discount), zero);
-  const account = async <K extends string>(key: K) => (await mappedAccounts(tx, branch.id, [key]))[key];
-  const debt = await account(s.debtKey);
-  const money =
-    side === "hutang"
-      ? await moneyAccount(tx, input.money, () => account("BELI_TUNAI"))
-      : (await paymentAccounts(tx, branch.id, "JUAL", [input.money]))[0];
-  if (money === debt)
-    throw new FinanceError("Akun kas atau bank sama dengan akun hutang atau piutang. Perbaiki Setting Perkiraan.");
+  // akun diperiksa sekarang juga untuk BG, supaya tidak gagal saat cair
+  const journal = await settlementLines(tx, branch.id, side, input.money, amount, discount);
 
   const number = await nextNumber(tx, branch, s.code, date);
   const payment = await tx.payment.create({
@@ -232,21 +255,79 @@ export async function postSettlement(
     },
     select: { id: true },
   });
-  const out = side === "hutang";
-  const journal: JournalLineInput[] = [
-    { accountId: debt, [out ? "debit" : "credit"]: amount.add(discount) },
-    { accountId: money, [out ? "credit" : "debit"]: amount },
-  ];
-  if (discount.gt(0)) journal.push({ accountId: await account(s.discountKey), [out ? "credit" : "debit"]: discount });
+  if (input.money.method !== "GIRO")
+    await postJournal(tx, {
+      branch,
+      date,
+      refType: s.refType,
+      refNo: number,
+      note: `${s.label} ${number}`,
+      lines: journal,
+    });
+  return { id: payment.id, number, amount, discount };
+}
+
+/** Kunci semua faktur sebuah pelunasan, lalu baca isinya. Ditolak bila sudah dibatalkan. */
+async function lockSettlement(tx: Tx, branchId: number, side: Side, id: number) {
+  const s = SIDES[side];
+  const where = {
+    id,
+    branchId,
+    direction: s.direction,
+    clientKey: { not: null },
+    reversesId: null,
+    [s.partyKey]: { not: null },
+  } as const;
+  const found = await tx.payment.findFirst({
+    where,
+    select: { allocations: { select: { documentId: true }, orderBy: { documentId: "asc" } } },
+  });
+  if (!found) throw new FinanceError("Pembayaran tidak ditemukan.");
+  for (const a of found.allocations) await lockDocument(tx, a.documentId);
+  // dibaca setelah kunci didapat
+  const head = await tx.payment.findUniqueOrThrow({
+    where: { id },
+    include: { allocations: { orderBy: { documentId: "asc" } }, reversedBy: { select: { id: true } } },
+  });
+  if (head.reversedBy) throw new FinanceError("Pembayaran ini sudah dibatalkan.");
+  return head;
+}
+
+/** BG atau cek sudah cair: saat inilah hutang atau piutang dan bank dijurnal, bertanggal cair. */
+export async function clearGiro(
+  tx: Tx,
+  ctx: FinanceCtx,
+  side: Side,
+  id: number,
+  day: string,
+): Promise<{ number: string }> {
+  const { branch, userId } = ctx;
+  const s = SIDES[side];
+  const head = await lockSettlement(tx, branch.id, side, id);
+  if (head.method !== "GIRO") throw new FinanceError("Pembayaran ini bukan BG atau cek.");
+  if (head.clearedAt) throw new FinanceError(`BG/Cek ${head.reference} sudah ditandai cair.`);
+  const date = documentDate(day, branch.timezone);
+  if (localDate(date, branch.timezone) < localDate(head.date, branch.timezone))
+    throw new FinanceError("Tanggal cair tidak boleh sebelum tanggal pembayaran.");
+  await assertPeriodOpen(tx, branch, date);
+  const discount = head.allocations.reduce((t, a) => t.add(a.discount), zero);
+  const money: MoneyInput = {
+    method: "GIRO",
+    amount: head.amount.toFixed(2),
+    bankId: head.bankId,
+    reference: head.reference,
+  };
+  const lines = await settlementLines(tx, branch.id, side, money, head.amount, discount);
+  await tx.payment.update({ where: { id }, data: { clearedAt: date, clearedById: userId } });
   await postJournal(tx, {
     branch,
     date,
     refType: s.refType,
-    refNo: number,
-    note: `${s.label} ${number}`,
-    lines: journal,
+    refNo: head.number,
+    note: `${s.label} ${head.number}, BG/Cek ${head.reference} cair`,
+    lines,
   });
-  return { id: payment.id, number, amount, discount };
+  return { number: head.number };
 }
 
 /** Batalkan pelunasan: uang kembali, tagihan muncul lagi, dan jurnal dibalik. */
@@ -259,21 +340,10 @@ export async function voidSettlement(
 ): Promise<{ number: string }> {
   const { branch, userId } = ctx;
   const s = SIDES[side];
-  const where = {
-    id,
-    branchId: branch.id,
-    direction: s.direction,
-    clientKey: { not: null },
-    reversesId: null,
-    [s.partyKey]: { not: null },
-  } as const;
-  const head = await tx.payment.findFirst({ where, include: { allocations: { orderBy: { documentId: "asc" } } } });
-  if (!head) throw new FinanceError("Pembayaran tidak ditemukan.");
-  for (const a of head.allocations) await lockDocument(tx, a.documentId);
-  // dibaca setelah kunci didapat
-  if (await tx.payment.findUnique({ where: { reversesId: id }, select: { id: true } }))
-    throw new FinanceError("Pembayaran ini sudah dibatalkan.");
-  await assertVoidable(tx, branch, head.date);
+  const head = await lockSettlement(tx, branch.id, side, id);
+  const waiting = head.method === "GIRO" && head.clearedAt === null; // belum cair = belum ada jurnal
+  // BG yang ditolak bank boleh dibatalkan walau bulan pencatatannya sudah ditutup, karena buku besarnya tidak berubah
+  if (!waiting) await assertVoidable(tx, branch, head.clearedAt ?? head.date);
   if (side === "piutang") await advisoryLock(tx, `kredit:${head.customerId}`); // piutang muncul lagi, jadi limit kredit ikut berubah
   const date = new Date();
   await tx.payment.create({
@@ -291,17 +361,20 @@ export async function voidSettlement(
       branchId: branch.id,
       userId,
       reversesId: id,
+      clearedAt: head.clearedAt && date,
+      clearedById: head.clearedAt && userId,
       allocations: {
         create: head.allocations.map((a) => ({ documentId: a.documentId, amount: a.amount, discount: a.discount })),
       },
     },
   });
-  await reverseJournal(tx, {
-    branch,
-    date,
-    refType: s.refType,
-    refNo: head.number,
-    note: `Batal ${head.number}: ${reason}`,
-  });
+  if (!waiting)
+    await reverseJournal(tx, {
+      branch,
+      date,
+      refType: s.refType,
+      refNo: head.number,
+      note: `Batal ${head.number}: ${reason}`,
+    });
   return { number: head.number };
 }

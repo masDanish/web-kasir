@@ -26,6 +26,7 @@ import { voidSalesInvoice } from "../../src/lib/sales/sales-invoice";
 import { loadSold, postSalesReturn, quoteSalesReturn, voidSalesReturn } from "../../src/lib/sales/sales-return";
 import {
   openBills,
+  clearGiro,
   parseSettlement,
   postSettlement,
   voidSettlement,
@@ -131,7 +132,11 @@ async function main() {
         clientKey: randomUUID(),
         partyId: pihak(side),
         date: hariIni,
-        money: acak() < 0.5 ? { method: "CASH", amount } : { method: "TRANSFER", bankId: d.bank, amount },
+        money: pilih([
+          { method: "CASH", amount },
+          { method: "TRANSFER", bankId: d.bank, amount },
+          { method: "GIRO", bankId: d.bank, amount, reference: "BG acak" },
+        ]),
         lines,
       };
       const simpan = () => tx((t) => postSettlement(t, c.ctx, side, parseSettlement(raw, side)));
@@ -146,6 +151,15 @@ async function main() {
         }),
       );
       await tx((t) => voidSettlement(t, c.ctx, x.supplierId ? "hutang" : "piutang", x.id, "acak"));
+    },
+    cairGiro: async (c) => {
+      const x = ambil(
+        await prisma.payment.findMany({
+          where: { branchId: c.ctx.branch.id, method: "GIRO", clearedAt: null, reversesId: null, reversedBy: null },
+          orderBy: { id: "asc" },
+        }),
+      );
+      await tx((t) => clearGiro(t, c.ctx, x.supplierId ? "hutang" : "piutang", x.id, hariIni));
     },
     batalBeli: async (c) => {
       const x = ambil(await dok(c, "PURCHASE"));
@@ -254,6 +268,8 @@ async function main() {
     "bayar",
     "batalBayar",
     "batalBayar",
+    "cairGiro",
+    "cairGiro",
     "batalBeli",
     "batalJual",
     "batalSaldoAwal",
@@ -262,6 +278,7 @@ async function main() {
     "returJual",
     "returJual",
     "batalReturBeli",
+    "batalReturJual",
     "batalReturJual",
     "kas",
     "kas",
@@ -316,7 +333,22 @@ async function main() {
         ).map((x) => ({ number: x.number, ...payableFrom(x, arah) }));
         for (const x of sisa) if (x.balance.isNegative()) masalah.push(`${x.number} sisa minus ${x.balance}`);
         const jumlah = sisa.reduce((t, x) => t.add(x.balance), new D(0));
-        sama(side, jumlah, (await besar([c.akun[key]])).mul(side === "hutang" ? -1 : 1));
+        // BG yang belum cair sudah mengurangi sisa tagihan, tetapi belum masuk buku besar
+        const tunggu = (
+          await prisma.payment.findMany({
+            where: {
+              branchId,
+              method: "GIRO",
+              clearedAt: null,
+              reversesId: null,
+              reversedBy: null,
+              direction: arah,
+            },
+            include: { allocations: true },
+          })
+        ).flatMap((x) => x.allocations);
+        const belum = tunggu.reduce((t, a) => t.add(a.amount).add(a.discount), new D(0));
+        sama(side, jumlah.add(belum), (await besar([c.akun[key]])).mul(side === "hutang" ? -1 : 1));
         sama(
           `daftar tagihan ${side}`,
           (await openBills(prisma, side, { branchId, take: 10_000 })).reduce((t, x) => t.add(x.balance), new D(0)),
@@ -324,7 +356,7 @@ async function main() {
         );
         const potongan = await prisma.$queryRaw<
           { v: Prisma.Decimal | null }[]
-        >`SELECT SUM(CASE WHEN p."direction"::text = ${arah} THEN a."discount" ELSE -a."discount" END) v FROM "PaymentAllocation" a JOIN "Payment" p ON p."id" = a."paymentId" WHERE p."branchId" = ${branchId} AND p.${side === "hutang" ? Prisma.sql`"supplierId"` : Prisma.sql`"customerId"`} IS NOT NULL`;
+        >`SELECT SUM(CASE WHEN p."direction"::text = ${arah} THEN a."discount" ELSE -a."discount" END) v FROM "PaymentAllocation" a JOIN "Payment" p ON p."id" = a."paymentId" WHERE p."branchId" = ${branchId} AND (p."method" <> 'GIRO' OR p."clearedAt" IS NOT NULL) AND p.${side === "hutang" ? Prisma.sql`"supplierId"` : Prisma.sql`"customerId"`} IS NOT NULL`;
         sama(
           `potongan ${side}`,
           new D(potongan[0].v ?? 0),
@@ -333,7 +365,11 @@ async function main() {
         if (side === "piutang") piutangSemua = piutangSemua.add(jumlah);
       }
       // uang: pembayaran + kas + saldo awal = saldo semua akun kas dan bank
-      const bayar = await prisma.payment.groupBy({ by: ["direction"], where: { branchId }, _sum: { amount: true } });
+      const bayar = await prisma.payment.groupBy({
+        by: ["direction"],
+        where: { branchId, NOT: { method: "GIRO", clearedAt: null } },
+        _sum: { amount: true },
+      });
       const kas = await prisma.cashTransaction.groupBy({
         by: ["type"],
         where: { branchId, status: "POSTED" },

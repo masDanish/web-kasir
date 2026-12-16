@@ -48,6 +48,12 @@ const partyWhere = (s: Side, v: string): Sql =>
         AND (p."code" = ${v} OR NOT EXISTS (SELECT 1 FROM ${s.partySql.table} q WHERE q."code" = ${v}))`
     : none;
 
+/**
+ * Saat sebuah pembayaran masuk buku besar. BG dan cek baru dihitung saat cair, supaya laporan sama dengan akun hutang dan piutang;
+ * yang belum cair (kosong) tidak pernah lolos perbandingan tanggal.
+ */
+const PAID_AT = sql`(CASE WHEN y."method" = 'GIRO' THEN y."clearedAt" ELSE y."date" END)`;
+
 /** Tagihan yang belum lunas pada akhir hari ctx.to menurut zona waktu cabangnya. */
 function openBillsAt(d: Debt, ctx: ReportCtx): Sql {
   const { values: v } = ctx;
@@ -60,7 +66,7 @@ function openBillsAt(d: Debt, ctx: ReportCtx): Sql {
         p."id" AS "partyId", p."code", p."name" AS "party", d."total", ${ctx.to}::date - ${local(sql`d."dueDate"`)} AS "days",
         d."total"
           - COALESCE((SELECT SUM(CASE WHEN y."direction" = ${s.forward}::"PayDirection" THEN a."amount" + a."discount" ELSE -a."amount" - a."discount" END)
-              FROM "PaymentAllocation" a JOIN "Payment" y ON y."id" = a."paymentId" WHERE a."documentId" = d."id" AND y."date" < b."until"), 0)
+              FROM "PaymentAllocation" a JOIN "Payment" y ON y."id" = a."paymentId" WHERE a."documentId" = d."id" AND ${PAID_AT} < b."until"), 0)
           - COALESCE((SELECT SUM(u."amount") FROM "DepositUsage" u WHERE u."invoiceDocumentId" = d."id"), 0)
           - COALESCE((SELECT SUM(o."amount") FROM "ReturnOffset" o JOIN "Document" r ON r."id" = o."returnDocumentId"
               WHERE o."targetDocumentId" = d."id" AND r."status" <> 'DRAFT' AND r."date" < b."until" AND (r."voidedAt" IS NULL OR r."voidedAt" >= b."until")), 0)
@@ -106,7 +112,7 @@ function debtEvents(d: Debt, ctx: ReportCtx): Sql {
       SELECT 'P' || y."id" || ':' || d."id", ${common}, 2, d."id", d."type", COALESCE(y."reversesId", y."id"), y."number",
         CASE WHEN e."sign" = -1 THEN 'Batal pembayaran' ELSE 'Pembayaran' END, y."note", 0, e."sign" * a."amount", e."sign" * a."discount", 0
       FROM ${branchTable(ctx)} JOIN "Payment" y ON y."branchId" = b."id"
-        CROSS JOIN LATERAL (SELECT CASE WHEN y."direction" = ${s.forward}::"PayDirection" THEN 1 ELSE -1 END AS "sign", y."date" AS "at") e
+        CROSS JOIN LATERAL (SELECT CASE WHEN y."direction" = ${s.forward}::"PayDirection" THEN 1 ELSE -1 END AS "sign", ${PAID_AT} AS "at") e
         JOIN "PaymentAllocation" a ON a."paymentId" = y."id" JOIN "Document" d ON d."id" = a."documentId" ${from(sql`d`)}
         AND NOT starts_with(y."number", d."number" || '-')
     ) x WHERE x."bill" <> 0 OR x."paid" <> 0 OR x."cut" <> 0 OR x."back" <> 0`;
@@ -149,17 +155,22 @@ const money = (field: string, header: string): SqlColumn => ({
   sum: true,
 });
 const note = (d: Debt) =>
-  `Posisi pada akhir hari yang dipilih: pembayaran, potongan, retur, dan pembatalan sesudah tanggal itu belum dihitung. DP yang belum dipakai di faktur tidak mengurangi ${d.slug}. Jurnal manual ke akun ${d.slug} tidak termasuk.`;
+  `Posisi pada akhir hari yang dipilih: pembayaran, potongan, retur, dan pembatalan sesudah tanggal itu belum dihitung. DP yang belum dipakai di faktur tidak mengurangi ${d.slug}. BG dan cek yang belum cair masih dihitung sebagai ${d.slug}. Jurnal manual ke akun ${d.slug} tidak termasuk.`;
 
 const noteEvents = (d: Debt) =>
-  `Faktur dihitung sebesar bagian yang dihutang saat diposting, tanpa yang langsung dibayar atau dipotong DP. Pembatalan mengurangi kolomnya di tanggal batal. Jurnal manual ke akun ${d.slug} tidak termasuk.`;
+  `Faktur dihitung sebesar bagian yang dihutang saat diposting, tanpa yang langsung dibayar atau dipotong DP. Pembatalan mengurangi kolomnya di tanggal batal. BG dan cek dihitung pada tanggal cairnya. Jurnal manual ke akun ${d.slug} tidak termasuk.`;
 const payFilter = (d: Debt): Filter => ({
   type: "select",
   name: "cara",
   label: "Cara bayar",
   all: "Semua cara bayar",
   options: (
-    ["CASH", "TRANSFER", ...(d.slug === "piutang" ? (["QRIS", "DEBIT_CARD", "CREDIT_CARD"] as const) : [])] as const
+    [
+      "CASH",
+      "TRANSFER",
+      ...(d.slug === "piutang" ? (["QRIS", "DEBIT_CARD", "CREDIT_CARD"] as const) : []),
+      "GIRO",
+    ] as const
   ).map((m) => ({ value: m, label: METHOD_LABEL[m] })),
 });
 
@@ -319,17 +330,17 @@ function reports(d: Debt): ReportDef[] {
         { field: "reference", header: "Referensi" },
         { field: "note", header: "Keterangan" },
       ],
-      note: `Menurut tanggal pembayarannya; pembatalan menjadi baris minus di tanggal batalnya. Yang dibayar langsung saat faktur dibuat dan DP tidak termasuk, adanya di Laporan ${d.slug === "hutang" ? "Pembelian" : "Penjualan"}.`,
+      note: `Menurut tanggal pembayarannya, BG dan cek menurut tanggal cairnya; pembatalan menjadi baris minus di tanggal batalnya. Yang dibayar langsung saat faktur dibuat dan DP tidak termasuk, adanya di Laporan ${d.slug === "hutang" ? "Pembelian" : "Penjualan"}.`,
       extra: [...EXTRA, "settlementId"],
       order: sql`t."at", t."docId"`,
       row: (r, ctx) => settleRow(d, r, ctx),
       query: ({ values: v, ...ctx }) => sql`
-        SELECT y."id"::text AS "id", y."id" AS "docId", y."branchId", 'PAYMENT' AS "type", e."sign", y."date" AS "at", COALESCE(y."reversesId", y."id") AS "settlementId",
-          y."number", ${localText(sql`y."date"`)} AS "day", b."name" AS "branch", p."name" AS "party", ${methodLabel} AS "method", k."name" AS "bank",
+        SELECT y."id"::text AS "id", y."id" AS "docId", y."branchId", 'PAYMENT' AS "type", e."sign", ${PAID_AT} AS "at", COALESCE(y."reversesId", y."id") AS "settlementId",
+          y."number", ${localText(PAID_AT)} AS "day", b."name" AS "branch", p."name" AS "party", ${methodLabel} AS "method", k."name" AS "bank",
           f."first" || CASE WHEN f."n" > 1 THEN ' dan ' || (f."n" - 1) || ' faktur lain' ELSE '' END AS "bills",
           e."sign" * f."amount" AS "amount", e."sign" * f."cut" AS "cut", e."sign" * (f."amount" + f."cut") AS "total", y."reference",
           CASE WHEN y."reversesId" IS NULL THEN y."note" ELSE 'Batal: ' || COALESCE(y."note", '-') END AS "note"
-        FROM ${branchTable(ctx)} JOIN "Payment" y ON y."branchId" = b."id" AND y."date" >= b."from" AND y."date" < b."until"
+        FROM ${branchTable(ctx)} JOIN "Payment" y ON y."branchId" = b."id" AND ${PAID_AT} >= b."from" AND ${PAID_AT} < b."until"
           CROSS JOIN LATERAL (SELECT CASE WHEN y."direction" = ${s.forward}::"PayDirection" THEN 1 ELSE -1 END AS "sign") e
           CROSS JOIN LATERAL (
             SELECT COUNT(*) AS "n", SUM(a."amount") AS "amount", SUM(a."discount") AS "cut", (array_agg(d."number" ORDER BY d."id"))[1] AS "first",

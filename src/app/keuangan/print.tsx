@@ -8,7 +8,7 @@ import { requirePermission } from "@/lib/core/auth";
 import { rp, tanggal } from "@/lib/core/format";
 import { prisma } from "@/lib/core/prisma";
 import { readCompany } from "@/lib/pos/receipt";
-import { METHOD_LABEL } from "@/lib/pos/shift";
+import { methodText } from "@/lib/pos/shift";
 import { pageId } from "../pembelian/editor-data";
 import { CASH_PAGE } from "./cash-kinds";
 import { SETTLE } from "./sides";
@@ -160,7 +160,7 @@ export async function SettlementPrint({
           side === "hutang" ? "Dibayar kepada" : "Diterima dari",
           <Party key="p" name={party?.name} lines={[party?.address, party?.city, party?.phone]} />,
         ],
-        ["Cara bayar", [METHOD_LABEL[p.method], p.bank?.name].filter(Boolean).join(" ")],
+        ["Cara bayar", methodText(p)],
         ["Referensi", p.reference],
       ]}
     >

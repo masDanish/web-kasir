@@ -16,7 +16,7 @@ import { prisma } from "@/lib/core/prisma";
 import { customerReceivable, oldReceivable, receivableOf } from "@/lib/sales/receivable";
 import { previewSalesDraft } from "@/lib/sales/sales";
 import { salesDepositOf } from "@/lib/sales/sales-order";
-import { METHOD_LABEL } from "@/lib/pos/shift";
+import { methodText } from "@/lib/pos/shift";
 import { DocTotals } from "../../../pembelian/doc-totals";
 import { pageId } from "../../../pembelian/editor-data";
 import { batalFaktur, hapusFaktur } from "../actions";
@@ -297,7 +297,7 @@ async function Isi({ params }: { params: Params }) {
                         </td>
                         <td>{waktu(p.date, branch.timezone)}</td>
                         <td>{p.direction === "IN" ? "Pembayaran" : "Uang kembali"}</td>
-                        <td>{[METHOD_LABEL[p.method], p.bank?.name].filter(Boolean).join(" ")}</td>
+                        <td>{methodText(p)}</td>
                         <td>{p.reference ?? "-"}</td>
                         <td>{p.user.username}</td>
                         <td className="num">{rp(amount)}</td>

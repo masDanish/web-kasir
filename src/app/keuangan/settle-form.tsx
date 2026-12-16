@@ -78,6 +78,7 @@ export function SettleForm({
     if (problem) return fail(problem);
     if (used.length === 0) return fail("Isi jumlah bayar minimal satu faktur.");
     if (total === 0) return fail("Jumlah bayar harus lebih dari 0.");
+    if (doc.method === "GIRO" && !doc.reference.trim()) return fail("Isi nomor BG atau cek.");
     void submit({
       side,
       partyId: party.id,
@@ -235,7 +236,7 @@ export function SettleForm({
                   </select>
                 </label>
                 <label className="ipos-field">
-                  <span>Referensi</span>
+                  <span>{doc.method === "GIRO" ? "Nomor BG/cek *" : "Referensi"}</span>
                   <input
                     value={doc.reference}
                     maxLength={60}
@@ -250,6 +251,11 @@ export function SettleForm({
               <input value={doc.note} maxLength={200} onChange={(e) => setDoc({ ...doc, note: e.target.value })} />
             </label>
           </div>
+          {doc.method === "GIRO" && (
+            <p className="ipos-muted">
+              Sisa {t.debt} langsung berkurang. Jurnalnya baru dibuat setelah BG/cek ditandai cair.
+            </p>
+          )}
           <dl className="ipos-buy-total" aria-live="polite">
             <div className="ipos-buy-grand">
               <dt>{t.paid}</dt>

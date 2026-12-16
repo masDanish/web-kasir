@@ -16,9 +16,10 @@ import { localDate } from "@/lib/core/dates";
 import { first, pageInfo, readParams } from "@/lib/core/paging";
 import { prisma } from "@/lib/core/prisma";
 import { MAX_BILLS, openBills, settlementRef, type Side } from "@/lib/accounting/settlement";
-import { METHOD_LABEL } from "@/lib/pos/shift";
+import { methodText } from "@/lib/pos/shift";
 import { pageId } from "../pembelian/editor-data";
 import { batalPelunasan } from "./actions";
+import { ClearForm } from "./giro";
 import { DocStatus } from "./parts";
 import { PartySelect } from "./party-select";
 import { SettleForm } from "./settle-form";
@@ -121,7 +122,7 @@ export async function SettlementList({ side, searchParams }: { side: Side; searc
                   <td>{p.number}</td>
                   <td>{tanggal(p.date, branch.timezone)}</td>
                   <td>{(p.supplier ?? p.customer)?.name}</td>
-                  <td>{[METHOD_LABEL[p.method], p.bank?.name].filter(Boolean).join(" ")}</td>
+                  <td>{methodText(p)}</td>
                   <td className="num">{p.allocations.length}</td>
                   <td className="num">{rp(p.amount)}</td>
                   <td className="num">{rp(p.allocations.reduce((s, a) => s.add(a.discount), zero))}</td>
@@ -266,8 +267,9 @@ export async function SettlementDetail({ side, params }: { side: Side; params: P
           <Info>
             <Fact label={t.party}>{(p.supplier ?? p.customer)?.name}</Fact>
             <Fact label="Tanggal">{tanggal(p.date, branch.timezone)}</Fact>
-            <Fact label="Cara bayar">{[METHOD_LABEL[p.method], p.bank?.name].filter(Boolean).join(" ")}</Fact>
+            <Fact label="Cara bayar">{methodText(p)}</Fact>
             {p.reference && <Fact label="Referensi">{p.reference}</Fact>}
+            {p.clearedAt && <Fact label="Tanggal cair">{tanggal(p.clearedAt, branch.timezone)}</Fact>}
             <Fact label="Dicatat oleh">{p.user.username}</Fact>
             {p.note && <Fact label="Catatan">{p.note}</Fact>}
           </Info>
@@ -337,11 +339,28 @@ export async function SettlementDetail({ side, params }: { side: Side; params: P
           </div>
         </div>
       </section>
+      {p.method === "GIRO" && !p.clearedAt && !p.reversedBy && allow(`${t.menu}.update`) && (
+        <section className="ipos-card max-w-3xl">
+          <div className="ipos-card-title">BG/Cek belum cair</div>
+          <div className="ipos-card-body flex flex-col gap-4">
+            <p>Tandai saat bank sudah mencairkannya. Jurnal dibuat bertanggal cair.</p>
+            <ClearForm
+              id={p.id}
+              side={side}
+              min={localDate(p.date, branch.timezone)}
+              today={localDate(new Date(), branch.timezone)}
+            />
+          </div>
+        </section>
+      )}
       {!p.reversedBy && allow(`${t.menu}.delete`) && (
         <section className="ipos-card max-w-3xl">
           <div className="ipos-card-title">Batalkan pembayaran</div>
           <div className="ipos-card-body flex flex-col gap-4">
-            <p>Sisa {t.debt} semua faktur di atas muncul lagi dan jurnal dibalik bertanggal hari ini.</p>
+            <p>
+              Sisa {t.debt} semua faktur di atas muncul lagi
+              {p.method === "GIRO" && !p.clearedAt ? "." : " dan jurnal dibalik bertanggal hari ini."}
+            </p>
             <ActionForm action={batalPelunasan} label="Batalkan pembayaran">
               <input type="hidden" name="id" value={p.id} />
               <input type="hidden" name="side" value={side} />
@@ -351,7 +370,7 @@ export async function SettlementDetail({ side, params }: { side: Side; params: P
               <label className="flex items-center gap-2">
                 <input type="checkbox" required />
                 <span>
-                  Uang <b>{rp(p.amount)}</b> sudah dikembalikan.
+                  {p.method === "GIRO" && !p.clearedAt ? "BG/Cek" : "Uang"} <b>{rp(p.amount)}</b> sudah dikembalikan.
                 </span>
               </label>
             </ActionForm>

@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import type { Result } from "@/components/action-form";
 import { readVoidReason } from "@/lib/purchase/purchase";
-import { parseSettlement, postSettlement, voidSettlement, type Side } from "@/lib/accounting/settlement";
+import { clearGiro, parseSettlement, postSettlement, voidSettlement, type Side } from "@/lib/accounting/settlement";
 import type { SaveResult } from "../pembelian/editor";
 import { readId, toResult } from "../pembelian/run";
 import { runFinance } from "./run";
@@ -34,6 +34,17 @@ export async function batalPelunasan(_prev: Result, form: FormData): Promise<Res
   const res = await runFinance(`${SETTLE[side].menu}.delete`, async (tx, ctx) => {
     const p = await voidSettlement(tx, ctx, side, readId(form.get("id")), readVoidReason(form.get("reason")));
     return { message: `${SETTLE[side].title} ${p.number} dibatalkan.` };
+  });
+  if (res.ok) refresh();
+  return toResult(res);
+}
+
+export async function cairkanGiro(_prev: Result, form: FormData): Promise<Result> {
+  const side = readSide(form.get("side"));
+  if (!side) return UNKNOWN;
+  const res = await runFinance(`${SETTLE[side].menu}.update`, async (tx, ctx) => {
+    const p = await clearGiro(tx, ctx, side, readId(form.get("id")), String(form.get("date") ?? ""));
+    return { message: `BG/Cek ${p.number} ditandai cair dan dijurnal.` };
   });
   if (res.ok) refresh();
   return toResult(res);

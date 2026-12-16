@@ -8,6 +8,7 @@ import { postReturn } from "../../src/lib/purchase/purchase-return";
 import { customerReceivable, receivableOf } from "../../src/lib/sales/receivable";
 import { voidSalesInvoice } from "../../src/lib/sales/sales-invoice";
 import {
+  clearGiro,
   openBills,
   parseSettlement,
   postSettlement,
@@ -15,6 +16,7 @@ import {
   type Side,
 } from "../../src/lib/accounting/settlement";
 import { beli, jual, siapkanKeuangan } from "./uji-keuangan-data";
+import { konteks, tagihanTidakCocok } from "./periksa-laporan";
 import { bersihkan, cek, hitung, saldo, tolak, tx } from "./uji-stok-data";
 
 const P = "UJI10L";
@@ -190,6 +192,58 @@ async function main() {
       `${rb.offset} ${rb.refund} ${await hutang(f3.id)}`,
       "3000 2000 0.00",
     );
+
+    // BG dan cek: sisa langsung berkurang, jurnal baru ada saat cair
+    const f4 = await beli(d, c, "20000");
+    const bg = (no: string | null, amount: string) => ({ method: "GIRO", bankId: d.bank, amount, reference: no });
+    const cair = (side: Side, id: number, hari = hariIni, k = c) => tx((t) => clearGiro(t, k.ctx, side, id, hari));
+    const bank = async () => (await saldo(A, d.rekening)).toString();
+    const laporan = async () => (await tagihanTidakCocok(await konteks([A], hariIni, hariIni))).join("; ");
+    await tolak(
+      "BG tanpa nomor",
+      () => bayar("hutang", isi("hutang", [[f4.id, "1"]], { money: bg("", "1.00") })),
+      "nomor BG",
+    );
+    const [hutangAwal, bankAwal] = [await akun("BELI_KREDIT"), await bank()];
+    const g1 = await bayar("hutang", isi("hutang", [[f4.id, "12000", "500"]], { money: bg("BG-1", "12000.00") }));
+    cek("BG dicatat: sisa langsung berkurang", await hutang(f4.id), "7500.00");
+    cek("BG belum cair: tanpa jurnal", `${await akun("BELI_KREDIT")} ${await bank()}`, `${hutangAwal} ${bankAwal}`);
+    cek("laporan hutang = buku besar saat BG belum cair", await laporan(), "");
+    await tolak("cair sebelum tanggal bayar", () => cair("hutang", g1.id, kemarin), "sebelum tanggal pembayaran");
+    await tolak("cair di cabang lain", () => cair("hutang", g1.id, hariIni, d.B), "tidak ditemukan");
+    await tolak("cair dari sisi piutang", () => cair("piutang", g1.id), "tidak ditemukan");
+    await tolak("bukan BG", () => cair("hutang", p1.id), "bukan BG");
+    const dobel = await Promise.allSettled([1, 2].map(() => cair("hutang", g1.id)));
+    cek("cair ditekan dua kali: satu yang berlaku", dobel.filter((x) => x.status === "fulfilled").length, 1);
+    cek(
+      "BG cair: hutang dan bank dijurnal",
+      `${Number(await akun("BELI_KREDIT")) - Number(hutangAwal)} ${Number(await bank()) - Number(bankAwal)}`,
+      "12500 -12000",
+    );
+    cek("laporan hutang = buku besar sesudah cair", await laporan(), "");
+    await batal("hutang", g1.id);
+    cek(
+      "BG cair dibatalkan: kembali seperti semula",
+      `${await hutang(f4.id)} ${await akun("BELI_KREDIT")} ${await bank()}`,
+      `20000.00 ${hutangAwal} ${bankAwal}`,
+    );
+    const g2 = await bayar("hutang", isi("hutang", [[f4.id, "20000"]], { money: bg("BG-2", "20000.00") }));
+    const jurnalAwal = await prisma.journal.count({ where: { branchId: A } });
+    await batal("hutang", g2.id);
+    cek(
+      "BG ditolak bank: sisa muncul lagi tanpa jurnal",
+      `${await hutang(f4.id)} ${(await prisma.journal.count({ where: { branchId: A } })) - jurnalAwal}`,
+      "20000.00 0",
+    );
+    await tolak("BG batal tidak bisa cair", () => cair("hutang", g2.id), "sudah dibatalkan");
+    cek("laporan hutang = buku besar sesudah BG batal", await laporan(), "");
+    const j4 = await jual(d, c, "15000");
+    const g3 = await bayar("piutang", isi("piutang", [[j4.id, "15000"]], { money: bg("CEK-9", "15000.00") }));
+    cek("cek dari pelanggan: piutang 0, buku besar belum", `${await piutang(j4.id)} ${await laporan()}`, "0.00 ");
+    await cair("piutang", g3.id);
+    cek("cek pelanggan cair", await laporan(), "");
+    await batal("piutang", g3.id);
+    await tx((t) => voidSalesInvoice(t, d.jualCtx(c), j4.id, "uji"));
 
     // batas cabang, pihak, tanggal, isian
     const b1 = await beli(d, d.B, "9000");

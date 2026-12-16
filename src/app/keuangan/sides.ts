@@ -16,6 +16,7 @@ export const SETTLE = {
     methods: [
       ["CASH", "Tunai"],
       ["TRANSFER", "Transfer bank"],
+      ["GIRO", "BG/Cek"],
     ],
   },
   piutang: {
@@ -35,6 +36,7 @@ export const SETTLE = {
       ["QRIS", "QRIS"],
       ["DEBIT_CARD", "Kartu debit"],
       ["CREDIT_CARD", "Kartu kredit"],
+      ["GIRO", "BG/Cek"],
     ],
   },
 } as const satisfies Record<Side, object>;
