@@ -4,6 +4,9 @@ import { DEBT_REPORTS } from "./debt";
 import { PURCHASE_REPORTS, SALES_REPORTS } from "./documents";
 import { LEDGER_REPORTS } from "./ledger";
 import { MASTER_REPORTS } from "./master";
+import { purchasePerItem } from "./purchase-items";
+import { SALES_CHART_REPORTS } from "./sales-charts";
+import { SALES_GROUP_REPORTS } from "./sales-groups";
 import { SALES_MONEY_REPORTS } from "./sales-money";
 import { SALES_SUMMARY_REPORTS } from "./sales-summary";
 import { STATEMENT_REPORTS } from "./statements";
@@ -22,17 +25,23 @@ export const REPORT_GROUPS: ReportGroup[] = [
   {
     slug: "pembelian",
     title: "Laporan Pembelian",
-    description: "Pesanan, faktur, dan retur pembelian.",
+    description: "Pesanan, faktur, dan retur pembelian, serta rekap per item.",
     permission: "lappembelian.view",
-    reports: PURCHASE_REPORTS,
+    reports: [...PURCHASE_REPORTS, purchasePerItem],
   },
   {
     slug: "penjualan",
     title: "Laporan Penjualan",
     description:
-      "Pesanan, nota kasir, faktur, dan retur penjualan, rekap per item dan per supplier, komisi sales, serta pembayaran kartu.",
+      "Pesanan, nota kasir, faktur, dan retur penjualan, rekap per item, supplier, dan wilayah, laba kotor, grafik, poin, komisi sales, serta pembayaran kartu.",
     permission: "lappenjualan.view",
-    reports: [...SALES_REPORTS, ...SALES_SUMMARY_REPORTS, ...SALES_MONEY_REPORTS],
+    reports: [
+      ...SALES_REPORTS,
+      ...SALES_SUMMARY_REPORTS,
+      ...SALES_GROUP_REPORTS,
+      ...SALES_CHART_REPORTS,
+      ...SALES_MONEY_REPORTS,
+    ],
   },
   {
     slug: "hutang-piutang",
@@ -44,7 +53,7 @@ export const REPORT_GROUPS: ReportGroup[] = [
   {
     slug: "persediaan",
     title: "Laporan Persediaan",
-    description: "Item masuk, item keluar, transfer gudang, mutasi stok, dan nomor seri.",
+    description: "Item masuk, item keluar, opname, transfer gudang, mutasi stok, dan nomor seri.",
     permission: "lappersediaan.view",
     reports: [...STOCK_DOC_REPORTS, ...SERIAL_REPORTS],
   },

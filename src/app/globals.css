@@ -975,3 +975,36 @@ tr.report-row-minus td { font-style: italic; }
 .ipos-swatch:has(input:focus-visible) { outline: 2px solid var(--ring); outline-offset: 2px; }
 .ipos-field[hidden] { display: none; }
 .ipos-commission-input { width: 112px; min-height: 28px; padding: 3px 8px; border: 1px solid var(--input); border-radius: var(--radius-sm); background: var(--surface); text-align: right; font-size: 12px; }
+
+/* Grafik laporan: satu deret, satu warna; angkanya juga ada di tabel di bawahnya */
+.ipos-chart { margin: 0; padding: 14px 16px 12px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); break-inside: avoid; }
+.ipos-chart i { background: var(--primary); print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.ipos-chart-title { margin-bottom: 12px; color: var(--text-secondary); font-size: 12.5px; font-weight: 600; }
+.ipos-chart-bars { display: grid; gap: 7px; margin: 0; padding: 0; list-style: none; }
+.ipos-chart-bars li { display: grid; grid-template-columns: minmax(90px, 220px) 1fr; align-items: center; gap: 12px; font-size: 12.5px; }
+.ipos-chart-name { overflow: hidden; color: var(--text); text-overflow: ellipsis; white-space: nowrap; }
+.ipos-chart-track { display: flex; align-items: center; gap: 8px; min-width: 0; padding-right: 110px; }
+.ipos-chart-track i { flex: none; height: 16px; min-width: 2px; border-radius: 0 4px 4px 0; }
+.ipos-chart-track b { margin-right: -110px; color: var(--text); font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ipos-chart-bars li:hover i { background: var(--primary-hover); }
+.ipos-chart-plot { position: relative; height: 220px; margin: 18px 6px 26px 62px; }
+.ipos-chart-tick { position: absolute; left: 0; right: 0; border-top: 1px solid var(--border-soft); }
+.ipos-chart-tick[data-zero] { border-top-color: var(--border-control); }
+.ipos-chart-tick small { position: absolute; right: calc(100% + 8px); top: -8px; color: var(--text-muted); font-size: 11px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ipos-chart-slot { position: absolute; top: 0; bottom: 0; }
+.ipos-chart-slot i { position: absolute; left: 50%; width: min(24px, max(calc(100% - 2px), 1px)); transform: translateX(-50%); border-radius: 4px 4px 0 0; }
+.ipos-chart-slot i[data-minus] { border-radius: 0 0 4px 4px; }
+.ipos-chart-slot > b { position: absolute; left: 50%; transform: translate(-50%, -3px); color: var(--text); font-size: 11px; font-weight: 600; white-space: nowrap; }
+.ipos-chart-slot > small { position: absolute; left: 50%; top: calc(100% + 7px); transform: translateX(-50%); color: var(--text-muted); font-size: 11px; white-space: nowrap; }
+.ipos-chart-slot > em { display: none; position: absolute; z-index: 2; top: 8px; padding: 7px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); box-shadow: 0 4px 14px rgba(0, 0, 0, .12); color: var(--text-secondary); font-size: 12px; font-style: normal; white-space: nowrap; pointer-events: none; }
+.ipos-chart-slot[data-side="right"] > em { left: calc(100% + 4px); }
+.ipos-chart-slot[data-side="left"] > em { right: calc(100% + 4px); }
+.ipos-chart-slot > em strong { display: block; color: var(--text); font-size: 13px; }
+.ipos-chart-slot:hover { background: var(--surface-hover); }
+.ipos-chart-slot:hover > em { display: block; }
+.ipos-chart-slot:hover > i { background: var(--primary-hover); }
+@media (max-width: 640px) {
+  .ipos-chart-bars li { grid-template-columns: 1fr; gap: 3px; }
+  .ipos-chart-slot > small { font-size: 10px; }
+  .ipos-chart-slot:nth-of-type(even) > small { display: none; }
+}

@@ -88,10 +88,19 @@ export const contains = (v: string, ...columns: Sql[]) =>
         " OR ",
       )})`
     : none;
+export const NONE = "tanpa";
+/** Wilayah pelanggan (p); wilayah induk mencakup semua sub wilayahnya. */
+export const regionWhere = (v: string | undefined) =>
+  v === NONE
+    ? sql`AND p."regionId" IS NULL`
+    : v
+      ? sql`AND p."regionId" IN (SELECT r."id" FROM "Region" r WHERE r."id" = ${Number(v)} OR r."parentId" = ${Number(v)})`
+      : none;
 const docWhere = (v: Record<string, string>) => sql`
   ${contains(v.nomor, sql`d."number"`)} ${contains(v.pihak, sql`p."code"`, sql`p."name"`)}
   ${v.gudang ? sql`AND d."warehouseId" = ${Number(v.gudang)}` : none}
   ${v.macam ? sql`AND d."type" = ${v.macam}::"DocType"` : none}
+  ${regionWhere(v.wilayah)}
   ${v.pembuat ? sql`AND d."userId" = ${Number(v.pembuat)}` : none}
   ${v.sales ? sql`AND EXISTS (SELECT 1 FROM "DocumentSales" ds WHERE ds."documentId" = d."id" AND ds."salespersonId" = ${Number(v.sales)})` : none}`;
 const itemWhere = (v: Record<string, string>) => sql`
@@ -457,6 +466,24 @@ export const salespersonFilter: Filter = {
       await db.salesperson.findMany({ select: { id: true, name: true }, orderBy: [{ name: "asc" }, { id: "asc" }] })
     ).map((x) => ({ value: String(x.id), label: x.name })),
 };
+/** Wilayah dulu, lalu sub wilayahnya. */
+export const regionFilter: Filter = {
+  type: "select",
+  name: "wilayah",
+  label: "Wilayah",
+  all: "Semua wilayah",
+  options: async (db) => {
+    const rows = await db.region.findMany({
+      select: { id: true, name: true, parent: { select: { name: true } } },
+      orderBy: [{ name: "asc" }, { id: "asc" }],
+    });
+    const list = rows.map((r) => ({
+      value: String(r.id),
+      label: r.parent ? `${r.parent.name} / ${r.name}` : r.name,
+    }));
+    return [{ value: NONE, label: "Tanpa wilayah" }, ...list.sort((a, b) => a.label.localeCompare(b.label, "id"))];
+  },
+};
 /** Pengguna yang pernah menjual di cabang itu, termasuk yang aksesnya sudah dicabut. */
 const cashierFilter: Filter = {
   type: "select",
@@ -474,7 +501,7 @@ const cashierFilter: Filter = {
       })
     ).map((u) => ({ value: String(u.id), label: u.username })),
 };
-export const SALE_FILTERS = [saleKindFilter, salespersonFilter, cashierFilter];
+export const SALE_FILTERS = [saleKindFilter, salespersonFilter, regionFilter, cashierFilter];
 
 export const SALES_REPORTS: ReportDef[] = [
   orderReport(

@@ -2,6 +2,8 @@
 import { commissionText } from "../sales/commission";
 import { Prisma } from "../../generated/prisma/client";
 import { baseUnitOf, TYPE_LABEL } from "../catalog/item";
+import { likeText } from "./context";
+import { sqlReport } from "./sql-report";
 import type { Db, Filter, Option, ReportDef } from "./types";
 
 const like = (v: string) => ({ contains: v, mode: "insensitive" as const });
@@ -316,4 +318,57 @@ const salespeople: ReportDef = {
     })),
 };
 
-export const MASTER_REPORTS = [items, suppliers, customers, salespeople];
+const priceKindFilter: Filter = {
+  type: "select",
+  name: "harga",
+  label: "Harga",
+  all: "Semua harga",
+  options: [
+    { value: "level", label: "Hanya level harga 2 ke atas" },
+    { value: "jumlah", label: "Hanya harga menurut jumlah" },
+    { value: "satuan", label: "Hanya satuan selain satuan dasar" },
+  ],
+};
+const PRICE_WHERE: Record<string, Prisma.Sql> = {
+  level: Prisma.sql`AND p."level" > 1`,
+  jumlah: Prisma.sql`AND p."minQty" > 1`,
+  satuan: Prisma.sql`AND iu."conversion" <> 1`,
+};
+const prices = sqlReport({
+  slug: "harga",
+  title: "Laporan Barang Multi Harga",
+  description: "Semua harga jual tiap barang: menurut satuan, level harga, dan batas jumlah.",
+  time: "none",
+  branch: false,
+  unit: "harga",
+  filters: [search("Kode, nama, atau barcode"), categoryFilter, brandFilter, priceKindFilter, STATUS],
+  columns: [
+    { field: "code", header: "Kode" },
+    { field: "name", header: "Nama" },
+    { field: "category", header: "Jenis" },
+    { field: "unit", header: "Satuan" },
+    { field: "conversion", header: "Isi", kind: "qty" },
+    { field: "level", header: "Level", kind: "qty" },
+    { field: "minQty", header: "Mulai jumlah", kind: "qty" },
+    { field: "cost", header: "Harga pokok (Rp)", kind: "money" },
+    { field: "price", header: "Harga jual (Rp)", kind: "money" },
+    { field: "markup", header: "Markup (%)", kind: "qty" },
+  ],
+  note: "Harga pokok adalah harga pokok master dikali isi satuannya. Markup dihitung dari harga pokok itu.",
+  extra: ["itemId"],
+  order: Prisma.sql`t."name", t."itemId", t."conversion", t."level", t."minQty", t."id"`,
+  row: (r, ctx) => ({ href: ctx.can("item.update") ? `/item/${r.itemId}/ubah` : undefined }),
+  query: ({ values: v }) => {
+    const q = likeText(v.q);
+    const n = (column: Prisma.Sql, value: string) =>
+      value ? Prisma.sql`AND ${column} = ${Number(value)}` : Prisma.empty;
+    return Prisma.sql`
+      SELECT p."id", i."id" AS "itemId", i."code", i."name", c."name" AS "category", u."name" AS "unit", iu."conversion", p."level", p."minQty", p."price",
+        ROUND(i."costPrice" * iu."conversion", 2) AS "cost", ROUND((p."price" / NULLIF(i."costPrice" * iu."conversion", 0) - 1) * 100, 2) AS "markup"
+      FROM "ItemPrice" p JOIN "ItemUnit" iu ON iu."id" = p."itemUnitId" JOIN "Unit" u ON u."id" = iu."unitId" JOIN "Item" i ON i."id" = iu."itemId" LEFT JOIN "Category" c ON c."id" = i."categoryId"
+      WHERE (i."code" ILIKE ${q} OR i."name" ILIKE ${q} OR iu."barcode" ILIKE ${q}) ${n(Prisma.sql`i."categoryId"`, v.jenis)} ${n(Prisma.sql`i."brandId"`, v.merek)}
+        ${v.status ? Prisma.sql`AND i."active" = ${v.status === "aktif"}` : Prisma.empty} ${PRICE_WHERE[v.harga] ?? Prisma.empty}`;
+  },
+});
+
+export const MASTER_REPORTS = [items, prices, suppliers, customers, salespeople];

@@ -5,6 +5,7 @@ import { EmptyRow } from "@/components/list-parts";
 import { Pager } from "@/components/pager";
 import { PrintButton } from "@/components/print-button";
 import { reportCss } from "@/components/report";
+import { ReportChart } from "@/components/report-chart";
 import { waktu } from "@/lib/core/format";
 import { prisma } from "@/lib/core/prisma";
 import { readCompany } from "@/lib/pos/receipt";
@@ -138,6 +139,11 @@ export async function ReportView({
             Dicetak: {waktu(new Date(), stamp.timezone)} oleh {stamp.username}
           </div>
         </header>
+        {result.chart && (
+          <div className="mb-4">
+            <ReportChart chart={result.chart} />
+          </div>
+        )}
         <ReportTable def={def} result={result} print />
         <p className="mt-2 text-sm">
           {count}.
@@ -227,6 +233,7 @@ export async function ReportView({
             <span className="ipos-table-count">{count}</span>
           </div>
         </form>
+        {result.chart && <ReportChart chart={result.chart} />}
         <div className="ipos-table-wrap ipos-table-scroll">
           <ReportTable def={def} result={result} print={false} />
         </div>

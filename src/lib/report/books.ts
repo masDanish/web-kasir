@@ -186,7 +186,42 @@ const journal = sqlReport({
       }`,
 });
 
+/** Seharusnya selalu kosong, karena postJournal menolak jurnal yang tidak seimbang. Gunanya membuktikan data tidak diubah di luar aplikasi. */
+const unbalanced = sqlReport({
+  slug: "jurnal-tidak-seimbang",
+  title: "Analisa Jurnal Tidak Seimbang",
+  description: "Jurnal yang jumlah debit dan kreditnya berbeda. Seharusnya selalu kosong.",
+  time: "period",
+  branch: true,
+  unit: "jurnal",
+  filters: [],
+  columns: [
+    { field: "number", header: "Nomor jurnal" },
+    { field: "day", header: "Tanggal", kind: "date" },
+    BRANCH,
+    { field: "refType", header: "Jenis", label: journalLabel },
+    { field: "refNo", header: "Nomor transaksi" },
+    { field: "debit", header: "Debit (Rp)", kind: "money", sum: true },
+    { field: "credit", header: "Kredit (Rp)", kind: "money", sum: true },
+    { field: "diff", header: "Selisih (Rp)", kind: "money", sum: true },
+    NOTE,
+  ],
+  note: "Aplikasi menolak menyimpan jurnal yang tidak seimbang, jadi bila ada isinya berarti data pernah diubah di luar aplikasi.",
+  extra: ["branchId"],
+  order: sql`t."at", t."id"`,
+  row: (r, ctx) => ({
+    href: Number(r.branchId) === ctx.active.id && ctx.can("jurnal.view") ? `/jurnal/${r.id}` : undefined,
+  }),
+  query: (ctx) => sql`
+    SELECT j."id", j."branchId", j."date" AS "at", b."name" AS "branch", j."number", ${localText(sql`j."date"`)} AS "day", j."refType", j."refNo", j."note",
+      s."debit", s."credit", s."debit" - s."credit" AS "diff"
+    FROM ${branchTable(ctx)} JOIN "Journal" j ON j."branchId" = b."id" AND j."date" >= b."from" AND j."date" < b."until"
+      CROSS JOIN LATERAL (SELECT COALESCE(SUM(l."debit"), 0) AS "debit", COALESCE(SUM(l."credit"), 0) AS "credit" FROM "JournalLine" l WHERE l."journalId" = j."id") s
+    WHERE s."debit" <> s."credit"`,
+});
+
 export const BOOK_REPORTS: ReportDef[] = [
+  unbalanced,
   accounts,
   cash({
     type: "IN",

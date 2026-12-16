@@ -68,6 +68,50 @@ const profitLoss = sqlReport({
   },
 });
 
+/** Laba rugi bulan berjalan di samping jumlahnya sejak Januari, keduanya sampai tanggal yang dipilih. */
+const yearToDate = sqlReport({
+  slug: "laba-rugi-ytd",
+  title: "Laba Rugi Sejak Awal Tahun",
+  description: "Laba rugi bulan berjalan dan jumlahnya sejak Januari, berdampingan.",
+  time: "date",
+  branch: true,
+  filters: [],
+  columns: [
+    { field: "account", header: "Perkiraan" },
+    { field: "code", header: "Kode" },
+    { field: "month", header: "Bulan ini (Rp)", kind: "money" },
+    { field: "amount", header: "Sejak 1 Januari (Rp)", kind: "money" },
+  ],
+  note: "Bulan ini dihitung dari tanggal 1 sampai tanggal yang dipilih. Jurnal tutup tahun tidak ikut dihitung. Klik perkiraannya untuk melihat buku besar sejak 1 Januari.",
+  extra: ["sub"],
+  order: SECTION_ORDER,
+  row: sectionRow(yearStart),
+  query: (ctx) => {
+    const since = (day: string) => ({
+      branches: ctx.branches.map((b) => ({ ...b, from: startOfLocalDay(day, b.timezone)! })),
+    });
+    const sums = (day: string) => accountSums(since(day), true);
+    const total = (column: Sql, types: Sql) =>
+      sql`COALESCE((SELECT SUM(CASE s."section" WHEN 'REVENUE' THEN ${column} ELSE -${column} END) FROM s WHERE s."section" IN ${types}), 0)`;
+    const line = (ord: number, id: string, title: string, types: Sql) =>
+      sql`UNION ALL SELECT ${ord}::int, 3, ${id}::text, NULL, ${title}::text, ${total(sql`s."month"`, types)}, ${total(sql`s."amount"`, types)}`;
+    const groups = sql`(VALUES ('REVENUE', 'Pendapatan', 10), ('COGS', 'HPP', 20), ('EXPENSE', 'Beban', 30)) AS v("key", "title", "ord")`;
+    return sql`
+      WITH s AS (
+        SELECT a."code", a."name" AS "account", a."type"::text AS "section", ${normalSign(sql`a."type"`)} * (y."debit" - y."credit") AS "amount",
+          ${normalSign(sql`a."type"`)} * COALESCE(m."debit" - m."credit", 0) AS "month"
+        FROM (${sums(yearStart(ctx))}) y LEFT JOIN (${sums(`${ctx.to.slice(0, 8)}01`)}) m ON m."accountId" = y."accountId"
+          JOIN "Account" a ON a."id" = y."accountId" WHERE a."type" IN ${PROFIT}
+      )
+      SELECT v."ord", 0 AS "sub", v."key" || '0' AS "id", NULL::text AS "code", v."title" AS "account", NULL::numeric AS "month", NULL::numeric AS "amount" FROM ${groups}
+      UNION ALL SELECT v."ord", 1, 'A' || s."code", s."code", s."account", s."month", s."amount" FROM s JOIN ${groups} ON v."key" = s."section" WHERE s."amount" <> 0 OR s."month" <> 0
+      UNION ALL SELECT v."ord", 2, v."key" || '2', NULL, 'Jumlah ' || CASE v."key" WHEN 'COGS' THEN 'HPP' ELSE lower(v."title") END,
+        COALESCE((SELECT SUM(s."month") FROM s WHERE s."section" = v."key"), 0), COALESCE((SELECT SUM(s."amount") FROM s WHERE s."section" = v."key"), 0) FROM ${groups}
+      ${line(25, "KOTOR", "Laba (rugi) kotor", sql`('REVENUE', 'COGS')`)}
+      ${line(99, "BERSIH", "Laba (rugi) bersih", PROFIT)}`;
+  },
+});
+
 const balanceSheet = sqlReport({
   slug: "neraca",
   title: "Neraca",
@@ -154,4 +198,4 @@ const worksheet = sqlReport({
   },
 });
 
-export const STATEMENT_REPORTS: ReportDef[] = [worksheet, profitLoss, balanceSheet];
+export const STATEMENT_REPORTS: ReportDef[] = [worksheet, profitLoss, yearToDate, balanceSheet];

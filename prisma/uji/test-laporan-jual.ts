@@ -6,7 +6,7 @@ import { Prisma } from "../../src/generated/prisma/client";
 import { prisma } from "../../src/lib/core/prisma";
 import { startOfLocalDay } from "../../src/lib/core/dates";
 import { parseSettlement, postSettlement, voidSettlement } from "../../src/lib/accounting/settlement";
-import { adjustPoints } from "../../src/lib/points/points";
+import { adjustPoints, pointBalance } from "../../src/lib/points/points";
 import { parseSale, postSale } from "../../src/lib/pos/pos-sale";
 import { voidSale } from "../../src/lib/pos/pos-void";
 import { openShift } from "../../src/lib/pos/shift";
@@ -248,6 +248,39 @@ async function main() {
   );
   cek("urut nama", (await rekap("per-item", awalLalu, akhirLalu, { urut: "nama" })).replace(/[/][^,]*/g, ""), "A, B");
 
+  // wilayah pelanggan: induk > anak; semua penjualan milik satu pelanggan
+  const induk = await prisma.region.create({ data: { name: `${P}-induk` } });
+  const anak = await prisma.region.create({ data: { name: `${P}-anak`, parentId: induk.id } });
+  await prisma.customer.update({ where: { id: d.pelanggan }, data: { regionId: anak.id } });
+  const WIL = "/75500/14050/61450/14000/47450/77.22";
+  cek("per wilayah: induk", await rekap("per-wilayah", awalLalu, ini), `induk/-/3${WIL}`);
+  cek("per sub wilayah", await rekap("per-wilayah", awalLalu, ini, { tingkat: "sub" }), `induk/anak/3${WIL}`);
+  cek(
+    "wilayah induk memuat subnya",
+    await rekap("per-wilayah", awalLalu, ini, { wilayah: String(induk.id) }),
+    `induk/-/3${WIL}`,
+  );
+  cek("tanpa wilayah", await rekap("per-wilayah", awalLalu, ini, { wilayah: "tanpa" }), "");
+  cek("penjualan disaring wilayah", await saring({ wilayah: String(anak.id) }), 7);
+  // item terbaik: A 17 - 3 pcs; B batal
+  cek("item terbaik", await rekap("grafik-item", awalLalu, ini), "A/14/61450");
+  const bulan = await lapor("penjualan", "grafik-bulanan", { ...(await kini()), values: { tahun: ini.slice(0, 4) } });
+  cek("grafik bulanan: 12 bulan", `${bulan.n} ${bulan.baris[0].Bulan}`, `12 Januari ${ini.slice(0, 4)}`);
+  const jam = await lapor("penjualan", "grafik-kedatangan", {
+    ...(await konteks([branch.id], kemarin, kemarin)),
+    values: {},
+  });
+  cek(
+    "kedatangan pukul 23",
+    jam.baris
+      .filter((b) => b["Jumlah nota"] !== "0")
+      .map((b) => `${b.Waktu}=${b["Jumlah nota"]}`)
+      .join(),
+    `23.00=1`,
+  );
+  const poinLap = await lapor("penjualan", "poin-pelanggan", await konteks([branch.id], awalLalu, ini));
+  cek("poin: sisa = saldo", Number(poinLap.baris[0]["Sisa poin sekarang"]), await pointBalance(prisma, d.pelanggan));
+
   // 2% dari total akhir: 45.955 (40.500 + pajak 4.455 + biaya 1.000), 20.000, 15.000; retur 10.000 dan 4.495,5; nota batal nol
   cek("komisi", await rekap("komisi", awalLalu, ini), "Sales uji/3/75500/14050/61450/1619.1/289.91/1329.19");
   cek("komisi: bulan lalu", await rekap("komisi", awalLalu, akhirLalu), "Sales uji/1/40500/0/40500/919.1/0/919.1");
@@ -353,6 +386,9 @@ async function main() {
 async function hapus() {
   await prisma.documentSales.deleteMany({ where: { document: { branch: { code: { startsWith: P } } } } });
   await prisma.salesperson.deleteMany({ where: { code: { startsWith: P } } });
+  await prisma.customer.updateMany({ where: { code: { startsWith: P } }, data: { regionId: null } });
+  await prisma.region.deleteMany({ where: { name: { startsWith: P }, parentId: { not: null } } });
+  await prisma.region.deleteMany({ where: { name: { startsWith: P } } });
   await bersihkan(P);
 }
 

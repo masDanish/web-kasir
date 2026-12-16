@@ -159,6 +159,15 @@ async function main() {
   cek("barang per supplier", await jalan("barang", { q: P, supplier: `${P}-S` }), "1: A");
   cek("barang aktif", await jalan("barang", { q: P, status: "aktif" }), "2: B,C");
   cek("pilihan asing diabaikan", await jalan("barang", { q: P, status: "x", jenis: "999999999" }), "3: A,B,C");
+  const harga = async (raw: RawParams) =>
+    (await runReport(user, A, findReport("master", "harga")!.def, { q: P, ...raw }, "screen")).summary.n;
+  const nHarga = await prisma.itemPrice.count({ where: { itemUnit: { item: { code: { startsWith: P } } } } });
+  cek("multi harga: semua", await harga({}), nHarga);
+  cek(
+    "multi harga: level 2 ke atas",
+    await harga({ harga: "level" }),
+    await prisma.itemPrice.count({ where: { level: { gt: 1 }, itemUnit: { item: { code: { startsWith: P } } } } }),
+  );
   cek("supplier", await jalan("supplier", { q: P }), "1: S");
   cek(
     "pelanggan di wilayah dan semua subnya",

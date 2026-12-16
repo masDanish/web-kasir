@@ -12,12 +12,16 @@ import {
   EXTRA,
   numberFilter,
   partyFilter,
+  NONE,
+  regionFilter,
+  regionWhere,
+  salespersonFilter,
   SELL,
   type Side,
 } from "./documents";
 import { methodLabel } from "./sales-money";
 import { sqlReport, type SqlColumn } from "./sql-report";
-import type { Filter, ReportCtx, ReportDef, Row } from "./types";
+import type { Db, Filter, Option, ReportCtx, ReportDef, Row } from "./types";
 
 const sql = Prisma.sql;
 const none = Prisma.empty;
@@ -54,8 +58,26 @@ const partyWhere = (s: Side, v: string): Sql =>
  */
 const PAID_AT = sql`(CASE WHEN y."method" = 'GIRO' THEN y."clearedAt" ELSE y."date" END)`;
 
-/** Tagihan yang belum lunas pada akhir hari ctx.to menurut zona waktu cabangnya. */
-function openBillsAt(d: Debt, ctx: ReportCtx): Sql {
+/** Sales pertama di faktur, seperti laporan piutang per sales di iPOS. */
+const FIRST_SALES = sql`(SELECT ds."salespersonId" FROM "DocumentSales" ds WHERE ds."documentId" = d."id" ORDER BY ds."position" LIMIT 1)`;
+const salesWhere = (v: string | undefined) =>
+  v === NONE ? sql`AND ${FIRST_SALES} IS NULL` : v ? sql`AND ${FIRST_SALES} = ${Number(v)}` : none;
+const firstSalesFilter: Filter = {
+  type: "select",
+  name: "sales",
+  label: "Sales pertama",
+  all: "Semua sales",
+  options: async (db, branches) => [
+    { value: NONE, label: "Tanpa sales" },
+    ...(await (salespersonFilter as { options: (d: Db, b: typeof branches) => Promise<Option[]> }).options(
+      db,
+      branches,
+    )),
+  ],
+};
+
+/** Tagihan yang belum lunas (atau menurut `only`) pada akhir hari ctx.to menurut zona waktu cabangnya. */
+function openBillsAt(d: Debt, ctx: ReportCtx, only: Sql = sql`x."left" <> 0`): Sql {
   const { values: v } = ctx;
   const s = d.side;
   const local = (c: Sql) => sql`(${c} AT TIME ZONE 'UTC' AT TIME ZONE b."tz")::date`;
@@ -63,7 +85,7 @@ function openBillsAt(d: Debt, ctx: ReportCtx): Sql {
     SELECT x.*, x."total" - x."left" AS "settled", GREATEST(x."days", 0) AS "late" FROM (
       SELECT d."id"::text AS "id", d."id" AS "docId", d."branchId", d."type", 1 AS "sign", d."date" AS "at", d."dueDate" AS "due", b."name" AS "branch",
         d."number", d."externalNo", ${localText(sql`d."date"`)} AS "day", ${localText(sql`d."dueDate"`)} AS "dueDay",
-        p."id" AS "partyId", p."code", p."name" AS "party", d."total", ${ctx.to}::date - ${local(sql`d."dueDate"`)} AS "days",
+        p."id" AS "partyId", p."code", p."name" AS "party", ${s === SELL ? sql`p."regionId", ${FIRST_SALES}` : sql`NULL::int AS "regionId", NULL::int`} AS "salesId", d."date" >= b."from" AS "now", d."total", ${ctx.to}::date - ${local(sql`d."dueDate"`)} AS "days",
         d."total"
           - COALESCE((SELECT SUM(CASE WHEN y."direction" = ${s.forward}::"PayDirection" THEN a."amount" + a."discount" ELSE -a."amount" - a."discount" END)
               FROM "PaymentAllocation" a JOIN "Payment" y ON y."id" = a."paymentId" WHERE a."documentId" = d."id" AND ${PAID_AT} < b."until"), 0)
@@ -75,7 +97,8 @@ function openBillsAt(d: Debt, ctx: ReportCtx): Sql {
       WHERE d."type" = ANY(${d.types}::"DocType"[]) AND d."status" <> 'DRAFT' AND d."date" < b."until"
         AND (d."voidedAt" IS NULL OR d."voidedAt" >= b."until")
         ${contains(v.nomor ?? "", sql`d."number"`, sql`d."externalNo"`)} ${partyWhere(s, v.pihak)}
-    ) x WHERE x."left" <> 0
+        ${s === SELL ? sql`${regionWhere(v.wilayah)} ${salesWhere(v.sales)}` : none}
+    ) x WHERE ${only}
       ${v.tempo === "lewat" ? sql`AND x."days" > 0` : v.tempo === "belum" ? sql`AND COALESCE(x."days", 0) <= 0` : none}`;
 }
 
@@ -183,6 +206,58 @@ const AGES: [field: string, header: string, where: Sql][] = [
   ["a4", "Lebih dari 90 hari", sql`x."days" > 90`],
 ];
 
+/** Piutang beredar dikelompokkan menurut sales pertama di faktur, atau menurut wilayah pelanggan. */
+function receivableBy(group: "sales" | "wilayah"): ReportDef {
+  const d = RECEIVABLE;
+  const sales = group === "sales";
+  return sqlReport({
+    slug: `piutang-per-${group}`,
+    title: sales ? "Laporan Piutang per Sales" : "Laporan Piutang per Wilayah",
+    description: sales
+      ? "Sisa piutang menurut sales pertama di fakturnya, dengan bagian yang sudah lewat jatuh tempo."
+      : "Sisa piutang menurut wilayah pelanggan, dengan bagian yang sudah lewat jatuh tempo.",
+    time: "date",
+    branch: true,
+    unit: sales ? "sales" : "wilayah",
+    filters: [partyFilter(d.side), dueFilter, sales ? regionFilter : firstSalesFilter],
+    columns: [
+      { field: "name", header: sales ? "Sales" : "Wilayah" },
+      { field: "sub", header: sales ? "Kode" : "Sub wilayah" },
+      { field: "parties", header: "Jumlah pelanggan", kind: "qty" },
+      { field: "bills", header: "Jumlah faktur", kind: "qty", sum: true },
+      money("ok", "Belum jatuh tempo"),
+      money("over", "Lewat jatuh tempo"),
+      money("left", "Total piutang"),
+    ],
+    note: `${note(d)} ${sales ? "Faktur dengan beberapa sales dihitung untuk sales pertamanya." : "Wilayah menurut data pelanggan saat ini."} Klik namanya untuk melihat fakturnya.`,
+    extra: ["key"],
+    order: sql`t."key" IS NULL, t."name", t."sub" NULLS FIRST, t."id"`,
+    row: (r, ctx) => ({
+      href: `/laporan/hutang-piutang/piutang-beredar?${new URLSearchParams({
+        ...Object.fromEntries(Object.entries(ctx.values).filter(([, v]) => v)),
+        sampai: ctx.to,
+        cabang: ctx.branches.length > 1 ? "semua" : String(ctx.branches[0]?.id ?? ""),
+        [group]: String(r.key ?? NONE),
+      })}`,
+    }),
+    query: (ctx) => sql`
+      SELECT COALESCE(g."key", 0)::text AS "id", g.*, ${
+        sales
+          ? sql`COALESCE(n."name", 'Tanpa sales') AS "name", n."code" AS "sub"`
+          : sql`COALESCE(u."name", n."name", 'Tanpa wilayah') AS "name", CASE WHEN u."id" IS NOT NULL THEN n."name" END AS "sub"`
+      }
+      FROM (
+        SELECT ${sales ? sql`x."salesId"` : sql`x."regionId"`} AS "key", COUNT(DISTINCT x."partyId") AS "parties", COUNT(*) AS "bills", SUM(x."left") AS "left",
+          COALESCE(SUM(x."left") FILTER (WHERE COALESCE(x."days", 0) <= 0), 0) AS "ok", COALESCE(SUM(x."left") FILTER (WHERE x."days" > 0), 0) AS "over"
+        FROM (${openBillsAt(d, ctx)}) x GROUP BY 1
+      ) g ${
+        sales
+          ? sql`LEFT JOIN "Salesperson" n ON n."id" = g."key"`
+          : sql`LEFT JOIN "Region" n ON n."id" = g."key" LEFT JOIN "Region" u ON u."id" = n."parentId"`
+      }`,
+  });
+}
+
 function reports(d: Debt): ReportDef[] {
   const s = d.side;
   return [
@@ -193,7 +268,7 @@ function reports(d: Debt): ReportDef[] {
       time: "date",
       branch: true,
       unit: "faktur",
-      filters: [partyFilter(s), numberFilter, dueFilter],
+      filters: [partyFilter(s), numberFilter, dueFilter, ...(s === SELL ? [regionFilter, firstSalesFilter] : [])],
       columns: [
         { field: "number", header: "Nomor" },
         { field: "day", header: "Tanggal", kind: "date" },
@@ -234,6 +309,58 @@ function reports(d: Debt): ReportDef[] {
         SELECT x."partyId"::text AS "id", x."party", x."code", COUNT(*) AS "bills", SUM(x."left") AS "left",
           ${Prisma.join(AGES.map(([field, , where]) => sql`COALESCE(SUM(x."left") FILTER (WHERE ${where}), 0) AS ${Prisma.raw(`"${field}"`)}`))}
         FROM (${openBillsAt(d, ctx)}) x GROUP BY x."partyId", x."party", x."code"`,
+    }),
+    ...(s === SELL ? [receivableBy("sales"), receivableBy("wilayah")] : []),
+    sqlReport({
+      slug: `${d.slug}-transaksi`,
+      title: `Laporan ${s.debt} per Transaksi`,
+      description: `Faktur ${s.party.toLowerCase()} menurut tanggal fakturnya, yang sudah maupun yang belum lunas.`,
+      time: "period",
+      branch: true,
+      unit: "faktur",
+      filters: [
+        partyFilter(s),
+        numberFilter,
+        {
+          type: "select",
+          name: "lunas",
+          label: "Status",
+          options: [
+            { value: "belum", label: "Belum lunas" },
+            { value: "sudah", label: "Sudah lunas" },
+            { value: "semua", label: "Semua" },
+          ],
+        },
+        ...(s === SELL ? [regionFilter, firstSalesFilter] : []),
+      ],
+      columns: [
+        { field: "number", header: "Nomor" },
+        { field: "day", header: "Tanggal", kind: "date" },
+        { field: "dueDay", header: "Jatuh tempo", kind: "date" },
+        { field: "branch", header: "Cabang", multi: true },
+        { field: "party", header: s.party },
+        money("total", "Total"),
+        money("settled", "Sudah lunas"),
+        money("left", `Sisa ${d.slug}`),
+        { field: "state", header: "Status" },
+      ],
+      note: `Faktur yang tanggalnya di dalam periode, dengan pelunasan sampai akhir hari terakhir periode. Faktur yang langsung lunas saat dibuat tidak ikut. BG dan cek yang belum cair masih dihitung sebagai ${d.slug}.`,
+      extra: EXTRA,
+      order: sql`t."at", t."docId"`,
+      row: docRow(s),
+      query: (ctx) => {
+        const only =
+          ctx.values.lunas === "sudah"
+            ? sql`AND y."left" = 0`
+            : ctx.values.lunas === "belum"
+              ? sql`AND y."left" <> 0`
+              : none;
+        // yang langsung lunas: seluruhnya dibayar di faktur atau dipotong DP
+        return sql`
+          SELECT y.*, CASE WHEN y."left" = 0 THEN 'Lunas' ELSE 'Belum lunas' END AS "state" FROM (${openBillsAt(d, ctx, sql`x."now"`)}) y
+            JOIN "Document" d ON d."id" = y."docId"
+          WHERE (y."left" <> 0 OR d."total" - ${docMoney(s.forward)} - ${DEPOSIT} <> 0) ${only}`;
+      },
     }),
     sqlReport({
       slug: `${d.slug}-mutasi`,

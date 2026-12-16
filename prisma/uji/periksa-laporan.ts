@@ -110,6 +110,11 @@ export async function laporanBeliTidakCocok(ctx: ReportCtx): Promise<string[]> {
     (await lapor("pembelian", "retur-rincian", ctx)).total["Nilai bersih"],
     retur.total["Nilai barang"],
   );
+  for (const kelompok of ["barang", "jenis", "supplier"]) {
+    const { total: t } = await lapor("pembelian", "per-item", { ...ctx, values: { ...ctx.values, kelompok } });
+    sama(`pembelian per ${kelompok}`, t.Pembelian, faktur.total["Nilai barang"]);
+    sama(`retur beli per ${kelompok}`, t.Retur, retur.total["Nilai barang"]);
+  }
   beda.push(...(await pesananTidakCocok("pembelian", ctx)));
   return beda;
 }
@@ -164,7 +169,7 @@ export async function laporanJualTidakCocok(ctx: ReportCtx): Promise<string[]> {
   const semuaJual = (await lapor("penjualan", "penjualan", ctx)).total["Nilai barang"];
   const J = ["SALE", "POS_SALE", "SALES_RETURN"].flatMap(berpasangan);
   const hpp = await besar(ctx, J, ["ITEM_HPP"]);
-  for (const slug of ["per-item", "per-supplier"]) {
+  for (const slug of ["per-item", "per-supplier", "per-wilayah", "per-wilayah-jenis"]) {
     const { total: t, baris } = await lapor("penjualan", slug, ctx);
     sama(`${slug}: penjualan`, t.Penjualan, semuaJual);
     sama(`${slug}: retur`, t.Retur, r["Nilai barang"]);
@@ -173,6 +178,30 @@ export async function laporanJualTidakCocok(ctx: ReportCtx): Promise<string[]> {
     const laba = baris.reduce((s, b) => s.add(b["Laba kotor"]!), new D(0));
     sama(`${slug}: jumlah baris`, laba, t["Laba kotor"]);
   }
+  const sub = await lapor("penjualan", "per-wilayah", { ...ctx, values: { ...ctx.values, tingkat: "sub" } });
+  sama("per sub wilayah: penjualan", sub.total.Penjualan, semuaJual);
+  // laba per nota dan per barang hanya penjualannya, tanpa retur
+  const hppJual = await besar(ctx, ["SALE", "POS_SALE"].flatMap(berpasangan), ["ITEM_HPP"]);
+  for (const [slug, kolom] of [
+    ["laba-nota", "Penjualan"],
+    ["laba-rinci", "Nilai bersih"],
+  ]) {
+    const { total: t } = await lapor("penjualan", slug, ctx);
+    sama(`${slug}: penjualan`, t[kolom], semuaJual);
+    sama(`${slug}: HPP`, t.HPP, hppJual);
+    sama(`${slug}: laba`, t["Laba kotor"], semuaJual.sub(hppJual));
+  }
+  const harian = await lapor("penjualan", "grafik-harian", ctx);
+  sama("grafik harian", harian.total["Penjualan bersih"], semuaJual.sub(r["Nilai barang"]));
+  const nHari = Math.round((Date.parse(ctx.to) - Date.parse(ctx.from)) / 86_400_000) + 1;
+  if (harian.n !== nHari) beda.push(`grafik harian: ${harian.n} hari, seharusnya ${nHari}`);
+  const poin = await lapor("penjualan", "poin-pelanggan", ctx);
+  const gerakPoin = await prisma.pointMovement.aggregate({
+    _sum: { points: true },
+    where: { OR: ctx.branches.map((b) => ({ branchId: b.id, date: { gte: b.from, lt: b.until } })) },
+  });
+  sama("poin pelanggan", poin.total.Perubahan, new D(gerakPoin._sum.points ?? 0));
+  sama("poin per bulan", (await lapor("penjualan", "poin-bulanan", ctx)).total.Perubahan, poin.total.Perubahan);
   // semua uang nontunai penjualan sama dengan akun bank dan e-money
   const UANG = [...J, ...["SO_DP", "SO_DP_RETURN", "BAYAR_PIUTANG"].flatMap(berpasangan)];
   const nontunai = await lapor("penjualan", "pembayaran-kartu", { ...ctx, values: { cara: "NONTUNAI" } });
@@ -246,6 +275,16 @@ export async function tagihanTidakCocok(ctx: ReportCtx): Promise<string[]> {
       ],
     ] as const)
       if (!nilai.eq(saldo)) beda.push(`laporan ${nama} per ${ctx.to}: ${nilai}, akun ${saldo}`);
+    if (apa === "piutang")
+      for (const slug of ["piutang-per-sales", "piutang-per-wilayah"]) {
+        const { total: t } = await lapor("hutang-piutang", slug, ctx);
+        if (!t["Total piutang"].eq(saldo) || !t["Belum jatuh tempo"].add(t["Lewat jatuh tempo"]).eq(saldo))
+          beda.push(`laporan ${slug}: ${t["Total piutang"]}, akun ${saldo}`);
+      }
+    // dengan periode sejak awal, sisa tiap faktur harus berjumlah sama dengan yang beredar
+    const transaksi = await lapor("hutang-piutang", `${apa}-transaksi`, awal);
+    if (!transaksi.total[`Sisa ${apa}`].eq(saldo))
+      beda.push(`laporan ${apa} per transaksi: ${transaksi.total[`Sisa ${apa}`]}, akun ${saldo}`);
     if (!umur.total["Jumlah faktur"].eq(beredar.n)) beda.push(`umur ${apa}: jumlah faktur berbeda`);
 
     // mutasi periode: tiap kolom dibanding jurnal jenisnya, saldo awal dibanding saldo akun sebelum periode
@@ -297,6 +336,8 @@ export async function persediaanTidakCocok(ctx: ReportCtx): Promise<string[]> {
   sama("item masuk", masuk, (await besar(ctx, berpasangan("ITEM_IN"), ["IM_HPP"])).neg());
   const keluar = (await lapor("persediaan", "item-keluar", ctx)).total.Nilai;
   sama("item keluar", keluar, await besar(ctx, ["ITEM_OUT", "POINT_REDEEM"].flatMap(berpasangan), ["IK_HPP"]));
+  const opname = (await lapor("persediaan", "item-opname", ctx)).total["Nilai selisih"];
+  sama("item opname", opname, (await besar(ctx, berpasangan("OPNAME"), ["OP_HPP"])).neg());
   // barang antar cabang dinilai lagi saat diterima, jadi boleh berbeda satu sen per baris
   const transfer = (values: Record<string, string>) =>
     lapor("persediaan", "transfer", { ...ctx, values: { ...ctx.values, ...values } });
@@ -465,6 +506,16 @@ export async function labaNeracaTidakCocok(ctx: ReportCtx, db: Db = prisma): Pro
   const bagian = ["Jumlah pendapatan", "Jumlah HPP", "Jumlah beban"].map((n) => baris(rugi, n));
   sama("laba rugi: pendapatan - HPP - beban", bagian[0].sub(bagian[1]).sub(bagian[2]), labaPeriode);
   sama("laba rugi: rincian = jumlah", jumlahRincian(rugi), bagian[0].add(bagian[1]).add(bagian[2]));
+  // laba rugi sejak awal tahun dibanding laba rugi biasa untuk rentang yang sama
+  const ytd = await lapor("akuntansi", "laba-rugi-ytd", ctx, db);
+  const rentang = async (hari: string) => {
+    const c = { ...ctx, branches: ctx.branches.map((b) => ({ ...b, from: startOfLocalDay(hari, b.timezone)! })) };
+    return baris(await lapor("akuntansi", "laba-rugi", c, db), "Laba (rugi) bersih");
+  };
+  const bersih = ytd.baris.find((x) => x.Perkiraan === "Laba (rugi) bersih")!;
+  sama("laba rugi YTD: bulan ini", new D(bersih["Bulan ini"]!), await rentang(`${ctx.to.slice(0, 8)}01`));
+  sama("laba rugi YTD: setahun", new D(bersih["Sejak 1 Januari"]!), await rentang(`${ctx.to.slice(0, 4)}-01-01`));
+  if ((await lapor("akuntansi", "jurnal-tidak-seimbang", ctx, db)).n) beda.push("ada jurnal yang tidak seimbang");
   const neraca = await lapor("akuntansi", "neraca", ctx, db);
   sama("neraca: aset", baris(neraca, "Jumlah aset"), aset);
   sama("neraca: kewajiban dan ekuitas", baris(neraca, "Jumlah kewajiban dan ekuitas"), aset);

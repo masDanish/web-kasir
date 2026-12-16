@@ -1,7 +1,16 @@
 // Rekap penjualan per barang dan per supplier: terjual, diretur, HPP, dan laba kotor.
 // Sumbernya kejadian dokumen yang sama dengan laporan penjualan dan retur, jadi jumlahnya sama dengan kedua laporan itu.
 import { Prisma } from "../../generated/prisma/client";
-import { contains, docEvents, itemFilter, partyFilter, SALE_FILTERS, SELL, warehouseFilter } from "./documents";
+import {
+  contains,
+  docEvents,
+  itemFilter,
+  partyFilter,
+  regionWhere,
+  SALE_FILTERS,
+  SELL,
+  warehouseFilter,
+} from "./documents";
 import { brandFilter, categoryFilter } from "./master";
 import { sqlReport, type SqlColumn } from "./sql-report";
 import type { Filter, ReportCtx, ReportDef } from "./types";
@@ -43,29 +52,31 @@ const order = ({ values }: ReportCtx) =>
       : sql`t."net" DESC, t."name", t."id"`;
 
 /** Baris barang dari penjualan dan retur di periode laporan; retur dan pembatalan bertanda minus. */
-function saleLines({ values: v, ...ctx }: ReportCtx) {
+export function saleLines({ values: v, ...ctx }: ReportCtx) {
   const n = (column: Prisma.Sql, value: string) => (value ? sql`AND ${column} = ${Number(value)}` : none);
   return sql`
-    SELECT l."itemId", i."supplierId", (d."type" = 'SALES_RETURN') AS "back",
+    SELECT l."id" AS "lineId", l."itemId", l."itemUnitId", l."price", d."id" AS "docId", d."type", e."at", e."tz", e."branch", e."sign",
+      i."supplierId", i."categoryId", i."brandId", p."id" AS "customerId", p."regionId", (d."type" = 'SALES_RETURN') AS "back",
       e."sign" * l."qty" * l."conversion" AS "qty", e."sign" * l."netTotal" AS "net", e."sign" * l."cost" AS "cost"
     FROM ${docEvents({ ...ctx, values: v }, ["SALE", "POS_SALE", "SALES_RETURN"])} e JOIN "Document" d ON d."id" = e."docId"
       LEFT JOIN "Document" s ON s."id" = d."sourceId" AND d."type" = 'SALES_RETURN'
       JOIN "DocumentLine" l ON l."documentId" = d."id" JOIN "Item" i ON i."id" = l."itemId"
       LEFT JOIN "Customer" p ON p."id" = d."customerId"
-    WHERE TRUE ${contains(v.pihak, sql`p."code"`, sql`p."name"`)} ${contains(v.barang, sql`i."code"`, sql`i."name"`)}
+    WHERE TRUE ${contains(v.pihak ?? "", sql`p."code"`, sql`p."name"`)} ${contains(v.barang ?? "", sql`i."code"`, sql`i."name"`)}
+      ${contains(v.nomor ?? "", sql`d."number"`)} ${regionWhere(v.wilayah)}
       ${n(sql`i."categoryId"`, v.jenis)} ${n(sql`i."brandId"`, v.merek)} ${n(sql`d."warehouseId"`, v.gudang)}
       ${v.supplier === NO_SUPPLIER ? sql`AND i."supplierId" IS NULL` : n(sql`i."supplierId"`, v.supplier)}
       ${v.macam ? sql`AND COALESCE(s."type", d."type") = ${v.macam}::"DocType"` : none}
       ${n(sql`COALESCE(s."userId", d."userId")`, v.pembuat)}
       ${v.sales ? sql`AND EXISTS (SELECT 1 FROM "DocumentSales" ds WHERE ds."documentId" = d."id" AND ds."salespersonId" = ${Number(v.sales)})` : none}`;
 }
-const SUMS = sql`
+export const SUMS = sql`
   COALESCE(SUM(x."qty") FILTER (WHERE NOT x."back"), 0) AS "sold", COALESCE(SUM(x."qty") FILTER (WHERE x."back"), 0) AS "returned",
   COALESCE(SUM(x."net") FILTER (WHERE NOT x."back"), 0) AS "gross", COALESCE(SUM(x."net") FILTER (WHERE x."back"), 0) AS "refund",
   SUM(CASE WHEN x."back" THEN -x."cost" ELSE x."cost" END) AS "cost"`;
 /** Barang yang semua transaksinya saling meniadakan di periode itu tidak perlu ditampilkan. */
-const NOT_EMPTY = sql`(g."sold" <> 0 OR g."returned" <> 0 OR g."gross" <> 0 OR g."refund" <> 0 OR g."cost" <> 0)`;
-const RESULT = sql`g.*, g."gross" - g."refund" AS "net", g."gross" - g."refund" - g."cost" AS "profit",
+export const NOT_EMPTY = sql`(g."sold" <> 0 OR g."returned" <> 0 OR g."gross" <> 0 OR g."refund" <> 0 OR g."cost" <> 0)`;
+export const RESULT = sql`g.*, g."gross" - g."refund" AS "net", g."gross" - g."refund" - g."cost" AS "profit",
   ROUND((g."gross" - g."refund" - g."cost") * 100 / NULLIF(g."gross" - g."refund", 0), 2) AS "margin"`;
 
 const money = (field: string, header: string): SqlColumn => ({
@@ -74,7 +85,7 @@ const money = (field: string, header: string): SqlColumn => ({
   kind: "money",
   sum: true,
 });
-const MONEY: SqlColumn[] = [
+export const MONEY: SqlColumn[] = [
   money("gross", "Penjualan"),
   money("refund", "Retur"),
   money("net", "Penjualan bersih"),
@@ -87,7 +98,7 @@ const MONEY: SqlColumn[] = [
     total: sql`ROUND(SUM(t."profit") * 100 / NULLIF(SUM(t."net"), 0), 2)`,
   },
 ];
-const NOTE =
+export const NOTE =
   "Nilai sudah dikurangi diskon baris dan diskon nota, tanpa pajak dan biaya lain. Pembatalan dikurangkan di tanggal pembatalannya. HPP sudah dikurangi HPP barang yang diretur; penyesuaian HPP karena stok minus tidak termasuk, adanya di jurnal Penyesuaian HPP.";
 
 export const SALES_SUMMARY_REPORTS: ReportDef[] = [

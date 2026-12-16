@@ -15,6 +15,7 @@ const PAGES: Partial<Record<StockDocType, { path: string; permission: string }>>
   ITEM_IN: { path: "/persediaan/masuk", permission: "itemmasuk.view" },
   ITEM_OUT: { path: "/persediaan/keluar", permission: "itemkeluar.view" },
   POINT_REDEEM: { path: "/poin/tukar", permission: "poin.view" },
+  OPNAME: { path: "/persediaan/opname", permission: "opname.view" },
   TRANSFER: { path: "/persediaan/transfer", permission: "transfer.view" },
 };
 /** Halaman rincian hanya membuka dokumen cabang aktif; transfer juga terlihat oleh cabang tujuannya. */
@@ -118,7 +119,62 @@ const STATES = [
   { value: "BATAL", label: "Dibatalkan atau ditolak" },
 ];
 
+const DIFFERENCES = {
+  ada: { label: "Yang berselisih", where: sql`AND x."diff" <> 0` },
+  lebih: { label: "Lebih dari catatan", where: sql`AND x."diff" > 0` },
+  kurang: { label: "Kurang dari catatan", where: sql`AND x."diff" < 0` },
+};
+const opname = sqlReport({
+  slug: "item-opname",
+  title: "Laporan Item Opname",
+  description: "Stok menurut catatan, hasil hitungan fisik, selisih, dan nilai selisihnya.",
+  time: "period",
+  branch: true,
+  filters: [
+    numberFilter,
+    itemFilter,
+    categoryFilter,
+    warehouseFilter,
+    {
+      type: "select",
+      name: "selisih",
+      label: "Selisih",
+      all: "Semua barang",
+      options: Object.entries(DIFFERENCES).map(([value, d]) => ({ value, label: d.label })),
+    },
+  ],
+  columns: [
+    ...HEAD,
+    { field: "warehouse", header: "Gudang" },
+    { field: "code", header: "Kode barang" },
+    { field: "item", header: "Nama barang" },
+    { field: "unit", header: "Satuan" },
+    { field: "system", header: "Stok catatan", kind: "qty" },
+    { field: "real", header: "Stok fisik", kind: "qty" },
+    { field: "diff", header: "Selisih", kind: "qty" },
+    { field: "value", header: "Nilai selisih (Rp)", kind: "money", sum: true },
+    NOTE,
+  ],
+  note: `${NOTE_VOID} Jumlah dalam satuan dasar. Stok catatan adalah stok saat barang itu dihitung. Nilai selisih sama dengan yang dijurnal: selisih kurang memakai biaya FIFO, selisih lebih memakai harga pokok.`,
+  extra: EXTRA,
+  order: ORDER,
+  row,
+  query: ({ values: v, ...ctx }) => sql`
+    SELECT * FROM (
+      SELECT l."id" || ':' || e."sign" AS "id", l."id" AS "lineId", d."id" AS "docId", d."branchId", NULL::int AS "toBranchId", d."type", e."sign", e."at", b."name" AS "branch",
+        d."number", ${localText(sql`e."at"`)} AS "day", w."name" AS "warehouse", i."code", i."name" AS "item",
+        (SELECT n."name" FROM "ItemUnit" iu JOIN "Unit" n ON n."id" = iu."unitId" WHERE iu."itemId" = i."id" AND iu."conversion" = 1 ORDER BY iu."id" LIMIT 1) AS "unit",
+        l."systemQty" AS "system", l."qty" * l."conversion" AS "real", e."sign" * (l."qty" * l."conversion" - COALESCE(l."systemQty", 0)) AS "diff",
+        e."sign" * COALESCE((SELECT SUM(m."value") FROM "StockMovement" m WHERE m."refType" = 'OPNAME' AND m."refNo" = d."number" AND m."stockLineId" = l."id"), 0) AS "value", ${REMARK}
+      FROM ${branchTable(ctx)} JOIN "StockDocument" d ON d."branchId" = b."id" ${EVENTS}
+        JOIN "StockDocumentLine" l ON l."stockDocumentId" = d."id" JOIN "Item" i ON i."id" = l."itemId" LEFT JOIN "Warehouse" w ON w."id" = COALESCE(d."toWarehouseId", d."fromWarehouseId")
+      WHERE d."type" = 'OPNAME' AND d."status" <> 'DRAFT' AND e."at" >= b."from" AND e."at" < b."until"
+        ${where(v)} ${v.gudang ? sql`AND w."id" = ${Number(v.gudang)}` : none}
+    ) x WHERE TRUE ${DIFFERENCES[v.selisih as keyof typeof DIFFERENCES]?.where ?? none}`,
+});
+
 export const STOCK_DOC_REPORTS: ReportDef[] = [
+  opname,
   inOrOut({
     slug: "item-masuk",
     title: "Laporan Item Masuk",

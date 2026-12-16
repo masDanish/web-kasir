@@ -40,6 +40,15 @@ export type ReportCtx = {
   can: (permission: string) => boolean;
 };
 
+/** Grafik satu deret di atas tabel; isinya dari kolom tabel yang sama. "bar" mendatar untuk nama, "column" tegak untuk waktu. */
+export type ChartSpec = { form: "bar" | "column"; label: string; value: string }; // label dan value = judul kolom
+export type Chart = {
+  form: ChartSpec["form"];
+  title: string;
+  kind?: Kind;
+  points: { label: string; value: string }[];
+};
+
 export type ReportDef = {
   slug: string;
   title: string;
@@ -50,6 +59,7 @@ export type ReportDef = {
   filters: Filter[];
   columns: Column[];
   note?: string;
+  chart?: (values: Record<string, string>) => ChartSpec;
   unit?: string; // sebutan satu baris, bawaan "baris"
   summary: (db: Db, ctx: ReportCtx) => Promise<Summary>;
   rows: (db: Db, ctx: ReportCtx, page: Page) => Promise<Row[]>;
