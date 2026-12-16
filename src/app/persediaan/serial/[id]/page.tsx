@@ -5,30 +5,15 @@ import { ArrowLeft } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { Fact, Info } from "@/components/list-parts";
 import { Skeleton } from "@/components/skeleton";
-import { can, requirePermission } from "@/lib/core/auth";
+import { requirePermission } from "@/lib/core/auth";
 import { waktu } from "@/lib/core/format";
 import { prisma } from "@/lib/core/prisma";
+import { refHref } from "@/lib/stock/ref-pages";
 import { refLabel } from "@/lib/stock/stock-card";
 import { pageId } from "../../../pembelian/editor-data";
 import { seenHere, SerialBadge } from "../status";
 
 type Params = Promise<{ id: string }>;
-/** Halaman rincian dan hak lihat tiap jenis dokumen. */
-const PAGES: Record<string, [path: string, menu: string]> = {
-  OPENING: ["/saldo-awal", "saldoawal"],
-  PURCHASE: ["/pembelian/faktur", "pembelian"],
-  PURCHASE_RETURN: ["/pembelian/retur", "returbeli"],
-  SALE: ["/penjualan/faktur", "penjualan"],
-  POS_SALE: ["/kasir/nota", "kasir"],
-  SALES_RETURN: ["/penjualan/retur", "returjual"],
-  ITEM_IN: ["/persediaan/masuk", "itemmasuk"],
-  ITEM_OUT: ["/persediaan/keluar", "itemkeluar"],
-  OPNAME: ["/persediaan/opname", "opname"],
-  TRANSFER: ["/persediaan/transfer", "transfer"],
-  POINT_REDEEM: ["/poin/tukar", "poin"],
-  TRANSFER_TERIMA: ["/persediaan/transfer", "transfer"],
-};
-
 async function Isi({ params }: { params: Params }) {
   const { user, branch } = await requirePermission("serial.view");
   const id = pageId((await params).id);
@@ -100,7 +85,7 @@ async function Isi({ params }: { params: Params }) {
               <tbody>
                 {s.history.map((h) => {
                   const doc = h.refNo ? docs.get(h.refNo) : undefined;
-                  const page = PAGES[h.refType.replace(/_VOID$/, "")];
+                  const href = doc ? refHref(h.refType, doc.id, user.role.permissions) : null;
                   return (
                     <tr key={h.id}>
                       <td>{waktu(h.date, branch.timezone)}</td>
@@ -108,8 +93,8 @@ async function Isi({ params }: { params: Params }) {
                       <td>
                         {!doc ? (
                           <span className="ipos-muted">dokumen cabang lain</span>
-                        ) : page && can(user.role.permissions, `${page[1]}.view`) ? (
-                          <Link href={`${page[0]}/${doc.id}`} className="ipos-link">
+                        ) : href ? (
+                          <Link href={href} className="ipos-link">
                             {h.refNo}
                           </Link>
                         ) : (

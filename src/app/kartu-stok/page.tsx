@@ -11,6 +11,7 @@ import { baseUnitOf } from "@/lib/catalog/item";
 import { localDate, startOfLocalDay } from "@/lib/core/dates";
 import { prisma } from "@/lib/core/prisma";
 import { searchItems } from "@/lib/catalog/item-search";
+import { refLinks } from "@/lib/stock/ref-pages";
 import { addDays, loadStockCard, refLabel } from "@/lib/stock/stock-card";
 
 type Raw = string | string[] | undefined;
@@ -75,6 +76,7 @@ async function Isi({ searchParams }: { searchParams: SP }) {
         })
       : null;
 
+  const links = await refLinks(branch.id, user.role.permissions, card?.rows ?? []);
   const units = item?.units ?? [];
   const base = item ? baseUnitOf(units) : null;
   const shownUnit = units.find((u) => u.id === unitRowId) ?? base;
@@ -227,7 +229,15 @@ async function Isi({ searchParams }: { searchParams: SP }) {
                       <tr key={r.id}>
                         <td>{tanggal(r.date, branch.timezone)}</td>
                         <td>{refLabel(r.refType)}</td>
-                        <td>{r.refNo}</td>
+                        <td>
+                          {links.has(r.refNo ?? "") ? (
+                            <Link href={links.get(r.refNo!)!} className="ipos-link" title="Buka transaksi">
+                              {r.refNo}
+                            </Link>
+                          ) : (
+                            r.refNo
+                          )}
+                        </td>
                         <td>{r.warehouseCode}</td>
                         <td className="num">{num(r.qtyIn) ? qtyText(num(r.qtyIn) / conv) : ""}</td>
                         <td className="num">{num(r.qtyOut) ? qtyText(num(r.qtyOut) / conv) : ""}</td>
