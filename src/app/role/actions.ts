@@ -21,6 +21,16 @@ export async function saveRole(_prev: Result, form: FormData): Promise<Result> {
     .filter((p) => ALL.includes(p));
   if (!within(mine, permissions)) return fail("Ada hak yang tidak Anda miliki.");
 
+  // kosong = semua akun; yang dibatasi tidak bisa memberi lebih dari miliknya sendiri
+  const asked = [...new Set(form.getAll("ledgerAccount").map(Number))].filter((n) => Number.isInteger(n) && n > 0);
+  const ledgerAccounts = (
+    await prisma.account.findMany({ where: { id: { in: asked }, isGroup: false }, select: { id: true } })
+  ).map((a) => a.id);
+  if (ledgerAccounts.length !== asked.length) return fail("Akun Buku Besar tidak ditemukan. Muat ulang halaman.");
+  const own = actor.role.ledgerAccounts;
+  if (!remove && own.length > 0 && (asked.length === 0 || asked.some((a) => !own.includes(a))))
+    return fail("Akun Buku Besar hanya bisa dipilih dari akun yang boleh Anda buka.");
+
   if (id) {
     const old = await prisma.role.findUnique({
       where: { id },
@@ -35,8 +45,8 @@ export async function saveRole(_prev: Result, form: FormData): Promise<Result> {
 
   try {
     if (remove && id) await prisma.role.delete({ where: { id } });
-    else if (id) await prisma.role.update({ where: { id }, data: { name, permissions } });
-    else await prisma.role.create({ data: { name, permissions } });
+    else if (id) await prisma.role.update({ where: { id }, data: { name, permissions, ledgerAccounts } });
+    else await prisma.role.create({ data: { name, permissions, ledgerAccounts } });
   } catch (e) {
     if ((e as { code?: string }).code === "P2002") return fail("Nama role sudah dipakai.");
     throw e;

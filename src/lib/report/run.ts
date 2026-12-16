@@ -1,7 +1,7 @@
 // Menjalankan laporan untuk layar, cetakan, dan CSV. Jumlah baris, total, dan isi dibaca dari satu keadaan database yang sama.
 import { Prisma } from "../../generated/prisma/client";
 import { prisma } from "../core/prisma";
-import { readReport, type RawParams, type ReadReport } from "./context";
+import { readReport, type RawParams, type ReadReport, type ReportUser } from "./context";
 import { cellText } from "./format";
 import type { Chart, Column, ReportDef, Row, Summary } from "./types";
 
@@ -20,7 +20,7 @@ export type ReportResult = ReadReport & {
 };
 
 export function runReport(
-  user: { id: number; permissions: string[] },
+  user: ReportUser,
   active: { id: number; timezone: string },
   def: ReportDef,
   raw: RawParams,

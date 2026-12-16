@@ -16,7 +16,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ kelompok
   if (!c) return text("Anda tidak punya hak untuk laporan ini.", 403);
 
   const raw = Object.fromEntries(new URL(req.url).searchParams);
-  const r = await runReport({ id: c.user.id, permissions: c.user.role.permissions }, c.branch, def, raw, "csv");
+  const { permissions, ledgerAccounts } = c.user.role;
+  const r = await runReport({ id: c.user.id, permissions, ledgerAccounts }, c.branch, def, raw, "csv");
   // file yang diam-diam terpotong atau memakai periode lain lebih berbahaya daripada pesan galat
   if (r.badPeriod) return text("Tanggal tidak valid.", 400);
   if (r.summary.n > CSV_ROWS)

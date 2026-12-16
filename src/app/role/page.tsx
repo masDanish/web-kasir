@@ -1,15 +1,37 @@
 import { Skeleton } from "@/components/skeleton";
 import Link from "next/link";
-import { Suspense } from "react";
+import { Fragment, Suspense } from "react";
 import { AppShell } from "@/components/app-shell";
 import { ActionForm } from "@/components/action-form";
 import { DataTable } from "@/components/data-table";
 import { AddLink } from "@/components/page-intro";
 import { EditLink, RowActions } from "@/components/row-actions";
 import { requirePermission } from "@/lib/core/auth";
+import { NAVIGATION } from "@/components/navigation";
 import { ACTIONS, MENUS } from "@/lib/core/permissions";
 import { prisma } from "@/lib/core/prisma";
 import { saveRole } from "./actions";
+
+const ACTION_LABEL: Record<string, string> = { view: "Lihat", create: "Tambah", update: "Ubah", delete: "Hapus" };
+/** Hak tanpa menu sendiri. */
+const EXTRA_LABEL: Record<string, string> = {
+  hargajual: "Ubah harga dan diskon saat menjual",
+  limitkredit: "Izinkan melewati limit kredit",
+  terimatransfer: "Terima kiriman antar cabang",
+  tukarpoin: "Tukar poin dengan barang",
+};
+/** Modul dikelompokkan seperti menu samping; namanya nama menunya. */
+const MODULES = (() => {
+  const left = new Set(MENUS);
+  const groups = NAVIGATION.map((g) => ({
+    title: g.title,
+    rows: g.links.flatMap((l) => {
+      const key = l.permission?.split(".")[0];
+      return key && left.delete(key) ? [{ key, label: l.label }] : [];
+    }),
+  })).filter((g) => g.rows.length > 0);
+  return [...groups, { title: "Hak khusus", rows: [...left].map((key) => ({ key, label: EXTRA_LABEL[key] ?? key })) }];
+})();
 
 export async function Isi({ formOnly = false, roleId }: { formOnly?: boolean; roleId?: string }) {
   const { user: actor } = await requirePermission("role.view");
@@ -18,6 +40,14 @@ export async function Isi({ formOnly = false, roleId }: { formOnly?: boolean; ro
   const editing = roleId ? roles.find((r) => r.id === Number(roleId)) : undefined;
   if (roleId && (!editing || editing.permissions.includes("*") || editing.id === actor.roleId))
     return <div className="ipos-card ipos-card-body">Role tidak ditemukan atau tidak dapat diubah.</div>;
+  const accounts = formOnly
+    ? await prisma.account.findMany({
+        where: { isGroup: false },
+        orderBy: { code: "asc" },
+        select: { id: true, code: true, name: true },
+      })
+    : [];
+  const own = actor.role.ledgerAccounts;
   const fields = (r?: (typeof roles)[number]) => (
     <div className="w-full space-y-4">
       <input type="hidden" name="id" value={r?.id ?? 0} />
@@ -32,30 +62,59 @@ export async function Isi({ formOnly = false, roleId }: { formOnly?: boolean; ro
               <th>Modul</th>
               {ACTIONS.map((a) => (
                 <th key={a} className="text-center">
-                  {a}
+                  {ACTION_LABEL[a]}
                 </th>
               ))}
             </tr>
           </thead>
           <tbody>
-            {MENUS.map((m) => (
-              <tr key={m}>
-                <td className="font-semibold">{m}</td>
-                {ACTIONS.map((a) => (
-                  <td key={a} className="text-center">
-                    <input
-                      type="checkbox"
-                      name="permission"
-                      value={`${m}.${a}`}
-                      defaultChecked={r?.permissions.includes(`${m}.${a}`)}
-                    />
-                  </td>
+            {MODULES.map((g) => (
+              <Fragment key={g.title}>
+                <tr>
+                  <th colSpan={ACTIONS.length + 1}>{g.title}</th>
+                </tr>
+                {g.rows.map((m) => (
+                  <tr key={m.key}>
+                    <td className="font-semibold">{m.label}</td>
+                    {ACTIONS.map((a) => (
+                      <td key={a} className="text-center">
+                        <input
+                          type="checkbox"
+                          name="permission"
+                          value={`${m.key}.${a}`}
+                          aria-label={`${m.label}: ${ACTION_LABEL[a]}`}
+                          defaultChecked={r?.permissions.includes(`${m.key}.${a}`)}
+                        />
+                      </td>
+                    ))}
+                  </tr>
                 ))}
-              </tr>
+              </Fragment>
             ))}
           </tbody>
         </table>
       </div>
+      <fieldset className="flex flex-col gap-3">
+        <legend className="ipos-section-title">Akun yang boleh dibuka di Buku Besar</legend>
+        <p className="ipos-muted">
+          Tanpa centang berarti semua akun. Hanya membatasi Laporan Buku Besar, bukan jurnal atau laporan lain.
+        </p>
+        <div className="grid max-h-64 gap-2 overflow-y-auto md:grid-cols-2">
+          {accounts
+            .filter((a) => own.length === 0 || own.includes(a.id))
+            .map((a) => (
+              <label key={a.id} className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  name="ledgerAccount"
+                  value={a.id}
+                  defaultChecked={r?.ledgerAccounts.includes(a.id)}
+                />
+                {a.code} {a.name}
+              </label>
+            ))}
+        </div>
+      </fieldset>
       {r && (
         <label className="ipos-check ipos-check-danger">
           <input type="checkbox" name="remove" /> Hapus role ini

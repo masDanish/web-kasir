@@ -38,6 +38,7 @@ export type ReportCtx = {
   to: string;
   values: Record<string, string>; // isi saringan yang sudah diperiksa; "" = tidak disaring
   can: (permission: string) => boolean;
+  ledgerAccounts?: number[]; // Buku Besar hanya untuk akun ini; kosong = semua
 };
 
 /** Grafik satu deret di atas tabel; isinya dari kolom tabel yang sama. "bar" mendatar untuk nama, "column" tegak untuk waktu. */

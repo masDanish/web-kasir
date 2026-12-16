@@ -138,6 +138,7 @@ model Role {
   id          Int      @id @default(autoincrement())
   name        String   @unique
   permissions String[] // contoh: "sale.create", "report.view"
+  ledgerAccounts Int[] @default([]) // akun yang boleh dibuka di Buku Besar; kosong = semua
   users       User[]
 }
 

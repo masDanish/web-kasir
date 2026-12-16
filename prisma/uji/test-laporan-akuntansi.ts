@@ -174,6 +174,18 @@ async function main() {
     tanpaNomor(await isi("buku-besar", ini, ini, ["Cabang", ...BB], { akun: await kode(d.modal) }, [A, B])),
     "-/Saldo awal/-/-/905000, Cabang B/J/0/7000/912000, Cabang A/J/5000/0/907000, -/Saldo akhir/5000/7000/907000",
   );
+  const semua = await konteks([A.ctx.branch.id], h(1), ini);
+  const batas = async (ledgerAccounts: number[], akun = "") =>
+    [
+      ...new Set(
+        (await lapor("akuntansi", "buku-besar", { ...semua, ledgerAccounts, values: { akun } })).baris.map(
+          (b) => b.Kode,
+        ),
+      ),
+    ].join();
+  cek("buku besar dibatasi per role", await batas([d.modal]), await kode(d.modal));
+  cek("akun lain tetap tertutup walau diketik", await batas([d.modal], await kode(kas)), "");
+  cek("tanpa batas: lebih dari satu akun", (await batas([])).includes(","), true);
   const NS = ["Kode", "Awal debit", "Awal kredit", "Mutasi debit", "Mutasi kredit", "Akhir debit", "Akhir kredit"];
   cek(
     "neraca saldo cabang A",

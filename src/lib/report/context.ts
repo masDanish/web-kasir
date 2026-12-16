@@ -8,6 +8,7 @@ import type { Db, Filter, Option, ReportBranch, ReportCtx, ReportDef } from "./t
 const sql = Prisma.sql;
 export type RawParams = Record<string, string | string[] | undefined>;
 export type LoadedFilter = Filter & { value: string; choices: Option[] };
+export type ReportUser = { id: number; permissions: string[]; ledgerAccounts?: number[] };
 export type ReadReport = {
   ctx: ReportCtx;
   filters: LoadedFilter[];
@@ -22,7 +23,7 @@ const validDay = (v: string) => startOfLocalDay(v, "UTC") !== null && v >= "2000
 
 export async function readReport(
   db: Db,
-  user: { id: number; permissions: string[] },
+  user: ReportUser,
   active: { id: number; timezone: string },
   def: ReportDef,
   raw: RawParams,
@@ -89,7 +90,15 @@ export async function readReport(
     if (values[f.name]) query[f.name] = values[f.name];
   }
   const can = (p: string) => user.permissions.includes("*") || user.permissions.includes(p);
-  return { ctx: { branches, active, from, to, values, can }, filters, branchChoice, query, badPeriod, labels };
+  const { ledgerAccounts } = user;
+  return {
+    ctx: { branches, active, from, to, values, can, ledgerAccounts },
+    filters,
+    branchChoice,
+    query,
+    badPeriod,
+    labels,
+  };
 }
 
 /** Kolom tanggal disimpan UTC tanpa zona waktu; dikirim sebagai teks supaya zona waktu koneksi tidak ikut campur. */

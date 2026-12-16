@@ -72,7 +72,7 @@ const ledger = sqlReport({
     { field: "refNo", header: "Nomor transaksi" },
     { field: "note", header: "Keterangan" },
   ],
-  note: "Saldo aset, HPP, dan beban positif di debit; saldo kewajiban, ekuitas, dan pendapatan positif di kredit. Saldo minus berarti sebaliknya. Total debit dan kredit sama bila semua perkiraan ditampilkan.",
+  note: "Saldo aset, HPP, dan beban positif di debit; saldo kewajiban, ekuitas, dan pendapatan positif di kredit. Saldo minus berarti sebaliknya. Total debit dan kredit sama bila semua perkiraan ditampilkan. Perkiraan yang tampil bisa dibatasi di Role & Hak Akses.",
   extra: ["journalId", "branchId", "ord"],
   order: sql`t."code", t."accountId", t."ord", t."at", t."journalId", t."lineId"`,
   row: (r, ctx) =>
@@ -83,10 +83,10 @@ const ledger = sqlReport({
         : {
             href: Number(r.branchId) === ctx.active.id && ctx.can("jurnal.view") ? `/jurnal/${r.journalId}` : undefined,
           },
-  query: ({ values: v, ...ctx }) => sql`
+  query: ({ values: v, ledgerAccounts: own = [], ...ctx }) => sql`
     WITH s AS (
       SELECT x.*, a."code", a."name" AS "account", ${normalSign(sql`a."type"`)} AS "normal" FROM (${accountSums(ctx)}) x JOIN "Account" a ON a."id" = x."accountId"
-      WHERE (x."moves" > 0 OR x."open" <> 0) ${accountWhere(v.akun)}
+      WHERE (x."moves" > 0 OR x."open" <> 0) ${accountWhere(v.akun)} ${own.length ? sql`AND a."id" = ANY(${own})` : none}
     )
     SELECT 'A' || s."accountId" AS "id", 0 AS "ord", s."accountId", NULL::timestamp AS "at", NULL::int AS "journalId", NULL::int AS "lineId", NULL::int AS "branchId",
       NULL::text AS "branch", 'Saldo awal' AS "number", ${ctx.from}::text AS "day", s."code", s."account", NULL::text AS "refType", NULL::text AS "refNo",

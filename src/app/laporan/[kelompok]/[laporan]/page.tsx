@@ -17,7 +17,7 @@ async function Isi({ found: { group, def }, searchParams }: { found: Found; sear
   const raw = await searchParams;
   const print = first(raw.cetak) === "1";
   const result = await runReport(
-    { id: user.id, permissions: user.role.permissions },
+    { id: user.id, permissions: user.role.permissions, ledgerAccounts: user.role.ledgerAccounts },
     branch,
     def,
     raw,
