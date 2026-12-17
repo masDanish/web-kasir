@@ -1,4 +1,4 @@
-// Laporan komisi sales, dan uang nontunai (kartu, QRIS, transfer, e-money) dari penjualan.
+// Laporan komisi sales, dan uang nontunai (kartu, QRIS, transfer, e-money, BG/cek) dari penjualan.
 import { Prisma, type PayMethod } from "../../generated/prisma/client";
 import { METHOD_LABEL } from "../pos/shift";
 import { COMMISSION_SYSTEMS } from "../sales/commission";
@@ -132,7 +132,12 @@ const commissionDetail = sqlReport({
 // ---------- PEMBAYARAN NONTUNAI ----------
 
 const CARDS: PayMethod[] = ["DEBIT_CARD", "CREDIT_CARD"];
-const NON_CASH: PayMethod[] = [...CARDS, "QRIS", "TRANSFER", "EMONEY"];
+const NON_CASH: PayMethod[] = [...CARDS, "QRIS", "TRANSFER", "EMONEY", "GIRO"];
+/**
+ * Saat sebuah pembayaran masuk buku besar. BG dan cek baru dihitung saat cair, supaya laporan sama dengan akun hutang dan piutang;
+ * yang belum cair (kosong) tidak pernah lolos perbandingan tanggal.
+ */
+export const PAID_AT = sql`(CASE WHEN y."method" = 'GIRO' THEN y."clearedAt" ELSE y."date" END)`;
 const methodFilter: Filter = {
   type: "select",
   name: "cara",
@@ -163,7 +168,8 @@ export const methodLabel = sql`CASE y."method" ${Prisma.join(
 const cards = sqlReport({
   slug: "pembayaran-kartu",
   title: "Laporan Pembayaran dengan Kartu",
-  description: "Uang kartu dari kasir, faktur, DP, dan pelunasan piutang. QRIS, transfer, dan e-money lewat saringan.",
+  description:
+    "Uang kartu dari kasir, faktur, DP, dan pelunasan piutang. QRIS, transfer, e-money, dan BG/cek lewat saringan.",
   time: "period",
   branch: true,
   unit: "pembayaran",
@@ -188,7 +194,7 @@ const cards = sqlReport({
     { field: "reference", header: "Referensi" },
     { field: "username", header: "Pengguna" },
   ],
-  note: "Menurut tanggal pembayarannya. Pembatalan, retur, dan pengembalian DP masuk kolom Dikembalikan. Biaya bank (MDR) belum dicatat, jadi uang yang masuk rekening bisa lebih kecil.",
+  note: "Menurut tanggal pembayarannya; BG/cek menurut tanggal cairnya, dan yang belum cair tidak dimuat. Pembatalan, retur, dan pengembalian DP masuk kolom Dikembalikan. Biaya bank (MDR) belum dicatat, jadi uang yang masuk rekening bisa lebih kecil.",
   extra: [...EXTRA, "settlementId"],
   order: sql`t."at", t."payId"`,
   row: (r, ctx) =>
@@ -205,10 +211,10 @@ const cards = sqlReport({
     const methods = v.cara === "NONTUNAI" ? NON_CASH : v.cara ? [v.cara] : CARDS;
     return sql`
       SELECT x.*, x."received" - x."returned" AS "net" FROM (
-        SELECT y."id"::text AS "id", y."id" AS "payId", y."date" AS "at", y."number", b."name" AS "branch", y."branchId", f."docId", f."type",
+        SELECT y."id"::text AS "id", y."id" AS "payId", ${PAID_AT} AS "at", y."number", b."name" AS "branch", y."branchId", f."docId", f."type",
           CASE y."direction" WHEN 'IN' THEN 1 ELSE -1 END AS "sign",
           CASE WHEN f."settled" THEN COALESCE(y."reversesId", y."id") END AS "settlementId",
-          CASE f."type" WHEN 'POS_SALE' THEN ${localText(sql`y."date"`, true)} ELSE ${localText(sql`y."date"`)} END AS "day",
+          CASE f."type" WHEN 'POS_SALE' THEN ${localText(sql`y."date"`, true)} ELSE ${localText(PAID_AT)} END AS "day",
           CASE WHEN f."settled" THEN CASE y."direction" WHEN 'IN' THEN 'Pelunasan piutang' ELSE 'Batal pelunasan' END
             ELSE CASE f."type" || ':' || y."direction"
               WHEN 'POS_SALE:IN' THEN 'Kasir' WHEN 'POS_SALE:OUT' THEN 'Batal nota kasir' WHEN 'SALE:IN' THEN 'Faktur' WHEN 'SALE:OUT' THEN 'Batal faktur'
@@ -217,7 +223,7 @@ const cards = sqlReport({
           f."first" || CASE WHEN f."n" > 1 THEN ' dan ' || (f."n" - 1) || ' faktur lain' ELSE '' END AS "docs",
           COALESCE(p."name", 'Umum') AS "party", ${methodLabel} AS "method", COALESCE(k."name", m."name") AS "bank", y."reference", u."username",
           CASE y."direction" WHEN 'IN' THEN y."amount" ELSE 0 END AS "received", CASE y."direction" WHEN 'OUT' THEN y."amount" ELSE 0 END AS "returned"
-        FROM ${branchTable(ctx)} JOIN "Payment" y ON y."branchId" = b."id" AND y."date" >= b."from" AND y."date" < b."until"
+        FROM ${branchTable(ctx)} JOIN "Payment" y ON y."branchId" = b."id" AND ${PAID_AT} >= b."from" AND ${PAID_AT} < b."until"
           CROSS JOIN LATERAL (
             SELECT COUNT(*) AS "n", MIN(d."id") AS "docId", (array_agg(d."number" ORDER BY d."id"))[1] AS "first", string_agg(d."number", ' ') AS "all",
               (array_agg(d."type"::text ORDER BY d."id"))[1] AS "type", MIN(d."customerId") AS "customerId",

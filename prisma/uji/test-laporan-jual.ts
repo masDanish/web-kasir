@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { Prisma } from "../../src/generated/prisma/client";
 import { prisma } from "../../src/lib/core/prisma";
 import { startOfLocalDay } from "../../src/lib/core/dates";
-import { parseSettlement, postSettlement, voidSettlement } from "../../src/lib/accounting/settlement";
+import { clearGiro, parseSettlement, postSettlement, voidSettlement } from "../../src/lib/accounting/settlement";
 import { adjustPoints, pointBalance } from "../../src/lib/points/points";
 import { parseSale, postSale } from "../../src/lib/pos/pos-sale";
 import { voidSale } from "../../src/lib/pos/pos-void";
@@ -354,6 +354,28 @@ async function main() {
     (await uang({ cara: "DEBIT_CARD" })).replace(/.*, /, "").split("|")[0],
     "Batal pelunasan",
   );
+  const bg = await tx((t) =>
+    postSettlement(
+      t,
+      d.A.ctx,
+      "piutang",
+      parseSettlement(
+        {
+          clientKey: randomUUID(),
+          partyId: d.pelanggan,
+          date: ini,
+          lines: [{ documentId: f1.id, amount: "700", discount: "0" }],
+          money: { method: "GIRO", bankId: d.bank, amount: "700", reference: "BG-9" },
+        },
+        "piutang",
+      ),
+    ),
+  );
+  cek("BG belum cair tidak dimuat", await uang({ cara: "GIRO" }), "");
+  await tx((t) => clearGiro(t, d.A.ctx, "piutang", bg.id, ini));
+  cek("BG sudah cair", await uang({ cara: "GIRO" }), `Pelunasan piutang|${f1.number}|BG/Cek|BG-9|700`);
+  await tx((t) => voidSettlement(t, d.A.ctx, "piutang", bg.id, "BG ditolak"));
+  cek("BG dibatalkan sesudah cair", (await uang({ cara: "GIRO" })).split(", ").length, 2);
   cek("cari referensi", await uang({ nomor: "edc-77" }), BARIS_N4);
   cek("cari faktur kedua pelunasan", (await uang({ nomor: f3.number })).split(", ").length, 2);
   cek(

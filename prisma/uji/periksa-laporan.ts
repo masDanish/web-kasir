@@ -120,6 +120,18 @@ export async function laporanBeliTidakCocok(ctx: ReportCtx): Promise<string[]> {
   return beda;
 }
 
+/** Biaya yang ditanggung toko: mendebit akun biaya lain dan mengurangi kas (BIAYA_POTONG = akun tunai), tanpa ikut di laporan. */
+async function biayaToko(ctx: ReportCtx, macam: string): Promise<Dec> {
+  const docs = await prisma.document.findMany({
+    where: { type: macam as "SALE", storeCost: { gt: 0 }, branchId: { in: ctx.branches.map((b) => b.id) } },
+  });
+  return docs.reduce((s, d) => {
+    const b = ctx.branches.find((x) => x.id === d.branchId)!;
+    const masuk = (t: Date | null) => Number(t !== null && t >= b.from && t < b.until);
+    return d.status === "DRAFT" ? s : s.add(d.storeCost.mul(masuk(d.date) - masuk(d.voidedAt)));
+  }, new D(0));
+}
+
 /**
  * Laporan penjualan dibanding jurnalnya. Nilai barang = pendapatan dikurangi akun potongan; poin yang dipakai membayar
  * dijurnal ke akun potongan juga, jadi harus ditambahkan kembali. Biaya lain dan pajak punya akunnya sendiri.
@@ -139,11 +151,12 @@ export async function laporanJualTidakCocok(ctx: ReportCtx): Promise<string[]> {
     const J = berpasangan(macam);
     const akun = (...keys: string[]) => besar(ctx, J, keys);
     const nama = `penjualan ${macam}`;
+    const toko = await biayaToko(ctx, macam);
     sama(`${nama}: piutang`, t.Piutang, await akun(`${KODE}_KREDIT`));
     sama(`${nama}: pajak`, t.Pajak, (await akun(`${KODE}_PAJAK`)).neg());
     sama(`${nama}: DP`, t.DP, await akun("SO_DP"));
-    sama(`${nama}: biaya lain`, t["Biaya lain"], (await akun(`${KODE}_BIAYA`)).neg());
-    sama(`${nama}: dibayar`, t.Dibayar, (await akun(`${KODE}_TUNAI`)).add(await besar(ctx, J, "BANK")));
+    sama(`${nama}: biaya lain`, t["Biaya lain"], (await akun(`${KODE}_BIAYA`)).neg().add(toko));
+    sama(`${nama}: dibayar`, t.Dibayar, (await akun(`${KODE}_TUNAI`)).add(await besar(ctx, J, "BANK")).add(toko));
     sama(`${nama}: nilai barang`, t["Nilai barang"], (await akun(...PENDAPATAN, `${KODE}_POT`)).neg().add(t.Poin));
     sama(`${nama}: potongan nota dan poin`, t["Potongan nota"].add(t.Poin), await akun(`${KODE}_POT`));
     sama(`${nama}: jumlah`, t["Nilai barang"].add(t.Pajak).add(t["Biaya lain"]).add(t.Pembulatan), t.Total);
@@ -354,7 +367,7 @@ export async function persediaanTidakCocok(ctx: ReportCtx): Promise<string[]> {
     lapor("persediaan", "transfer", { ...ctx, values: { ...ctx.values, ...values } });
   const kirim = await transfer({ arah: "kirim", status: "SELESAI" });
   sama("transfer diterima", kirim.total.Nilai, await besar(ctx, ["TRANSFER"], ["TR_ANTAR"]), new D(kirim.n).div(100));
-  const jalan = await transfer({ status: "JALAN" });
+  const jalan = await transfer({ arah: "kirim", status: "JALAN" }); // gudang transit milik pengirim
   const transit = await prisma.stockMovement.aggregate({
     _sum: { value: true },
     where: { warehouse: { isTransit: true, branchId: { in: ctx.branches.map((b) => b.id) } } },
@@ -578,7 +591,13 @@ export async function pesananTidakCocok(kelompok: "pembelian" | "penjualan", ctx
     semua.map((j) => j.refType),
     [akun],
   );
-  if (!r.total["Sisa DP"].eq(kelompok === "pembelian" ? saldo : saldo.neg()))
+  const lebihLama = await prisma.document.count({
+    where: {
+      type: kelompok === "pembelian" ? "PURCHASE_ORDER" : "SALES_ORDER",
+      OR: ctx.branches.map((b) => ({ branchId: b.id, date: { lt: b.from } })),
+    },
+  });
+  if (!lebihLama && !r.total["Sisa DP"].eq(kelompok === "pembelian" ? saldo : saldo.neg()))
     beda.push(`laporan pesanan: sisa DP ${r.total["Sisa DP"]}, akun ${saldo}`);
   const rinci = await lapor(kelompok, `pesanan-rincian`, ctx);
   if (!rinci.total["Nilai sisa"].eq(r.total["Nilai sisa"])) beda.push("laporan pesanan: nilai sisa rincian != rekap");

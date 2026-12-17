@@ -43,6 +43,9 @@ async function bersihkan() {
   await prisma.payment.deleteMany({ where: { branch } });
   await prisma.documentLineComponent.deleteMany({ where: { documentLine: { document: { branch } } } });
   await prisma.documentLine.deleteMany({ where: { document: { branch } } });
+  // aturan poin di database yang dipakai bisa aktif, jadi penjualan uji ikut mendapat poin
+  await prisma.pointMovement.deleteMany({ where: { branch, reversesId: { not: null } } });
+  await prisma.pointMovement.deleteMany({ where: { branch } });
   await prisma.documentSales.deleteMany({ where: { document: { branch } } });
   await prisma.document.deleteMany({ where: { branch } });
   await prisma.cashDrawerEntry.deleteMany({ where: { shift: { branch } } });

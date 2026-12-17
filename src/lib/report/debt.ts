@@ -19,7 +19,7 @@ import {
   SELL,
   type Side,
 } from "./documents";
-import { methodLabel } from "./sales-money";
+import { methodLabel, PAID_AT } from "./sales-money";
 import { sqlReport, type SqlColumn } from "./sql-report";
 import type { Db, Filter, Option, ReportCtx, ReportDef, Row } from "./types";
 
@@ -51,12 +51,6 @@ const partyWhere = (s: Side, v: string): Sql =>
     ? sql`${contains(v, sql`p."code"`, sql`p."name"`)}
         AND (p."code" = ${v} OR NOT EXISTS (SELECT 1 FROM ${s.partySql.table} q WHERE q."code" = ${v}))`
     : none;
-
-/**
- * Saat sebuah pembayaran masuk buku besar. BG dan cek baru dihitung saat cair, supaya laporan sama dengan akun hutang dan piutang;
- * yang belum cair (kosong) tidak pernah lolos perbandingan tanggal.
- */
-const PAID_AT = sql`(CASE WHEN y."method" = 'GIRO' THEN y."clearedAt" ELSE y."date" END)`;
 
 /** Sales pertama di faktur, seperti laporan piutang per sales di iPOS. */
 const FIRST_SALES = sql`(SELECT ds."salespersonId" FROM "DocumentSales" ds WHERE ds."documentId" = d."id" ORDER BY ds."position" LIMIT 1)`;
