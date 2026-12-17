@@ -17,6 +17,12 @@ Peragaan lebih rinci tiap modul ada di `docs/peragaan-*.md`. Daftar semua butir 
 3. Siapkan dua jendela browser: satu untuk `admin`, satu jendela samaran untuk akun demo.
 4. Tanggal transaksi semuanya hari ini.
 
+### Bila memakai data contoh transaksi
+
+`npx tsx prisma/data-transaksi.ts` (sekali saja, sekitar 5 menit, sesudah dua skrip di atas) mengisi transaksi tiga cabang sejak tanggal 1 bulan lalu sampai hari ini. Dashboard, grafik, hutang piutang, dan semua laporan jadi berisi. Akibatnya angka Laba Rugi dan Neraca di bagian 5 **tidak** lagi sama dengan tabelnya, karena tercampur transaksi contoh; yang tetap cocok hanya angka barang `DEMO01` (Laporan Penjualan per Item dan Mutasi Stok). Untuk memperagakan tabel bagian 5 persis, pakai database tanpa transaksi.
+
+Mencocokkan laporan dengan buku besar atas data itu: `npx tsx prisma/uji/periksa-contoh.ts` (hanya membaca).
+
 ## 1. Tanpa login ditolak (1 menit)
 
 Buka `/laporan/akuntansi` sebelum masuk. Browser diarahkan ke halaman login. Sesudah itu masuk sebagai `admin`, pilih **Cabang Utama**.
