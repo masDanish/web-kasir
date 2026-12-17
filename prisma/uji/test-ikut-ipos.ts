@@ -195,7 +195,10 @@ async function main() {
   };
   const f = await draf(isi());
   cek("draf faktur: total sudah dipotong, isiannya tetap kosong", await ringkas(f.id), "- 27000");
-  await tx((t) => postSalesInvoice(t, ctx, { id: f.id, deposit: "0", payment: null, overrideCredit: false }));
+  // tanpa poin: aturan poin di database yang dipakai bisa aktif dan mengganggu hitungan saldo di bawah
+  await denganPoin({ active: false, earnPer: "0", payValue: "0", validDays: 0 }, (t) =>
+    postSalesInvoice(t, ctx, { id: f.id, deposit: "0", payment: null, overrideCredit: false }),
+  );
   cek("faktur terposting menyimpan diskon notanya", await ringkas(f.id), "10 27000");
   const sold = await loadSold(prisma, branch.id, f.id);
   cek(
