@@ -127,6 +127,18 @@ async function main() {
     if (k !== "BANK") await prisma.accountMapping.create({ data: { branchId: cab.id, key: k, accountId: akun[k] } });
   }
   await prisma.accountMapping.create({ data: { branchId: cab.id, key: "RB_KREDIT", accountId: akun.BELI_KREDIT } }); // akun hutang yang sama
+  // akun pilihan per dokumen (ikut iPOS 2026-12-21)
+  const KAS2 = (
+    await prisma.account.create({ data: { code: "UJI6-KAS2", name: "Kas kecil 2", type: "ASSET", isCashBank: true } })
+  ).id;
+  const PAJAK2 = (await prisma.account.create({ data: { code: "UJI6-PAJAK2", name: "PPN masukan 2", type: "ASSET" } }))
+    .id;
+  const BIAYA2 = (
+    await prisma.account.create({ data: { code: "UJI6-BIAYA2", name: "Ongkos angkut", type: "EXPENSE" } })
+  ).id;
+  const INDUK = (
+    await prisma.account.create({ data: { code: "UJI6-INDUK", name: "Induk", type: "EXPENSE", isGroup: true } })
+  ).id;
   const bank = await prisma.bank.create({ data: { name: "UJI6-bank", debitAccountId: akun.BANK } });
   const bankKosong = await prisma.bank.create({ data: { name: "UJI6-bank2" } });
   const sup = await prisma.supplier.create({ data: { code: "UJI6-S", name: "Supplier uji", creditDays: 30 } });
@@ -464,6 +476,133 @@ async function main() {
   const jasa = await faktur([{ itemUnitId: J.unit, qty: "1", price: "5000" }]);
   await batalkan(jasa.id);
   cek("faktur jasa saja bisa diposting dan dibatalkan", await akunSemua(), "semua nol");
+
+  // ---- 6b. pilihan seperti iPOS: akun per faktur, biaya lain terpisah, potongan Rp per satuan
+  const saldoId = async (id: number) => {
+    const r = await prisma.journalLine.aggregate({ _sum: { debit: true, credit: true }, where: { accountId: id } });
+    return new D(r._sum.debit ?? 0).sub(r._sum.credit ?? 0).toFixed(0);
+  };
+  const akunPilihan = async () =>
+    `KAS2 ${await saldoId(KAS2)} PAJAK2 ${await saldoId(PAJAK2)} BIAYA2 ${await saldoId(BIAYA2)}`;
+  const sepuluh = [{ itemUnitId: A.unit, qty: "10", price: "1000" }];
+  await tolak(
+    "pesanan dengan akun pilihan",
+    () => simpan(sepuluh, { accounts: { taxAccountId: PAJAK2 } }),
+    "hanya ada di faktur",
+  );
+  await tolak(
+    "biaya terpisah tanpa akun kas",
+    () => draf(sepuluh, { x: { otherCost: "1000", accounts: { otherCostSeparate: true } } }),
+    "Pilih akun kas",
+  );
+  await tolak(
+    "biaya terpisah dari akun bukan kas",
+    () => draf(sepuluh, { x: { otherCost: "1000", accounts: { otherCostSeparate: true, otherCostFromId: PAJAK2 } } }),
+    "bukan akun kas",
+  );
+  await tolak(
+    "akun pajak = akun hutang",
+    () => draf(sepuluh, { x: { accounts: { taxAccountId: akun.BELI_KREDIT } } }),
+    "akun hutang",
+  );
+  await tolak("akun induk", () => draf(sepuluh, { x: { accounts: { otherCostAccountId: INDUK } } }), "akun induk");
+  await tolak(
+    "akun biaya berupa kas",
+    () => draf(sepuluh, { x: { accounts: { taxAccountId: KAS2 } } }),
+    "kas atau bank",
+  );
+  const pisah = await draf(sepuluh, {
+    x: {
+      otherCost: "1000",
+      taxMode: "EXCLUDE",
+      taxRate: "11",
+      accounts: { otherCostSeparate: true, otherCostFromId: KAS2, taxAccountId: PAJAK2 },
+    },
+  });
+  cek("draf baru belum punya pengubah", (await dok(pisah.id)).updatedById, null);
+  await tx((t) =>
+    saveInvoice(t, ctx, {
+      id: pisah.id,
+      clientKey: randomUUID(),
+      orderId: null,
+      dueDate: null,
+      input: isi(sepuluh, {
+        otherCost: "1000",
+        taxMode: "EXCLUDE",
+        taxRate: "11",
+        accounts: { otherCostSeparate: true, otherCostFromId: KAS2, taxAccountId: PAJAK2 },
+      }),
+    }),
+  );
+  cek("draf diubah: pengubah tercatat", (await dok(pisah.id)).updatedById, user.id);
+  await post(
+    pisah.id,
+    "0",
+    parseMoneyInput({ method: "CASH", amount: "1000", cashAccountId: KAS2 }, undefined, { cashAccount: true }),
+  );
+  // barang 10.000 + pajak 1.100 = 11.100 ke supplier; biaya 1.000 dibayar kas sendiri tapi tetap masuk HPP
+  cek(
+    "biaya terpisah: total, hutang, dan jurnal",
+    `${(await dok(pisah.id)).total} hutang ${(await payableOf(prisma, pisah.id)).balance} | ${await akunSemua()} | ${await akunPilihan()}`,
+    "11100 hutang 10100 | BELI_KREDIT -10100, ITEM_PERS 11000 | KAS2 -2000 PAJAK2 1100 BIAYA2 0",
+  );
+  cek("harga pokok master termasuk biaya terpisah", await pokok(A.id), "1100");
+  cek(
+    "tunai dicatat dengan akun kasnya",
+    (await prisma.payment.findFirstOrThrow({ where: { number: `${pisah.number}-1` } })).cashAccountId,
+    KAS2,
+  );
+  await batalkan(pisah.id);
+  cek(
+    "batal biaya terpisah: semua kembali",
+    `${await akunSemua()} | ${await akunPilihan()}`,
+    "semua nol | KAS2 0 PAJAK2 0 BIAYA2 0",
+  );
+  cek(
+    "uang kembali ke akun kas yang sama",
+    (await prisma.payment.findFirstOrThrow({ where: { number: `${pisah.number}-V1` } })).cashAccountId,
+    KAS2,
+  );
+  const sendiri = await faktur(sepuluh, { x: { otherCost: "1000", accounts: { otherCostAccountId: BIAYA2 } } });
+  cek(
+    "biaya ke akun sendiri: masuk hutang, tidak masuk HPP",
+    `hutang ${(await payableOf(prisma, sendiri.id)).balance} | ${await akunSemua()} | ${await akunPilihan()} | pokok ${await pokok(A.id)}`,
+    "hutang 11000 | BELI_KREDIT -11000, ITEM_PERS 10000 | KAS2 0 PAJAK2 0 BIAYA2 1000 | pokok 1000",
+  );
+  const rSendiri = await tx(async (t) => {
+    const inv = await loadReturnable(t, cab.id, sendiri.id);
+    return postReturn(
+      t,
+      ctx,
+      parseReturn({
+        clientKey: randomUUID(),
+        invoiceId: sendiri.id,
+        warehouseId: gd.id,
+        lines: [{ sourceLineId: inv.lines[0].id, qty: "5" }],
+      }),
+      null,
+    );
+  });
+  cek(
+    "retur faktur berbiaya sendiri: biaya tetap, barang kembali seharga beli",
+    `${rSendiri.total} | ${await akunSemua()} | ${await akunPilihan()}`,
+    "5000 | BELI_KREDIT -6000, ITEM_PERS 5000 | KAS2 0 PAJAK2 0 BIAYA2 1000",
+  );
+  await tx((t) => voidReturn(t, ctx, rSendiri.id, "uji"));
+  await batalkan(sendiri.id);
+  const nominal = await faktur([{ ...sepuluh[0], discount: "", discountPerUnit: "100" } as Baris]);
+  const nl = (await dok(nominal.id)).lines[0];
+  cek(
+    "potongan Rp100 per satuan",
+    `${nl.discount} ${nl.discountPerUnit} ${nl.total} pokok ${await pokok(A.id)}`,
+    "null 100 9000 pokok 900",
+  );
+  await batalkan(nominal.id);
+  cek(
+    "semua faktur pilihan dibatalkan",
+    `${await akunSemua()} | ${await akunPilihan()}`,
+    "semua nol | KAS2 0 PAJAK2 0 BIAYA2 0",
+  );
 
   // ---- 7. dari pesanan: 10, terima 6 lalu 4, dengan DP
   const po2 = await pesan([{ itemUnitId: A.unit, qty: "10", price: "1000" }]);

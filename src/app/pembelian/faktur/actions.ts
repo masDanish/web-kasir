@@ -46,7 +46,7 @@ export async function postFaktur(_prev: Result, form: FormData): Promise<Result>
     const r = await postInvoice(tx, ctx, {
       id,
       deposit: readPrice(String(form.get("deposit") ?? "")) ?? "",
-      payment: pay !== null && Number(pay) === 0 ? null : formMoney(form),
+      payment: pay !== null && Number(pay) === 0 ? null : formMoney(form, undefined, { cashAccount: true }),
     });
     return { message: `Faktur ${r.number} diposting.` };
   });

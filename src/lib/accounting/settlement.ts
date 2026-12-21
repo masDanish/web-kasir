@@ -95,7 +95,8 @@ export function parseSettlement(raw: unknown, side: Side): SettlementInput {
   });
   if (new Set(lines.map((l) => l.documentId)).size !== lines.length)
     throw new FinanceError("Ada faktur yang sama dua kali.");
-  const money = parseMoneyInput(r.money, SIDES[side].methods);
+  // akun kas pilihan (Kode Akun di iPOS) hanya untuk pembayaran hutang; piutang memakai akun cara bayarnya
+  const money = parseMoneyInput(r.money, SIDES[side].methods, { cashAccount: side === "hutang" });
   if (money.method === "GIRO" && !money.reference) throw new FinanceError("Isi nomor BG atau cek.");
   const total = lines.reduce((s, l) => s.add(l.amount), zero);
   if (!total.eq(money.amount))
@@ -246,6 +247,7 @@ export async function postSettlement(
       amount,
       bankId: input.money.bankId,
       reference: input.money.reference,
+      cashAccountId: input.money.cashAccountId ?? null,
       note: input.note,
       [s.partyKey]: input.partyId,
       branchId: branch.id,
@@ -355,6 +357,7 @@ export async function voidSettlement(
       amount: head.amount,
       bankId: head.bankId,
       reference: head.reference,
+      cashAccountId: head.cashAccountId,
       note: reason,
       supplierId: head.supplierId,
       customerId: head.customerId,

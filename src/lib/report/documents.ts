@@ -108,7 +108,9 @@ const itemWhere = (v: Record<string, string>) => sql`
 const partyJoin = (side: Side) => sql`LEFT JOIN ${side.partySql.table} p ON p."id" = ${side.partySql.id}`;
 
 /** Nilai barang setelah semua diskon, tanpa pajak, biaya lain, dan pembulatan; sama dengan jumlah netTotal barisnya. */
-export const NET = sql`(d."total" - d."tax" - d."otherCost" - d."rounding")`;
+// biaya lain yang dibayar terpisah (pembelian, ikut iPOS) tidak ada di total
+export const OTHER_IN_TOTAL = sql`CASE WHEN d."otherCostSeparate" THEN 0 ELSE d."otherCost" END`;
+export const NET = sql`(d."total" - d."tax" - ${OTHER_IN_TOTAL} - d."rounding")`;
 /** Uang yang ikut jurnal dokumen ini (bernomor "<nomor dokumen>-n"), bukan pelunasan sesudahnya. */
 export const docMoney = (direction: "IN" | "OUT", method: Sql = sql`y."method" <> 'POINT'`) => sql`
   COALESCE((SELECT SUM(a."amount") FROM "PaymentAllocation" a JOIN "Payment" y ON y."id" = a."paymentId"
@@ -158,7 +160,7 @@ export function invoiceReport(
       money("net", "Nilai barang"),
       money("tax", "Pajak"),
       money("other", "Biaya lain"),
-      ...(side.forward === "IN" ? [money("round", "Pembulatan")] : []),
+      ...(side.forward === "IN" ? [money("round", "Pembulatan")] : [money("separate", "Biaya dibayar terpisah")]),
       money("total", "Total"),
       money("paid", "Dibayar"),
       ...(more.points ? [money("points", "Poin")] : []),
@@ -166,7 +168,7 @@ export function invoiceReport(
       money("debt", side.debt),
       col("note", "Keterangan"),
     ],
-    note: `${NOTE_VOID} Nilai barang sudah dikurangi semua diskon. Dibayar dan ${side.debt} adalah keadaan saat faktur diposting; pelunasan sesudahnya ada di laporan ${side.debt}.`,
+    note: `${NOTE_VOID} Nilai barang sudah dikurangi semua diskon. Dibayar dan ${side.debt} adalah keadaan saat faktur diposting; pelunasan sesudahnya ada di laporan ${side.debt}.${side.forward === "OUT" ? " Biaya dibayar terpisah tidak masuk total dan hutang." : ""}`,
     extra: EXTRA,
     order: EVENT_ORDER,
     row: docRow(side),
@@ -176,7 +178,8 @@ export function invoiceReport(
           d."number", ${dayOf(more.time)} AS "day", COALESCE(p."name", 'Umum') AS "party",
           CASE d."type" WHEN 'POS_SALE' THEN 'Kasir' ELSE 'Faktur' END AS "kind",
           e."sign" * (d."subtotal" - ${NET} - CASE WHEN d."taxMode" = 'INCLUDE' THEN d."tax" ELSE 0 END) AS "cut",
-          e."sign" * ${NET} AS "net", e."sign" * d."tax" AS "tax", e."sign" * d."otherCost" AS "other", e."sign" * d."rounding" AS "round", e."sign" * d."total" AS "total",
+          e."sign" * ${NET} AS "net", e."sign" * d."tax" AS "tax", e."sign" * ${OTHER_IN_TOTAL} AS "other", e."sign" * d."rounding" AS "round",
+          e."sign" * (d."otherCost" - ${OTHER_IN_TOTAL}) AS "separate", e."sign" * d."total" AS "total",
           e."sign" * ${paid} AS "paid", e."sign" * ${points} AS "points", e."sign" * ${DEPOSIT} AS "deposit", ${REMARK}
         FROM ${docEvents({ ...ctx, values }, side.invoices)} e JOIN "Document" d ON d."id" = e."docId" ${partyJoin(side)}
         WHERE TRUE ${docWhere(values)}

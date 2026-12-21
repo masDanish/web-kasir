@@ -44,7 +44,7 @@ export async function lapor(kelompok: string, slug: string, ctx: ReportCtx, db: 
 }
 
 /** Saldo (debit - kredit) beberapa akun dari jurnal jenis tertentu di periode laporan. Akun diambil dari Setting Perkiraan. */
-export async function besar(ctx: ReportCtx, refTypes: string[], keys: string[] | "BANK") {
+export async function besar(ctx: ReportCtx, refTypes: string[], keys: string[] | "BANK", extra: number[] = []) {
   let sum = new D(0);
   for (const b of ctx.branches) {
     const bank = await prisma.bank.findMany({ select: { debitAccountId: true, creditAccountId: true } });
@@ -60,7 +60,7 @@ export async function besar(ctx: ReportCtx, refTypes: string[], keys: string[] |
     const r = await prisma.journalLine.aggregate({
       _sum: { debit: true, credit: true },
       where: {
-        accountId: { in: akun },
+        accountId: { in: [...new Set([...akun, ...extra])] },
         journal: { branchId: b.id, refType: { in: refTypes }, date: { gte: b.from, lt: b.until } },
       },
     });
@@ -78,13 +78,29 @@ export async function laporanBeliTidakCocok(ctx: ReportCtx): Promise<string[]> {
   };
   const faktur = await lapor("pembelian", "pembelian", ctx);
   const PB = berpasangan("PURCHASE");
+  // akun pilihan per faktur (ikut iPOS): pajak, akun kas tunai, dan kas yang membayar biaya terpisah
+  const branchId = { in: ctx.branches.map((b) => b.id) };
+  const pilihan = await prisma.document.findMany({
+    where: { branchId, type: "PURCHASE" },
+    select: { taxAccountId: true, otherCostFromId: true },
+  });
+  const kasPilihan = await prisma.payment.findMany({
+    where: { branchId, cashAccountId: { not: null }, allocations: { some: { document: { type: "PURCHASE" } } } },
+    select: { cashAccountId: true },
+  });
+  const ada = (xs: (number | null)[]) => xs.filter((x) => x !== null);
+  const kasLain = ada([...kasPilihan.map((p) => p.cashAccountId), ...pilihan.map((d) => d.otherCostFromId)]);
   sama("pembelian: hutang", faktur.total.Hutang, (await besar(ctx, PB, ["BELI_KREDIT"])).neg());
-  sama("pembelian: pajak", faktur.total.Pajak, await besar(ctx, PB, ["BELI_PAJAK"]));
+  sama(
+    "pembelian: pajak",
+    faktur.total.Pajak,
+    await besar(ctx, PB, ["BELI_PAJAK"], ada(pilihan.map((d) => d.taxAccountId))),
+  );
   sama("pembelian: DP", faktur.total.DP, (await besar(ctx, PB, ["PO_DP"])).neg());
   sama(
-    "pembelian: dibayar",
-    faktur.total.Dibayar,
-    (await besar(ctx, PB, ["BELI_TUNAI"])).add(await besar(ctx, PB, "BANK")).neg(),
+    "pembelian: dibayar dan biaya terpisah",
+    faktur.total.Dibayar.add(faktur.total["Biaya dibayar terpisah"]),
+    (await besar(ctx, PB, ["BELI_TUNAI"], kasLain)).add(await besar(ctx, PB, "BANK")).neg(),
   );
   sama(
     "pembelian: barang + pajak + biaya = total",
@@ -99,11 +115,31 @@ export async function laporanBeliTidakCocok(ctx: ReportCtx): Promise<string[]> {
   const retur = await lapor("pembelian", "retur", ctx);
   const RB = berpasangan("PURCHASE_RETURN");
   sama("retur beli: potong hutang", retur.total["Potong hutang"], await besar(ctx, RB, ["RB_KREDIT"]));
-  sama("retur beli: pajak", retur.total.Pajak, (await besar(ctx, RB, ["RB_PAJAK"])).neg());
+  // retur tanpa faktur boleh memilih akun pajak, akun biaya, dan kas pembayar biaya; uang kembali boleh ke kas pilihan
+  const returPilihan = await prisma.document.findMany({
+    where: { branchId, type: "PURCHASE_RETURN" },
+    select: { taxAccountId: true, otherCostFromId: true },
+  });
+  const kasRetur = await prisma.payment.findMany({
+    where: { branchId, cashAccountId: { not: null }, allocations: { some: { document: { type: "PURCHASE_RETURN" } } } },
+    select: { cashAccountId: true },
+  });
   sama(
-    "retur beli: uang kembali",
-    retur.total["Uang kembali"],
-    (await besar(ctx, RB, ["RB_TUNAI"])).add(await besar(ctx, RB, "BANK")),
+    "retur beli: pajak",
+    retur.total.Pajak,
+    (await besar(ctx, RB, ["RB_PAJAK"], ada(returPilihan.map((d) => d.taxAccountId)))).neg(),
+  );
+  sama(
+    "retur beli: uang kembali dan biaya terpisah",
+    retur.total["Uang kembali"].sub(retur.total["Biaya dibayar terpisah"] ?? new D(0)),
+    (
+      await besar(
+        ctx,
+        RB,
+        ["RB_TUNAI"],
+        ada([...kasRetur.map((p) => p.cashAccountId), ...returPilihan.map((d) => d.otherCostFromId)]),
+      )
+    ).add(await besar(ctx, RB, "BANK")),
   );
   sama("retur beli: total", retur.total["Potong hutang"].add(retur.total["Uang kembali"]), retur.total.Total);
   sama(

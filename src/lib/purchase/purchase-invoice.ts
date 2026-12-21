@@ -24,6 +24,8 @@ import {
   readMoney,
   repriceDraft,
   saveDraft,
+  checkDocAccounts,
+  storedAccounts,
   type DraftInput,
   type MoneyInput,
   type PurchaseCtx,
@@ -146,6 +148,8 @@ export async function postInvoice(
   if (doc.status !== "DRAFT") throw new PurchaseError("Faktur ini sudah diposting atau dibatalkan.");
   const order = doc.sourceId === null ? null : await lockOrder(tx, ctx, doc.sourceId);
   const priced = await repriceDraft(tx, ctx, doc);
+  const chosen = storedAccounts(doc);
+  await checkDocAccounts(tx, branch.id, chosen);
   const taken = order ? checkOrder(order, doc.supplierId, doc.lines) : new Map<number, Dec>();
 
   const deposit = new D(readMoney(p.deposit, "Potongan DP"));
@@ -214,6 +218,7 @@ export async function postInvoice(
         amount: paid,
         bankId: p.payment.bankId,
         reference: p.payment.reference,
+        cashAccountId: p.payment.cashAccountId ?? null,
         supplierId: doc.supplierId,
         branchId: branch.id,
         userId,
@@ -239,7 +244,11 @@ export async function postInvoice(
   priced.items.forEach((x, i) => {
     if (x.type !== "GOODS") lines.push({ accountId: acc.get(x.itemId)!.cogs, debit: priced.lines[i].cost });
   });
-  if (priced.tax.gt(0)) lines.push({ accountId: await account("BELI_PAJAK"), debit: priced.tax });
+  if (priced.tax.gt(0))
+    lines.push({ accountId: chosen.taxAccountId ?? (await account("BELI_PAJAK")), debit: priced.tax });
+  // biaya lain ke akun sendiri tidak ada di HPP barang; yang dibayar terpisah tidak ada di total
+  if (priced.otherCostExpensed) lines.push({ accountId: chosen.otherCostAccountId!, debit: priced.otherCost });
+  if (priced.otherCostSeparate) lines.push({ accountId: chosen.otherCostFromId!, credit: priced.otherCost });
   if (deposit.gt(0)) lines.push({ accountId: await account("PO_DP"), credit: deposit });
   if (p.payment)
     lines.push({ accountId: await moneyAccount(tx, p.payment, () => account("BELI_TUNAI")), credit: paid });
@@ -299,6 +308,7 @@ export async function voidInvoice(tx: Tx, ctx: PurchaseCtx, id: number, reason: 
         amount: x.amount,
         bankId: x.bankId,
         reference: x.reference,
+        cashAccountId: x.cashAccountId,
         supplierId: x.supplierId,
         branchId: branch.id,
         userId,

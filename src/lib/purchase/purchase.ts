@@ -1,6 +1,7 @@
 // Bagian bersama dokumen pembelian (pesanan, faktur): periksa isian browser, muat item, dan hitung di server.
 import { Prisma } from "../../generated/prisma/client";
 import { checkDiscount } from "../catalog/discount";
+import { controlAccounts } from "../accounting/finance";
 import type { BranchRef } from "../accounting/journal";
 import { advisoryLock } from "../core/lock";
 import { nextNumber } from "../core/numbering";
@@ -279,6 +280,18 @@ export function draftData(input: DraftInput, priced: PricedDraft, date: Date) {
   };
 }
 
+export const storedAccounts = (doc: {
+  otherCostSeparate: boolean;
+  otherCostFromId: number | null;
+  otherCostAccountId: number | null;
+  taxAccountId: number | null;
+}): DocAccounts => ({
+  otherCostSeparate: doc.otherCostSeparate,
+  otherCostFromId: doc.otherCostFromId,
+  otherCostAccountId: doc.otherCostAccountId,
+  taxAccountId: doc.taxAccountId,
+});
+
 /** Isian asli dari dokumen yang tersimpan, untuk dihitung ulang saat posting. */
 export function storedDraft(
   doc: Prisma.DocumentGetPayload<{ include: { lines: true } }>,
@@ -293,12 +306,7 @@ export function storedDraft(
     otherCost: doc.otherCost.toFixed(2),
     taxMode: doc.taxMode,
     taxRate: doc.taxRate.toString(),
-    accounts: {
-      otherCostSeparate: doc.otherCostSeparate,
-      otherCostFromId: doc.otherCostFromId,
-      otherCostAccountId: doc.otherCostAccountId,
-      taxAccountId: doc.taxAccountId,
-    },
+    accounts: storedAccounts(doc),
     note: doc.note,
     lines: [...doc.lines]
       .sort((a, b) => a.lineNo - b.lineNo)
@@ -359,9 +367,17 @@ export async function saveDraft(
   } else if ((await lockDraft(tx, ctx, kind, p.id)).status !== "DRAFT") {
     throw new PurchaseError(`Hanya ${kind.label.toLowerCase()} draf yang bisa diubah.`);
   }
+  if (kind.type === "PURCHASE_ORDER" && hasAccounts(p.input.accounts))
+    throw new PurchaseError("Pilihan akun dan biaya lain terpisah hanya ada di faktur.");
+  await checkDocAccounts(tx, branch.id, p.input.accounts);
   const date = documentDate(p.input.date, branch.timezone);
   const { head, lines } = draftData(p.input, await priceDraft(tx, ctx, p.input), date);
-  const data = { ...head, ...(await p.extra?.(date)), lines: { create: lines } };
+  const data = {
+    ...head,
+    ...(await p.extra?.(date)),
+    ...(p.id !== null && { updatedById: userId }),
+    lines: { create: lines },
+  };
   const select = { id: true, number: true } as const;
   if (p.id !== null) {
     await tx.documentLine.deleteMany({ where: { documentId: p.id } });
@@ -407,9 +423,20 @@ export const lockDocument = (tx: Tx, id: number) => advisoryLock(tx, `doc:${id}`
 /** Cara bayar yang dilayani lewat satu bank. DP dan pembelian hanya memakai transfer; faktur penjualan menerima semuanya. */
 export const BANK_METHODS = ["TRANSFER", "DEBIT_CARD", "CREDIT_CARD", "QRIS"] as const;
 export type MoneyMethod = "CASH" | (typeof BANK_METHODS)[number] | "GIRO"; // GIRO (BG/cek) hanya untuk pelunasan
-export type MoneyInput = { method: MoneyMethod; bankId: number | null; reference: string | null; amount: string };
+export type MoneyInput = {
+  method: MoneyMethod;
+  bankId: number | null;
+  reference: string | null;
+  amount: string;
+  cashAccountId?: number | null; // tunai: akun kas pilihan seperti "Kode Akun" di iPOS; kosong = Setting Perkiraan
+};
 
-export function parseMoneyInput(raw: unknown, allowed: readonly MoneyMethod[] = ["CASH", "TRANSFER"]): MoneyInput {
+/** cashAccount = layar ini boleh memilih akun kas untuk tunai (pembelian, retur beli, pembayaran hutang). */
+export function parseMoneyInput(
+  raw: unknown,
+  allowed: readonly MoneyMethod[] = ["CASH", "TRANSFER"],
+  opts: { cashAccount?: boolean } = {},
+): MoneyInput {
   const r = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
   const method = allowed.find((m) => m === r.method);
   if (!method) throw new PurchaseError("Cara bayar tidak dikenal.");
@@ -421,14 +448,47 @@ export function parseMoneyInput(raw: unknown, allowed: readonly MoneyMethod[] = 
     amount,
     bankId: method === "CASH" ? null : (r.bankId as number),
     reference: typeof r.reference === "string" ? r.reference.trim().slice(0, 60) || null : null,
+    cashAccountId: method === "CASH" && opts.cashAccount ? readAccount(r.cashAccountId, "Akun kas") : null,
   };
 }
 
 /** Akun kas atau bank untuk uang keluar dan masuk pembelian. cashAccount = akun tunai dari Setting Perkiraan. */
 export async function moneyAccount(tx: Tx, p: MoneyInput, cashAccount: () => Promise<number>): Promise<number> {
-  if (p.method === "CASH") return cashAccount();
+  if (p.method === "CASH") return p.cashAccountId ? checkAccount(tx, p.cashAccountId, "cash") : cashAccount();
   const bank = await tx.bank.findUnique({ where: { id: p.bankId ?? 0 } });
   if (!bank || !bank.active) throw new PurchaseError("Bank tidak ditemukan atau nonaktif.");
   if (bank.debitAccountId === null) throw new PurchaseError(`Bank ${bank.name} belum punya akun. Atur di menu Bank.`);
   return bank.debitAccountId;
+}
+
+/**
+ * Akun pilihan pengguna: harus ada, aktif, bukan akun induk, dan bukan akun hutang, piutang, uang muka, atau persediaan.
+ * cash = harus akun kas atau bank; other = tidak boleh akun kas atau bank.
+ */
+export async function checkAccount(
+  tx: Tx,
+  id: number,
+  kind: "cash" | "other",
+  branchId?: number, // diisi = akun kendali cabang ini ditolak
+): Promise<number> {
+  const a = await tx.account.findUnique({ where: { id } });
+  if (!a) throw new PurchaseError("Akun pilihan tidak ditemukan. Muat ulang halaman.");
+  const name = `${a.code} ${a.name}`;
+  if (a.isGroup) throw new PurchaseError(`Akun ${name} adalah akun induk, pilih akun di bawahnya.`);
+  if (!a.active) throw new PurchaseError(`Akun ${name} nonaktif.`);
+  if (kind === "cash" && !a.isCashBank) throw new PurchaseError(`Akun ${name} bukan akun kas atau bank.`);
+  if (kind === "other" && a.isCashBank) throw new PurchaseError(`Akun ${name} adalah kas atau bank, pilih akun lain.`);
+  if (branchId !== undefined) {
+    const control = await controlAccounts(tx, branchId);
+    if (control.has(id))
+      throw new PurchaseError(`Akun ${name} adalah akun ${control.get(id)}, tidak bisa dipilih di sini.`);
+  }
+  return id;
+}
+
+/** Periksa semua akun pilihan dokumen. Dipanggil saat draf disimpan dan sekali lagi saat diposting. */
+export async function checkDocAccounts(tx: Tx, branchId: number, a: DocAccounts): Promise<void> {
+  if (a.otherCostFromId !== null) await checkAccount(tx, a.otherCostFromId, "cash", branchId);
+  if (a.otherCostAccountId !== null) await checkAccount(tx, a.otherCostAccountId, "other", branchId);
+  if (a.taxAccountId !== null) await checkAccount(tx, a.taxAccountId, "other", branchId);
 }

@@ -137,6 +137,13 @@ async function main() {
   }
   await prisma.accountMapping.create({ data: { branchId: cab.id, key: "RB_KREDIT", accountId: akun.BELI_KREDIT } });
   const bank = await prisma.bank.create({ data: { name: "UJI7-bank", debitAccountId: akun.BANK } });
+  // akun pilihan per faktur (ikut iPOS 2026-12-21)
+  for (const [k, isCashBank] of [
+    ["KAS2", true],
+    ["PAJAK2", false],
+    ["BIAYA2", false],
+  ] as const)
+    akun[k] = (await prisma.account.create({ data: { code: `UJI7-${k}`, name: k, type: "ASSET", isCashBank } })).id;
   const supplier: number[] = [];
   for (const k of ["1", "2"])
     supplier.push(
@@ -179,9 +186,20 @@ async function main() {
       ? null
       : parseMoneyInput(
           pilih([0, 1])
-            ? { method: "CASH", amount: n.toFixed(2) }
+            ? { method: "CASH", amount: n.toFixed(2), cashAccountId: pilih([0, 0, akun.KAS2]) }
             : { method: "TRANSFER", bankId: bank.id, amount: n.toFixed(2) },
+          undefined,
+          { cashAccount: true },
         );
+  // hanya faktur: biaya terpisah, biaya ke akun sendiri, akun pajak sendiri
+  const akunFaktur = () => ({
+    accounts: {
+      otherCostSeparate: acak() < 0.3,
+      otherCostFromId: akun.KAS2,
+      otherCostAccountId: pilih([null, null, akun.BIAYA2]),
+      taxAccountId: pilih([null, null, akun.PAJAK2]),
+    },
+  });
   const pajak = () => {
     const taxMode = pilih(["NONE", "EXCLUDE", "INCLUDE"] as const);
     return { taxMode, taxRate: taxMode === "NONE" ? undefined : "11" };
@@ -195,6 +213,7 @@ async function main() {
         qty: besar ? String(bulat(1, 4)) : String(bulat(1, 40)),
         price: `${bulat(0, 20) === 0 ? 0 : bulat(500, 90000)}.${pilih(["00", "33", "50"])}`,
         discount: pilih(["", "", "10", "10+5", "3.33"]),
+        ...(acak() < 0.15 && { discount: "", discountPerUnit: "100.00" }),
       };
     });
   const kepala = () => ({
@@ -255,6 +274,7 @@ async function main() {
           qty: String(bulat(1, l.qty.sub(l.fulfilledQty).toNumber())),
           price: l.price.toFixed(2),
           discount: l.discount ?? "",
+          discountPerUnit: l.discountPerUnit?.toFixed(2) ?? null,
           sourceLineId: l.id,
         }));
       const d = await tx((t) =>
@@ -263,7 +283,7 @@ async function main() {
           clientKey: randomUUID(),
           orderId: o.id,
           dueDate: null,
-          input: parseDraft({ ...kepala(), supplierId: o.supplierId, lines }),
+          input: parseDraft({ ...kepala(), ...akunFaktur(), supplierId: o.supplierId, lines }),
         }),
       );
       return bayarFaktur(d.id, o.id);
@@ -275,7 +295,7 @@ async function main() {
           clientKey: randomUUID(),
           orderId: null,
           dueDate: null,
-          input: parseDraft({ ...kepala(), lines: baris() }),
+          input: parseDraft({ ...kepala(), ...akunFaktur(), lines: baris() }),
         }),
       );
       return bayarFaktur(d.id, null);
@@ -470,10 +490,12 @@ async function main() {
     }
     sama("sisa DP semua pesanan = akun uang muka", jumlah(dp), await saldo("PO_DP"));
     const bayar = await prisma.payment.findMany({ where: { branchId: cab.id } });
-    const arus = jumlah(bayar.map((p) => (p.direction === "IN" ? p.amount : p.amount.neg())));
+    // biaya lain yang dibayar terpisah keluar dari kas tanpa Payment
+    const terpisah = jumlah(faktur.filter((f) => f.status === "POSTED" && f.otherCostSeparate).map((f) => f.otherCost));
+    const arus = jumlah(bayar.map((p) => (p.direction === "IN" ? p.amount : p.amount.neg()))).sub(terpisah);
     let kas = new D(0);
-    for (const k of ["PO_KAS", "BELI_TUNAI", "RB_TUNAI", "BANK", "KSR_TUNAI"]) kas = kas.add(await saldo(k));
-    sama("semua pembayaran = akun kas dan bank", arus, kas);
+    for (const k of ["PO_KAS", "BELI_TUNAI", "RB_TUNAI", "BANK", "KSR_TUNAI", "KAS2"]) kas = kas.add(await saldo(k));
+    sama("semua pembayaran dan biaya terpisah = akun kas dan bank", arus, kas);
     // isi gudang dihitung ulang dari dokumen yang masih berlaku
     const berlaku = await prisma.documentLine.findMany({
       where: {

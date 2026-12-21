@@ -49,7 +49,7 @@ export async function dpPesanan(_prev: Result, form: FormData): Promise<Result> 
     const d = await moveDeposit(tx, ctx, {
       id: readId(form.get("id")),
       kind,
-      money: formMoney(form),
+      money: formMoney(form, undefined, { cashAccount: true }),
       seenBalance: readMoney(form.get("seenBalance"), "Sisa DP"),
     });
     return { message: `${kind === "PAY" ? "Pembayaran" : "Pengembalian"} DP ${d.number} dicatat.` };

@@ -52,6 +52,21 @@ async function main() {
     cek("faktur 100.000 dibayar 40.000: sisa", await hutang(f1.id), "60000.00");
     cek("buku besar hutang = sisa kedua faktur", await akun("BELI_KREDIT"), "-110000.00");
     cek("kas berkurang", await akun("BELI_TUNAI"), "-40000.00");
+    // Kode Akun seperti iPOS: tunai dari akun kas pilihan, pembatalannya kembali ke akun yang sama
+    const kas2 = await prisma.account.create({
+      data: { code: `${P}-KAS2`, name: "Kas kecil 2", type: "ASSET", isCashBank: true },
+    });
+    const pk = await bayar(
+      "hutang",
+      isi("hutang", [[f1.id, "1000"]], { money: { method: "CASH", amount: "1000.00", cashAccountId: kas2.id } }),
+    );
+    cek(
+      "kas pilihan berkurang, kas bawaan tetap",
+      `${await saldo(A, kas2.id)} ${await akun("BELI_TUNAI")}`,
+      "-1000.00 -40000.00",
+    );
+    await batal("hutang", pk.id);
+    cek("batal: kas pilihan kembali", `${await saldo(A, kas2.id)} ${await hutang(f1.id)}`, "0.00 60000.00");
     cek("nomor memakai BH", /BH/.test(p1.number), true);
     await tolak(
       "melebihi sisa",

@@ -109,6 +109,7 @@ export async function moveOrderDeposit(
       amount,
       bankId: p.money.bankId,
       reference: p.money.reference,
+      cashAccountId: p.money.cashAccountId ?? null,
       supplierId: doc.supplierId,
       customerId: doc.customerId,
       branchId: branch.id,

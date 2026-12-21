@@ -43,16 +43,22 @@ export function readId(v: unknown): number {
   return id;
 }
 
-/** Isian uang dari <MoneyFields>. */
-export function formMoney(form: FormData, allowed?: readonly MoneyMethod[]): MoneyInput {
+/** Isian uang dari <MoneyFields>. cashAccount = layar pembelian yang boleh memilih akun kas untuk tunai. */
+export function formMoney(
+  form: FormData,
+  allowed?: readonly MoneyMethod[],
+  opts: { cashAccount?: boolean } = {},
+): MoneyInput {
   return parseMoneyInput(
     {
       method: form.get("method"),
       bankId: Number(form.get("bankId") || 0),
       reference: form.get("reference"),
       amount: readPrice(String(form.get("amount") ?? "")) ?? "",
+      cashAccountId: Number(form.get("cashAccountId") || 0),
     },
     allowed,
+    opts,
   );
 }
 
