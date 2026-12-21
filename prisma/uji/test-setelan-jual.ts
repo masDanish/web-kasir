@@ -41,6 +41,20 @@ async function main() {
     `${rusak.roundTo} ${rusak.stockCheck} ${rusak.remindDays} ${rusak.warnBelowCost}`,
     "0 WARN 0 false",
   );
+  const pajakBeli = (v: object) => {
+    const g = toGeneral(v);
+    return `${g.purchaseTaxMode} ${g.purchaseTaxRate}`;
+  };
+  cek(
+    "pajak bawaan pembelian: kosong, sah, rusak",
+    [
+      pajakBeli({}),
+      pajakBeli({ purchaseTaxMode: "EXCLUDE", purchaseTaxRate: "12" }),
+      pajakBeli({ purchaseTaxMode: "APA", purchaseTaxRate: "101" }),
+      pajakBeli({ purchaseTaxMode: "INCLUDE", purchaseTaxRate: "1.234" }),
+    ].join(" | "),
+    "NONE 11 | EXCLUDE 12 | NONE 11 | INCLUDE 11",
+  );
 
   await bersihkan(P);
   const d = await siapkanKeuangan(P);

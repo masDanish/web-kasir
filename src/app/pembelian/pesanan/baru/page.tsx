@@ -6,6 +6,7 @@ import { can, requirePermission } from "@/lib/core/auth";
 import { localDate } from "@/lib/core/dates";
 import { prisma } from "@/lib/core/prisma";
 import { PurchaseEditor } from "../../editor";
+import { purchaseTax } from "../../editor-data";
 import { savePesanan } from "../actions";
 
 async function Isi() {
@@ -42,8 +43,7 @@ async function Isi() {
         note: "",
         discount: "",
         otherCost: "",
-        taxMode: "NONE",
-        taxRate: "",
+        ...(await purchaseTax()),
         lines: [],
       }}
     />

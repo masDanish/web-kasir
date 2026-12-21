@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { ActionForm } from "@/components/action-form";
 import { AppShell } from "@/components/app-shell";
 import { Skeleton } from "@/components/skeleton";
-import { MAX_ROUND, PAGE_SIZES, readGeneral, STOCK_CHECKS } from "@/lib/core/app-settings";
+import { MAX_ROUND, PAGE_SIZES, readGeneral, STOCK_CHECKS, TAX_MODES } from "@/lib/core/app-settings";
 import { can, requirePermission } from "@/lib/core/auth";
 import { saveGeneral } from "./actions";
 
@@ -82,6 +82,37 @@ async function Isi() {
         <input name="remindDays" type="number" min={0} max={365} defaultValue={general.remindDays} />
         <small className="ipos-muted font-normal">
           Hutang dan piutang muncul di dashboard sekian hari sebelum jatuh tempo. 0 = sesudah lewat saja.
+        </small>
+      </label>
+      <label className="ipos-field">
+        Pajak bawaan pembelian
+        <select name="purchaseTaxMode" defaultValue={general.purchaseTaxMode}>
+          {TAX_MODES.map((m) => (
+            <option key={m.value} value={m.value}>
+              {m.label}
+            </option>
+          ))}
+        </select>
+        <small className="ipos-muted font-normal">
+          Isian awal pesanan, faktur, dan retur tanpa faktur yang baru. Tetap bisa diubah di tiap dokumen.
+        </small>
+      </label>
+      <label className="ipos-field">
+        Tarif pajak pembelian (%)
+        <input
+          name="purchaseTaxRate"
+          inputMode="decimal"
+          maxLength={6}
+          list="pilihan-pajak-beli"
+          defaultValue={general.purchaseTaxRate.replace(".", ",")}
+        />
+        <datalist id="pilihan-pajak-beli">
+          {["11", "12"].map((n) => (
+            <option key={n} value={n} />
+          ))}
+        </datalist>
+        <small className="ipos-muted font-normal">
+          12 untuk barang mewah, 11 untuk barang bukan mewah (11/12 x 12%).
         </small>
       </label>
       <label className="flex items-center gap-2">

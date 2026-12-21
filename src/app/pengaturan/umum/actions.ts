@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import type { Result } from "@/components/action-form";
-import { MAX_ROUND, PAGE_SIZES, STOCK_CHECKS, type General } from "@/lib/core/app-settings";
+import { isTaxRate, MAX_ROUND, PAGE_SIZES, STOCK_CHECKS, TAX_MODES, type General } from "@/lib/core/app-settings";
 import { requirePermission } from "@/lib/core/auth";
 import { prisma } from "@/lib/core/prisma";
 
@@ -29,6 +29,12 @@ export async function saveGeneral(_prev: Result, form: FormData): Promise<Result
   if (remindDays === null) return { ok: false, message: "Pengingat jatuh tempo 0 sampai 365 hari." };
   const stockCheck = STOCK_CHECKS.find((c) => c.value === form.get("stockCheck"))?.value;
   if (!stockCheck) return { ok: false, message: "Pilih cara memeriksa stok." };
+  const purchaseTaxMode = TAX_MODES.find((m) => m.value === form.get("purchaseTaxMode"))?.value;
+  if (!purchaseTaxMode) return { ok: false, message: "Pilih pajak bawaan pembelian." };
+  const purchaseTaxRate = String(form.get("purchaseTaxRate") || "11")
+    .trim()
+    .replace(",", ".");
+  if (!isTaxRate(purchaseTaxRate)) return { ok: false, message: "Tarif pajak pembelian 0 sampai 100. Contoh: 11" };
   if (roundTo > 0) {
     // tanpa akunnya, semua penjualan yang dibulatkan akan ditolak
     const missing = await prisma.branch.findMany({
@@ -54,6 +60,8 @@ export async function saveGeneral(_prev: Result, form: FormData): Promise<Result
     stockCheck,
     warnBelowCost: form.get("warnBelowCost") === "on",
     remindDays,
+    purchaseTaxMode,
+    purchaseTaxRate,
   };
   await prisma.setting.upsert({ where: { key: "umum" }, update: { value }, create: { key: "umum", value } });
   revalidatePath("/", "layout");

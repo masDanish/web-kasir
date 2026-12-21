@@ -10,7 +10,7 @@ import { prisma } from "@/lib/core/prisma";
 import { purchaseAccountOptions } from "@/lib/purchase/account-options";
 import { orderState } from "@/lib/purchase/purchase-order";
 import { PurchaseEditor } from "../../editor";
-import { editorTerms, editorWarehouses, pageId, receiveLines } from "../../editor-data";
+import { editorTerms, editorWarehouses, pageId, purchaseTax, receiveLines } from "../../editor-data";
 import { saveFaktur } from "../actions";
 
 type SP = Promise<{ pesanan?: string | string[] }>;
@@ -71,8 +71,7 @@ async function Isi({ searchParams }: { searchParams: SP }) {
           warehouseId: warehouses[0].id,
           discount: "",
           otherCost: "",
-          taxMode: "NONE",
-          taxRate: "",
+          ...(await purchaseTax()),
           accounts: { otherCostSeparate: false, otherCostFromId: null, otherCostAccountId: null, taxAccountId: null },
           lines: [],
         }}

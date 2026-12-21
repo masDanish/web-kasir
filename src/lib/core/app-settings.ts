@@ -19,7 +19,21 @@ export type General = {
   warnBelowCost: boolean;
   /** hutang dan piutang muncul di dashboard sekian hari sebelum jatuh tempo */
   remindDays: number;
+  /**
+   * Pajak bawaan formulir pembelian baru (pesanan, faktur tanpa pesanan, retur tanpa faktur), seperti
+   * "Pajak Pada Menu Pembelian" di iPOS. Tetap bisa diubah per dokumen. Bawaannya tanpa pajak.
+   */
+  purchaseTaxMode: TaxMode;
+  purchaseTaxRate: string; // persen, maksimal 2 desimal; "11" untuk 11/12 x 12% (barang bukan mewah)
 };
+export const TAX_MODES = [
+  { value: "NONE", label: "Tanpa pajak" },
+  { value: "EXCLUDE", label: "Ditambahkan ke total" },
+  { value: "INCLUDE", label: "Sudah termasuk dalam harga" },
+] as const;
+export type TaxMode = (typeof TAX_MODES)[number]["value"];
+/** Tarif pajak 0 sampai 100 dengan paling banyak 2 desimal, ditulis dengan titik. */
+export const isTaxRate = (t: string) => /^\d{1,3}(\.\d{1,2})?$/.test(t) && Number(t) <= 100;
 export const STOCK_CHECKS = [
   { value: "WARN", label: "Beri peringatan bila stok kurang" },
   { value: "MIN", label: "Beri peringatan bila stok menyentuh batas minimum" },
@@ -44,6 +58,8 @@ export function toGeneral(value: unknown): General {
     stockCheck: STOCK_CHECKS.find((c) => c.value === v.stockCheck)?.value ?? "WARN",
     warnBelowCost: v.warnBelowCost === true,
     remindDays: whole(v.remindDays, 365),
+    purchaseTaxMode: TAX_MODES.find((m) => m.value === v.purchaseTaxMode)?.value ?? "NONE",
+    purchaseTaxRate: typeof v.purchaseTaxRate === "string" && isTaxRate(v.purchaseTaxRate) ? v.purchaseTaxRate : "11",
   };
 }
 

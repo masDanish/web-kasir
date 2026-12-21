@@ -1,4 +1,5 @@
 import type { Prisma } from "@/generated/prisma/client";
+import { readGeneral } from "@/lib/core/app-settings";
 import { prisma } from "@/lib/core/prisma";
 import { purchaseItems } from "@/lib/purchase/purchase-catalog";
 import type { EditorDoc, EditorLine } from "./editor";
@@ -81,6 +82,15 @@ export const editorAccounts = (d: {
   otherCostAccountId: d.otherCostAccountId,
   taxAccountId: d.taxAccountId,
 });
+
+/** Pajak bawaan formulir pembelian baru dari Pengaturan Umum. */
+export async function purchaseTax(): Promise<{ taxMode: EditorDoc["taxMode"]; taxRate: string }> {
+  const g = await readGeneral();
+  return {
+    taxMode: g.purchaseTaxMode,
+    taxRate: g.purchaseTaxMode === "NONE" ? "" : g.purchaseTaxRate.replace(".", ","),
+  };
+}
 
 /** Gudang aktif cabang ini; gudang yang terpilih tetap terlihat walau nonaktif, dan server yang menolaknya. */
 export const editorWarehouses = (branchId: number, chosen: number | null = null) =>
