@@ -121,6 +121,44 @@ cekError(
   "Tarif pajak harus 0 sampai 100.",
 );
 
+// 4b. pilihan seperti iPOS (2026-12-21): potongan Rp per satuan, biaya lain terpisah, biaya lain ke akun sendiri
+const rp = f([b("10", "1000", { discountPerUnit: "500" })]);
+cek("potongan Rp500/satuan x 10", `${rp.lines[0].net.toFixed(2)} ${hpp(rp)}`, "5000.00 500.000000");
+cek(
+  "potongan Rp per satuan dus",
+  f([b("2", "60000", { conversion: "24", discountPerUnit: "1200" })]).lines[0].net.toFixed(2),
+  "117600.00",
+);
+cekError(
+  "potongan persen dan Rp sekaligus",
+  () => f([b("1", "1000", { discount: "10", discountPerUnit: "5" })]),
+  "Baris 1: pilih potongan persen atau Rp per satuan, tidak keduanya.",
+);
+cekError(
+  "potongan Rp melebihi harga",
+  () => f([b("1", "1000", { discountPerUnit: "1000.01" })]),
+  "Baris 1: potongan Rp per satuan melebihi harganya.",
+);
+const pisah = f([b("10", "1000")], { otherCost: "1000", otherCostSeparate: true });
+cek(
+  "biaya terpisah: total tanpa biaya, HPP tetap naik",
+  `${pisah.total.toFixed(2)} ${hpp(pisah)}`,
+  "10000.00 1100.000000",
+);
+const akunSendiri = f([b("10", "1000")], { otherCost: "1000", otherCostExpensed: true });
+cek(
+  "biaya ke akun sendiri: total naik, HPP tidak",
+  `${akunSendiri.total.toFixed(2)} ${hpp(akunSendiri)}`,
+  "11000.00 1000.000000",
+);
+const keduanya = f([b("10", "1000")], { otherCost: "1000", otherCostSeparate: true, otherCostExpensed: true });
+cek("terpisah dan ke akun sendiri", `${keduanya.total.toFixed(2)} ${hpp(keduanya)}`, "10000.00 1000.000000");
+cek(
+  "tanpa biaya lain: pilihan tidak berlaku",
+  `${f([b("1", "1")], { otherCostSeparate: true }).otherCostSeparate}`,
+  "false",
+);
+
 // 5. acak: 5.000 faktur, hukum yang harus selalu berlaku (benih tetap supaya bisa diulang)
 let benih = 20261217;
 const acak = (n: number) => {
@@ -142,16 +180,24 @@ for (let i = 0; i < N; i++) {
       },
     ),
   );
+  // sebagian baris memakai potongan Rp per satuan, tidak lebih dari harganya
+  for (const l of lines)
+    if (!acak(5))
+      Object.assign(l, { discount: null, discountPerUnit: new D(l.price).mul(acak(101)).div(100).toFixed(2) });
   const r = f(lines, {
     discount: [null, "2.5", "10+5+2", "99.99"][acak(4)],
     otherCost: acak(2) ? `${acak(50000)}.${10 + acak(90)}` : "0",
+    otherCostSeparate: acak(3) === 0,
+    otherCostExpensed: acak(3) === 0,
     taxMode: (["NONE", "EXCLUDE", "INCLUDE"] as const)[acak(3)],
     taxRate: "11",
   });
   const langgar = (nama: string, kena: boolean) => {
     if (kena) salah.set(nama, (salah.get(nama) ?? 0) + 1);
   };
-  langgar("cost + pajak = total", !r.lines.reduce((s, l) => s.add(l.cost), r.tax).eq(r.total));
+  // jurnal faktur selalu seimbang: debit cost + pajak + biaya ke akun sendiri = kredit total + biaya terpisah
+  const debit = r.lines.reduce((s, l) => s.add(l.cost), r.tax).add(r.otherCostExpensed ? r.otherCost : 0);
+  langgar("debit = kredit", !debit.eq(r.total.add(r.otherCostSeparate ? r.otherCost : 0)));
   langgar(
     "cost tidak negatif",
     r.lines.some((l) => l.cost.isNegative()),

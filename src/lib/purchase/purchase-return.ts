@@ -149,10 +149,13 @@ export async function loadReturnable(db: Tx, branchId: number, invoiceId: number
       conversion: l.conversion,
       price: l.price,
       discount: l.discount,
+      discountPerUnit: l.discountPerUnit,
       stocked: l.item.type === "GOODS",
     })),
     discount: doc.discount,
     otherCost: doc.otherCost,
+    otherCostSeparate: doc.otherCostSeparate,
+    otherCostExpensed: doc.otherCostAccountId !== null,
     taxMode: doc.taxMode,
     taxRate: doc.taxRate,
   });

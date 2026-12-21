@@ -24,6 +24,7 @@ export type DraftLine = {
   qty: string;
   price: string;
   discount: string | null;
+  discountPerUnit: string | null; // potongan Rp per satuan transaksi; discount lalu kosong
   sourceLineId: number | null; // faktur: baris pesanan asal
   serials?: string[]; // faktur: boleh belum lengkap selama draf
 };
@@ -33,7 +34,23 @@ export type PricingInput = {
   otherCost: string;
   taxMode: TaxMode;
   taxRate: string;
+  /** Pilihan iPOS di faktur dan retur tanpa faktur; pesanan selalu memakai bawaan. */
+  accounts: DocAccounts;
 };
+export type DocAccounts = {
+  otherCostSeparate: boolean; // biaya lain dibayar terpisah dari otherCostFromId
+  otherCostFromId: number | null;
+  otherCostAccountId: number | null; // kosong = faktur: masuk HPP, retur: RB_BIAYA
+  taxAccountId: number | null; // kosong = Setting Perkiraan
+};
+export const NO_ACCOUNTS: DocAccounts = {
+  otherCostSeparate: false,
+  otherCostFromId: null,
+  otherCostAccountId: null,
+  taxAccountId: null,
+};
+export const hasAccounts = (a: DocAccounts) =>
+  a.otherCostSeparate || a.otherCostFromId !== null || a.otherCostAccountId !== null || a.taxAccountId !== null;
 export type DraftInput = PricingInput & {
   supplierId: number;
   warehouseId: number;
@@ -42,6 +59,25 @@ export type DraftInput = PricingInput & {
 };
 
 const isId = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v > 0 && v <= 2147483647;
+
+function readAccount(v: unknown, label: string): number | null {
+  if (v === undefined || v === null || v === "" || v === 0) return null;
+  if (!isId(v)) throw new PurchaseError(`${label} tidak valid.`);
+  return v;
+}
+
+/** Pilihan akun dari browser. Biaya terpisah wajib menyebut akun kas yang membayarnya. */
+export function readAccounts(raw: unknown): DocAccounts {
+  const r = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
+  const otherCostSeparate = r.otherCostSeparate === true;
+  const otherCostFromId = readAccount(r.otherCostFromId, "Akun pembayar biaya lain");
+  return {
+    otherCostSeparate,
+    otherCostFromId: otherCostSeparate ? otherCostFromId : null,
+    otherCostAccountId: readAccount(r.otherCostAccountId, "Akun biaya lain"),
+    taxAccountId: readAccount(r.taxAccountId, "Akun pajak"),
+  };
+}
 
 /** Uang dari browser: hanya teks (angka JavaScript adalah float), maksimal 12 digit dan 2 desimal. */
 export function readMoney(v: unknown, label: string): string {
@@ -90,12 +126,15 @@ export function parsePricing(raw: unknown): PricingInput {
       throw new PurchaseError(`${where}: jumlah harus lebih dari 0, maksimal 4 angka desimal.`);
     }
     const sourceLineId = l.sourceLineId ?? null;
+    const perUnit = l.discountPerUnit ?? null;
     if (sourceLineId !== null && !isId(sourceLineId)) throw new PurchaseError(`${where}: baris pesanan tidak valid.`);
     return {
       itemUnitId: l.itemUnitId,
       qty: l.qty,
       price: readMoney(l.price, `${where}: harga`),
       discount: readDiscount(l.discount, `${where}: diskon`),
+      discountPerUnit:
+        perUnit === null || perUnit === "" ? null : readMoney(perUnit, `${where}: potongan Rp per satuan`),
       sourceLineId,
       serials: readSerials(l.serials, where, PurchaseError),
     };
@@ -106,6 +145,7 @@ export function parsePricing(raw: unknown): PricingInput {
     taxRate,
     discount: readDiscount(r.discount, "Diskon nota"),
     otherCost: readMoney(r.otherCost || "0", "Biaya lain"),
+    accounts: readAccounts(r.accounts),
   };
 }
 
@@ -189,14 +229,19 @@ export async function priceLines(db: Tx, input: PricingInput): Promise<PricedDra
       qty: l.qty,
       price: l.price,
       discount: l.discount,
+      discountPerUnit: l.discountPerUnit,
       conversion: items[i].conversion,
       stocked: items[i].type === "GOODS",
     })),
     discount: input.discount,
     otherCost: input.otherCost,
+    otherCostSeparate: input.accounts.otherCostSeparate,
+    otherCostExpensed: input.accounts.otherCostAccountId !== null,
     taxMode: input.taxMode,
     taxRate: input.taxRate,
   });
+  if (result.otherCostSeparate && input.accounts.otherCostFromId === null)
+    throw new PurchaseError("Pilih akun kas yang membayar biaya lain.");
   if (result.total.gte("1e15")) throw new PurchaseError("Total terlalu besar.");
   return { ...result, items };
 }
@@ -216,6 +261,7 @@ export function draftData(input: DraftInput, priced: PricedDraft, date: Date) {
       tax: priced.tax,
       otherCost: priced.otherCost,
       total: priced.total,
+      ...input.accounts,
     },
     lines: input.lines.map((l, i) => ({
       itemId: priced.items[i].itemId,
@@ -224,6 +270,7 @@ export function draftData(input: DraftInput, priced: PricedDraft, date: Date) {
       conversion: priced.items[i].conversion,
       price: l.price,
       discount: l.discount,
+      discountPerUnit: l.discountPerUnit,
       total: priced.lines[i].net,
       lineNo: i + 1,
       sourceLineId: l.sourceLineId,
@@ -246,6 +293,12 @@ export function storedDraft(
     otherCost: doc.otherCost.toFixed(2),
     taxMode: doc.taxMode,
     taxRate: doc.taxRate.toString(),
+    accounts: {
+      otherCostSeparate: doc.otherCostSeparate,
+      otherCostFromId: doc.otherCostFromId,
+      otherCostAccountId: doc.otherCostAccountId,
+      taxAccountId: doc.taxAccountId,
+    },
     note: doc.note,
     lines: [...doc.lines]
       .sort((a, b) => a.lineNo - b.lineNo)
@@ -254,6 +307,7 @@ export function storedDraft(
         qty: l.qty.toString(),
         price: l.price.toFixed(2),
         discount: l.discount,
+        discountPerUnit: l.discountPerUnit?.toFixed(2) ?? null,
         sourceLineId: l.sourceLineId,
         serials: l.serialNos,
       })),
