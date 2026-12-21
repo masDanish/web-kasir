@@ -60,6 +60,7 @@ async function Isi({ searchParams }: { searchParams: SP }) {
     include: {
       supplier: { select: { name: true } },
       user: { select: { username: true } },
+      updatedBy: { select: { username: true } },
       lines: { select: { qty: true, fulfilledQty: true } },
     },
   });
@@ -123,7 +124,10 @@ async function Isi({ searchParams }: { searchParams: SP }) {
                 <tr key={d.id}>
                   <td>
                     {d.number}
-                    <small className="ipos-muted block">oleh {d.user.username}</small>
+                    <small className="ipos-muted block">
+                      oleh {d.user.username}
+                      {d.updatedBy && `, diubah ${d.updatedBy.username}`}
+                    </small>
                   </td>
                   <td>{tanggal(d.date, branch.timezone)}</td>
                   <td>{d.deliveryDate ? tanggal(d.deliveryDate, branch.timezone) : "-"}</td>
