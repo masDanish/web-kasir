@@ -19,6 +19,11 @@ async function usageCount(id: number) {
     prisma.bank.count({ where: { OR: [{ debitAccountId: id }, { creditAccountId: id }] } }),
     prisma.eMoneyProduct.count({ where: { accountId: id } }),
     prisma.accountMapping.count({ where: { accountId: id } }),
+    prisma.stockDocument.count({ where: { counterAccountId: id } }),
+    prisma.document.count({
+      where: { OR: [{ otherCostFromId: id }, { otherCostAccountId: id }, { taxAccountId: id }] },
+    }),
+    prisma.payment.count({ where: { cashAccountId: id } }),
   ]);
   return counts.reduce((a, b) => a + b, 0);
 }

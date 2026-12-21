@@ -157,6 +157,7 @@ model User {
   failedLogins Int            @default(0)
   lockedUntil  DateTime?
   voidedDocs   Document[]     @relation("DocVoidedBy")
+  updatedDocs  Document[]     @relation("DocUpdatedBy")
   creditDocs   Document[]     @relation("DocCreditApprovedBy")
 
   // --- Modul 8 ---
@@ -604,6 +605,17 @@ model Document {
   taxInvoiceNo String? // nomor seri faktur pajak dari Coretax, diisi sesudah diposting
   taxCode      String? // kode transaksi pajak 01 sampai 10; kosong = menurut tarifnya
 
+  // --- Pembelian ikut iPOS (2026-12-21) ---
+  otherCostSeparate  Boolean  @default(false) // true = biaya lain dibayar sendiri dari otherCostFrom, tidak masuk total dan hutang
+  otherCostFromId    Int? // akun kas atau bank yang membayar biaya lain terpisah
+  otherCostAccountId Int? // akun biaya lain; kosong = faktur beli: masuk HPP barang, retur: RB_BIAYA
+  taxAccountId       Int? // akun pajak dokumen ini; kosong = Setting Perkiraan
+  updatedById        Int? // pengguna yang terakhir mengubah draf
+  otherCostFrom      Account? @relation("DocOtherCostFrom", fields: [otherCostFromId], references: [id], onDelete: Restrict)
+  otherCostAccount   Account? @relation("DocOtherCostAccount", fields: [otherCostAccountId], references: [id], onDelete: Restrict)
+  taxAccount         Account? @relation("DocTaxAccount", fields: [taxAccountId], references: [id], onDelete: Restrict)
+  updatedBy          User?    @relation("DocUpdatedBy", fields: [updatedById], references: [id], onDelete: Restrict)
+
   @@index([branchId, type, date])
   @@index([branchId, voidedAt])
   @@index([shiftId, status])
@@ -702,6 +714,10 @@ model Payment {
   customerId Int?
   supplier   Supplier? @relation(fields: [supplierId], references: [id], onDelete: Restrict)
   customer   Customer? @relation(fields: [customerId], references: [id], onDelete: Restrict)
+
+  // --- Pembelian ikut iPOS (2026-12-21) ---
+  cashAccountId Int? // tunai pembelian dan retur beli: akun kas pilihan; kosong = Setting Perkiraan
+  cashAccount   Account? @relation("PaymentCashAccount", fields: [cashAccountId], references: [id], onDelete: Restrict)
 
   // --- Modul 9 ---
   clientKey  String?  @unique // pelunasan: dibuat browser, mencegah simpan ganda
@@ -928,6 +944,10 @@ model Account {
   bankCredit       Bank[]                @relation("BankCredit")
   eMoney           EMoneyProduct[]
   stockCounter     StockDocument[]       @relation("StockDocCounter")
+  docOtherCostFrom Document[]            @relation("DocOtherCostFrom")
+  docOtherCost     Document[]            @relation("DocOtherCostAccount")
+  docTax           Document[]            @relation("DocTaxAccount")
+  paymentCash      Payment[]             @relation("PaymentCashAccount")
   itemInventory    Item[]                @relation("ItemInventoryAccount")
   itemCogs         Item[]                @relation("ItemCogsAccount")
   itemRevenue      Item[]                @relation("ItemRevenueAccount")
