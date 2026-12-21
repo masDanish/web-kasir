@@ -1,6 +1,17 @@
 // Rekap pembelian per barang, bisa dikelompokkan menurut jenis atau supplier (2026-12-16, mengikuti daftar laporan iPOS).
 import { Prisma } from "../../generated/prisma/client";
-import { BUY, contains, docEvents, itemFilter, partyFilter, warehouseFilter } from "./documents";
+import { localText } from "./context";
+import {
+  BUY,
+  contains,
+  creatorFilter,
+  DEPOSIT,
+  docEvents,
+  docMoney,
+  itemFilter,
+  partyFilter,
+  warehouseFilter,
+} from "./documents";
 import { brandFilter, categoryFilter } from "./master";
 import { sqlReport, type SqlColumn } from "./sql-report";
 
@@ -39,6 +50,18 @@ export const purchasePerItem = sqlReport({
     itemFilter,
     categoryFilter,
     brandFilter,
+    {
+      type: "select",
+      name: "tipe",
+      label: "Tipe barang",
+      all: "Semua tipe",
+      options: [
+        { value: "GOODS", label: "Barang" },
+        { value: "SERVICE", label: "Jasa" },
+        { value: "ASSEMBLY", label: "Rakitan" },
+        { value: "NON_INVENTORY", label: "Non inventory" },
+      ],
+    },
     partyFilter(BUY),
     warehouseFilter,
   ],
@@ -74,7 +97,43 @@ export const purchasePerItem = sqlReport({
             JOIN "Item" i ON i."id" = l."itemId" LEFT JOIN "Category" c ON c."id" = i."categoryId" JOIN "Supplier" p ON p."id" = d."supplierId"
           WHERE TRUE ${contains(v.barang, sql`i."code"`, sql`i."name"`)} ${contains(v.pihak, sql`p."code"`, sql`p."name"`)}
             ${n(sql`i."categoryId"`, v.jenis)} ${n(sql`i."brandId"`, v.merek)} ${n(sql`d."warehouseId"`, v.gudang)}
+            ${v.tipe ? sql`AND i."type" = ${v.tipe}::"ItemType"` : none}
         ) x GROUP BY 1, 2, 3
       ) g JOIN "Item" i ON i."id" = g."itemId" WHERE g."bought" <> 0 OR g."returned" <> 0 OR g."gross" <> 0 OR g."refund" <> 0`;
   },
+});
+
+/**
+ * Rekap pembelian per hari seperti Laporan Pembelian Harian di iPOS: jumlah faktur, total, dan cara bayarnya.
+ * Tunai = uang yang dibayar saat faktur diposting (tunai atau bank), Kredit = sisanya yang menjadi hutang setelah DP.
+ */
+export const purchaseDaily = sqlReport({
+  slug: "harian",
+  title: "Laporan Pembelian Harian",
+  description: "Jumlah faktur, total pembelian, bayar tunai, dan kredit per hari.",
+  time: "period",
+  branch: true,
+  filters: [partyFilter(BUY), warehouseFilter, creatorFilter(["PURCHASE"])],
+  columns: [
+    { field: "day", header: "Tanggal", kind: "date" },
+    { field: "branch", header: "Cabang", multi: true },
+    { field: "docs", header: "Jumlah faktur", kind: "qty", sum: true },
+    money("total", "Total pembelian"),
+    money("deposit", "Potong DP"),
+    money("paid", "Bayar tunai"),
+    money("credit", "Kredit"),
+  ],
+  note: "Faktur yang dibatalkan dihitung minus di tanggal batalnya. Pelunasan hutang sesudahnya tidak termasuk; lihat laporan hutang.",
+  order: sql`t."day", t."branch"`,
+  query: ({ values: v, ...ctx }) => sql`
+    SELECT x."day" || ':' || x."branch" AS "id", x."day", x."branch", SUM(x."sign") AS "docs", SUM(x."total") AS "total",
+      SUM(x."deposit") AS "deposit", SUM(x."paid") AS "paid", SUM(x."total" - x."deposit" - x."paid") AS "credit"
+    FROM (
+      SELECT ${localText(sql`e."at"`, false, sql`e."tz"`)} AS "day", e."branch", e."sign",
+        e."sign" * d."total" AS "total", e."sign" * ${DEPOSIT} AS "deposit", e."sign" * ${docMoney("OUT")} AS "paid"
+      FROM ${docEvents({ ...ctx, values: v }, ["PURCHASE"])} e JOIN "Document" d ON d."id" = e."docId" JOIN "Supplier" p ON p."id" = d."supplierId"
+      WHERE TRUE ${contains(v.pihak, sql`p."code"`, sql`p."name"`)}
+        ${v.gudang ? sql`AND d."warehouseId" = ${Number(v.gudang)}` : none}
+        ${v.pembuat ? sql`AND d."userId" = ${Number(v.pembuat)}` : none}
+    ) x GROUP BY x."day", x."branch"`,
 });

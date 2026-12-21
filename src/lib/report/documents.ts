@@ -399,37 +399,75 @@ export const BUY: Side = {
     OPENING_PAYABLE: { path: "/saldo-awal/hutang", permission: "saldohutang.view" },
   },
 };
+/** Pengguna yang pernah membuat dokumen jenis ini di cabang itu (saringan User di laporan iPOS). */
+export const creatorFilter = (types: DocType[]): Filter => ({
+  type: "select",
+  name: "pembuat",
+  label: "Pembuat",
+  all: "Semua pengguna",
+  options: async (db, branches) =>
+    (
+      await db.user.findMany({
+        where: { documents: { some: { branchId: { in: branches.map((b) => b.id) }, type: { in: types } } } },
+        select: { id: true, username: true },
+        orderBy: { username: "asc" },
+      })
+    ).map((u) => ({ value: String(u.id), label: u.username })),
+});
+
 export const PURCHASE_REPORTS: ReportDef[] = [
-  orderReport(BUY, {
-    slug: "pesanan",
-    title: "Laporan Pesanan Pembelian",
-    description: "Pesanan ke supplier beserta nilai yang sudah diterima, sisanya, dan sisa DP.",
-  }),
+  orderReport(
+    BUY,
+    {
+      slug: "pesanan",
+      title: "Laporan Pesanan Pembelian",
+      description: "Pesanan ke supplier beserta nilai yang sudah diterima, sisanya, dan sisa DP.",
+    },
+    { filters: [creatorFilter(["PURCHASE_ORDER"])] },
+  ),
   orderLineReport(BUY, {
     slug: "pesanan-rincian",
     title: "Laporan Pesanan Pembelian per Barang",
     description: "Jumlah dipesan, diterima, dan sisa untuk tiap barang pesanan.",
   }),
-  invoiceReport(BUY, {
-    slug: "pembelian",
-    title: "Laporan Pembelian",
-    description: "Faktur pembelian: nilai barang, pajak, biaya, pembayaran, dan hutangnya.",
-  }),
-  lineReport(BUY, ["PURCHASE"], {
-    slug: "pembelian-rincian",
-    title: "Laporan Pembelian per Barang",
-    description: "Setiap barang yang dibeli beserta jumlah, harga, diskon, dan nilai bersihnya.",
-  }),
-  returnReport(BUY, {
-    slug: "retur",
-    title: "Laporan Retur Pembelian",
-    description: "Barang yang dikembalikan ke supplier: nilai, potongan hutang, dan uang yang kembali.",
-  }),
-  lineReport(BUY, ["PURCHASE_RETURN"], {
-    slug: "retur-rincian",
-    title: "Laporan Retur Pembelian per Barang",
-    description: "Setiap barang yang diretur ke supplier beserta jumlah dan nilai bersihnya.",
-  }),
+  invoiceReport(
+    BUY,
+    {
+      slug: "pembelian",
+      title: "Laporan Pembelian",
+      description: "Faktur pembelian: nilai barang, pajak, biaya, pembayaran, dan hutangnya.",
+    },
+    { filters: [creatorFilter(["PURCHASE"])] },
+  ),
+  lineReport(
+    BUY,
+    ["PURCHASE"],
+    {
+      slug: "pembelian-rincian",
+      title: "Laporan Pembelian per Barang",
+      description: "Setiap barang yang dibeli beserta jumlah, harga, diskon, dan nilai bersihnya.",
+    },
+    { filters: [creatorFilter(["PURCHASE"])] },
+  ),
+  returnReport(
+    BUY,
+    {
+      slug: "retur",
+      title: "Laporan Retur Pembelian",
+      description: "Barang yang dikembalikan ke supplier: nilai, potongan hutang, dan uang yang kembali.",
+    },
+    { filters: [creatorFilter(["PURCHASE_RETURN"])] },
+  ),
+  lineReport(
+    BUY,
+    ["PURCHASE_RETURN"],
+    {
+      slug: "retur-rincian",
+      title: "Laporan Retur Pembelian per Barang",
+      description: "Setiap barang yang diretur ke supplier beserta jumlah dan nilai bersihnya.",
+    },
+    { filters: [creatorFilter(["PURCHASE_RETURN"])] },
+  ),
 ];
 
 // ---------- PENJUALAN ----------

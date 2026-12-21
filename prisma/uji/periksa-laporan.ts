@@ -107,6 +107,10 @@ export async function laporanBeliTidakCocok(ctx: ReportCtx): Promise<string[]> {
     faktur.total["Nilai barang"].add(faktur.total.Pajak).add(faktur.total["Biaya lain"]),
     faktur.total.Total,
   );
+  const harian = await lapor("pembelian", "harian", ctx);
+  sama("pembelian harian: total = rekap", harian.total["Total pembelian"], faktur.total.Total);
+  sama("pembelian harian: tunai = dibayar", harian.total["Bayar tunai"], faktur.total.Dibayar);
+  sama("pembelian harian: kredit = hutang", harian.total.Kredit, faktur.total.Hutang);
   sama(
     "pembelian: rincian = rekap",
     (await lapor("pembelian", "pembelian-rincian", ctx)).total["Nilai bersih"],

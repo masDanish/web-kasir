@@ -4,7 +4,7 @@ import { DEBT_REPORTS } from "./debt";
 import { PURCHASE_REPORTS, SALES_REPORTS } from "./documents";
 import { LEDGER_REPORTS } from "./ledger";
 import { MASTER_REPORTS } from "./master";
-import { purchasePerItem } from "./purchase-items";
+import { purchaseDaily, purchasePerItem } from "./purchase-items";
 import { SALES_CHART_REPORTS } from "./sales-charts";
 import { SALES_GROUP_REPORTS } from "./sales-groups";
 import { SALES_MONEY_REPORTS } from "./sales-money";
@@ -28,7 +28,7 @@ export const REPORT_GROUPS: ReportGroup[] = [
     title: "Laporan Pembelian",
     description: "Pesanan, faktur, dan retur pembelian, serta rekap per item.",
     permission: "lappembelian.view",
-    reports: [...PURCHASE_REPORTS, purchasePerItem],
+    reports: [...PURCHASE_REPORTS, purchaseDaily, purchasePerItem],
   },
   {
     slug: "penjualan",

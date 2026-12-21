@@ -186,6 +186,25 @@ async function main() {
     ].join("/"),
     "2/0/1/0",
   );
+  const lain = await prisma.user.findFirstOrThrow({ where: { id: { not: ctx.userId } }, select: { id: true } });
+  cek(
+    "saringan pembuat: pembuat faktur, pengguna lain",
+    `${await saring({ pembuat: String(ctx.userId) })}/${await saring({ pembuat: String(lain.id) })}`,
+    `${await saring({})}/0`,
+  );
+  const perItem = async (values: Record<string, string>) =>
+    (await lapor("pembelian", "per-item", { ...(await lalu()), values })).n;
+  cek(
+    "saringan tipe barang: semua, barang, jasa",
+    `${await perItem({})}/${await perItem({ tipe: "GOODS" })}/${await perItem({ tipe: "SERVICE" })}`,
+    `${await perItem({})}/${await perItem({})}/0`,
+  );
+  const harian = await lapor("pembelian", "harian", await lalu());
+  cek(
+    "harian: satu baris di hari faktur",
+    `${harian.n} ${harian.baris[0]?.Tanggal} ${harian.baris[0]?.["Jumlah faktur"]}`,
+    `1 ${akhirLalu} 2`,
+  );
 
   for (const [nama, x] of [
     ["bulan lalu", await lalu()],
