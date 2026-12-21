@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Fact, Info, Serials } from "@/components/list-parts";
-import { rp, tanggal, waktu } from "@/lib/core/format";
+import { diskonBaris, rp, tanggal, waktu } from "@/lib/core/format";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ArrowLeft, Barcode, NotebookPen, Pencil, Printer, Undo2, Wallet } from "lucide-react";
@@ -11,6 +11,7 @@ import { Skeleton } from "@/components/skeleton";
 import { Prisma } from "@/generated/prisma/client";
 import { can, requirePermission } from "@/lib/core/auth";
 import { prisma } from "@/lib/core/prisma";
+import { purchaseAccountOptions } from "@/lib/purchase/account-options";
 import { payableOf } from "@/lib/purchase/purchase-invoice";
 import { depositOf } from "@/lib/purchase/purchase-order";
 import { methodText } from "@/lib/pos/shift";
@@ -31,6 +32,10 @@ async function Isi({ params }: { params: Params }) {
     where: { id, branchId: branch.id, type: "PURCHASE" },
     include: {
       user: { select: { username: true } },
+      updatedBy: { select: { username: true } },
+      otherCostFrom: { select: { code: true, name: true } },
+      otherCostAccount: { select: { code: true, name: true } },
+      taxAccount: { select: { code: true, name: true } },
       supplier: { select: { name: true } },
       warehouse: { select: { name: true } },
       voidedBy: { select: { username: true } },
@@ -74,6 +79,7 @@ async function Isi({ params }: { params: Params }) {
         orderBy: { name: "asc" },
       })
     : [];
+  const cashAccounts = draft ? (await purchaseAccountOptions(branch.id)).cash : [];
   const journal =
     !draft && allow("jurnal.view")
       ? await prisma.journal.findFirst({
@@ -107,6 +113,14 @@ async function Isi({ params }: { params: Params }) {
             <Fact label="Jatuh tempo">{d.dueDate ? tanggal(d.dueDate, branch.timezone) : "-"}</Fact>
             <Fact label="Gudang">{d.warehouse?.name ?? "-"}</Fact>
             <Fact label="Dibuat oleh">{d.user.username}</Fact>
+            {d.updatedBy && <Fact label="Diubah oleh">{d.updatedBy.username}</Fact>}
+            {d.taxAccount && <Fact label="Akun pajak">{`${d.taxAccount.code} ${d.taxAccount.name}`}</Fact>}
+            {d.otherCostFrom && (
+              <Fact label="Biaya lain dibayar dari">{`${d.otherCostFrom.code} ${d.otherCostFrom.name}`}</Fact>
+            )}
+            {d.otherCostAccount && (
+              <Fact label="Akun biaya lain">{`${d.otherCostAccount.code} ${d.otherCostAccount.name}`}</Fact>
+            )}
             {d.source && (
               <Fact label="Pesanan">
                 {allow("pesananbeli.view") ? (
@@ -127,7 +141,7 @@ async function Isi({ params }: { params: Params }) {
                   <th>Item</th>
                   <th className="text-right">Jumlah</th>
                   <th className="text-right">Harga (Rp)</th>
-                  <th>Diskon (%)</th>
+                  <th>Diskon</th>
                   {!draft && <th className="text-right">HPP (Rp)</th>}
                   <th className="text-right">Jumlah Rp</th>
                 </tr>
@@ -143,7 +157,7 @@ async function Isi({ params }: { params: Params }) {
                       {angka(l.qty)} {l.itemUnit.unit.name}
                     </td>
                     <td className="num">{rp(l.price)}</td>
-                    <td>{l.discount ?? "-"}</td>
+                    <td>{diskonBaris(l) ?? "-"}</td>
                     {!draft && <td className="num">{rp(l.cost)}</td>}
                     <td className="num">{rp(l.total)}</td>
                   </tr>
@@ -212,6 +226,7 @@ async function Isi({ params }: { params: Params }) {
               total={d.total.toFixed(2)}
               depositLeft={depositLeft?.gt(0) ? depositLeft.toFixed(2) : null}
               banks={banks}
+              cashAccounts={cashAccounts}
             />
           </div>
         </section>

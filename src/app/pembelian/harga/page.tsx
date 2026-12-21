@@ -2,7 +2,7 @@ import Link from "next/link";
 import { RotateCcw, Search } from "lucide-react";
 import { EmptyRow } from "@/components/list-parts";
 import { Pager } from "@/components/pager";
-import { rp, tanggal } from "@/lib/core/format";
+import { diskonBaris, rp, tanggal } from "@/lib/core/format";
 import { Suspense } from "react";
 import { AppShell } from "@/components/app-shell";
 import { Skeleton } from "@/components/skeleton";
@@ -138,7 +138,7 @@ async function Isi({ searchParams }: { searchParams: SP }) {
               <th>Supplier</th>
               <th className="text-right">Jumlah</th>
               <th className="text-right">Harga (Rp)</th>
-              <th>Diskon (%)</th>
+              <th>Diskon</th>
               <th className="text-right">HPP per satuan (Rp)</th>
             </tr>
           </thead>
@@ -163,8 +163,9 @@ async function Isi({ searchParams }: { searchParams: SP }) {
                   </td>
                   <td className="num">{rp(l.price)}</td>
                   <td>
-                    {[l.discount, l.document.discount && `nota ${l.document.discount}`].filter(Boolean).join(", ") ||
-                      "-"}
+                    {[diskonBaris(l), l.document.discount && `nota ${l.document.discount}`]
+                      .filter(Boolean)
+                      .join(", ") || "-"}
                   </td>
                   <td className="num">{rp(l.cost.div(l.qty))}</td>
                 </tr>

@@ -15,7 +15,7 @@ import {
 } from "@/components/doc-print";
 import { Skeleton } from "@/components/skeleton";
 import { requirePermission } from "@/lib/core/auth";
-import { rp, tanggal } from "@/lib/core/format";
+import { diskonBaris, rp, tanggal } from "@/lib/core/format";
 import { prisma } from "@/lib/core/prisma";
 import { readCompany } from "@/lib/pos/receipt";
 import { depositOf } from "@/lib/purchase/purchase-order";
@@ -72,7 +72,7 @@ async function Isi({ params, searchParams }: Props) {
           qty: l.qty,
           unit: l.itemUnit.unit.name,
           price: l.price,
-          discount: l.discount,
+          discount: diskonBaris(l),
           total: l.total,
         }))}
         foot={<DocTotals doc={d} span={6} />}

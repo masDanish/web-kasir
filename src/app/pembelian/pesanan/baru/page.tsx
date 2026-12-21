@@ -33,6 +33,7 @@ async function Isi() {
       today={today}
       save={savePesanan}
       history={can(user.role.permissions, "pembelian.view")}
+      canNewItem={can(user.role.permissions, "item.create")}
       initial={{
         supplier: null,
         warehouseId: warehouses[0].id,

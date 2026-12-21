@@ -195,7 +195,7 @@ export function PrintLines({
           {money && (
             <>
               <th className="num">{priceTitle}</th>
-              {discount && <th>Diskon (%)</th>}
+              {discount && <th>Diskon</th>}
               <th className="num">Jumlah (Rp)</th>
             </>
           )}

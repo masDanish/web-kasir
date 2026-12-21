@@ -24,11 +24,17 @@ export async function editorLines(branchId: number, lines: Line[]): Promise<Edit
       itemUnitId: l.itemUnitId,
       qty: qtyText(l.qty),
       price: editable(l.price.toFixed(2)),
-      discount: l.discount ?? "",
+      ...lineDiscount(l),
       sourceLineId: l.sourceLineId,
     };
   });
 }
+
+/** Diskon baris tersimpan: persen, atau Rp per satuan. */
+const lineDiscount = (l: Line) =>
+  l.discountPerUnit
+    ? { discount: editable(l.discountPerUnit.toFixed(2)), discountRp: true }
+    : { discount: l.discount ?? "", discountRp: false };
 
 /** Baris pesanan yang masih bersisa. draft = faktur draf yang sedang diubah; tanpa draft semua sisa diusulkan diterima. */
 export async function receiveLines(branchId: number, orderLines: Line[], draft: Line[] | null): Promise<EditorLine[]> {
@@ -44,6 +50,7 @@ export async function receiveLines(branchId: number, orderLines: Line[], draft: 
       qty: draft ? (mine?.qty ?? "0") : qtyText(left),
       price: mine?.price ?? line.price,
       discount: mine?.discount ?? line.discount,
+      discountRp: mine?.discountRp ?? line.discountRp,
       serials: mine?.serials ?? [],
     };
   });
@@ -60,6 +67,19 @@ export const editorTerms = (d: {
   otherCost: d.otherCost.isZero() ? "" : editable(d.otherCost.toFixed(2)),
   taxMode: d.taxMode,
   taxRate: d.taxMode === "NONE" ? "" : d.taxRate.toString(),
+});
+
+/** Pilihan akun faktur tersimpan sebagai isian formulir. */
+export const editorAccounts = (d: {
+  otherCostSeparate: boolean;
+  otherCostFromId: number | null;
+  otherCostAccountId: number | null;
+  taxAccountId: number | null;
+}) => ({
+  otherCostSeparate: d.otherCostSeparate,
+  otherCostFromId: d.otherCostFromId,
+  otherCostAccountId: d.otherCostAccountId,
+  taxAccountId: d.taxAccountId,
 });
 
 /** Gudang aktif cabang ini; gudang yang terpilih tetap terlihat walau nonaktif, dan server yang menolaknya. */

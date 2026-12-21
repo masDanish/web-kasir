@@ -7,6 +7,7 @@ import { can, requirePermission } from "@/lib/core/auth";
 import { localDate } from "@/lib/core/dates";
 import { first } from "@/lib/core/paging";
 import { prisma } from "@/lib/core/prisma";
+import { purchaseAccountOptions } from "@/lib/purchase/account-options";
 import { orderState } from "@/lib/purchase/purchase-order";
 import { PurchaseEditor } from "../../editor";
 import { editorTerms, editorWarehouses, pageId, receiveLines } from "../../editor-data";
@@ -57,6 +58,8 @@ async function Isi({ searchParams }: { searchParams: SP }) {
     save: saveFaktur,
     history: can(user.role.permissions, "pembelian.view"),
     canPrice: can(user.role.permissions, "item.update"),
+    canNewItem: can(user.role.permissions, "item.create"),
+    accountOptions: await purchaseAccountOptions(branch.id),
   };
   if (!order)
     return (
@@ -70,6 +73,7 @@ async function Isi({ searchParams }: { searchParams: SP }) {
           otherCost: "",
           taxMode: "NONE",
           taxRate: "",
+          accounts: { otherCostSeparate: false, otherCostFromId: null, otherCostAccountId: null, taxAccountId: null },
           lines: [],
         }}
       />
@@ -86,6 +90,7 @@ async function Isi({ searchParams }: { searchParams: SP }) {
       initial={{
         ...head,
         ...terms,
+        accounts: { otherCostSeparate: false, otherCostFromId: null, otherCostAccountId: null, taxAccountId: null },
         supplier: order.supplier,
         warehouseId,
         lines: await receiveLines(branch.id, order.lines, null),

@@ -17,6 +17,7 @@ import { first, pageInfo, readParams } from "@/lib/core/paging";
 import { prisma } from "@/lib/core/prisma";
 import { MAX_BILLS, openBills, settlementRef, type Side } from "@/lib/accounting/settlement";
 import { methodText } from "@/lib/pos/shift";
+import { purchaseAccountOptions } from "@/lib/purchase/account-options";
 import { pageId } from "../pembelian/editor-data";
 import { batalPelunasan } from "./actions";
 import { ClearForm } from "./giro";
@@ -176,6 +177,8 @@ export async function SettlementNew({ side, searchParams }: { side: Side; search
     orderBy: { name: "asc" },
   });
   const today = localDate(new Date(), branch.timezone);
+  // pembayaran hutang boleh memilih akun kas (Kode Akun di iPOS); piutang tetap memakai Setting Perkiraan
+  const cashAccounts = side === "hutang" && party ? (await purchaseAccountOptions(branch.id)).cash : [];
   return (
     <div className="flex flex-col gap-5">
       <Link href={t.path} className="ipos-back-link">
@@ -205,6 +208,7 @@ export async function SettlementNew({ side, searchParams }: { side: Side; search
             party={party}
             focus={focus}
             banks={banks}
+            cashAccounts={cashAccounts}
             today={today}
             bills={bills.map((b) => ({
               id: b.id,
@@ -233,6 +237,7 @@ export async function SettlementDetail({ side, params }: { side: Side; params: P
       supplier: { select: { name: true } },
       customer: { select: { name: true } },
       bank: { select: { name: true } },
+      cashAccount: { select: { code: true, name: true } },
       user: { select: { username: true } },
       reversedBy: { include: { user: { select: { username: true } } } },
       allocations: {
@@ -270,6 +275,7 @@ export async function SettlementDetail({ side, params }: { side: Side; params: P
             <Fact label={t.party}>{(p.supplier ?? p.customer)?.name}</Fact>
             <Fact label="Tanggal">{tanggal(p.date, branch.timezone)}</Fact>
             <Fact label="Cara bayar">{methodText(p)}</Fact>
+            {p.cashAccount && <Fact label="Akun kas">{`${p.cashAccount.code} ${p.cashAccount.name}`}</Fact>}
             {p.reference && <Fact label="Referensi">{p.reference}</Fact>}
             {p.clearedAt && <Fact label="Tanggal cair">{tanggal(p.clearedAt, branch.timezone)}</Fact>}
             <Fact label="Dicatat oleh">{p.user.username}</Fact>

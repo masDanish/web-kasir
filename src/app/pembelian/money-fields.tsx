@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import type { AccountOption } from "@/lib/purchase/account-options";
 
 const TRANSFER = [{ value: "TRANSFER", label: "Transfer bank" }];
 
@@ -12,6 +13,7 @@ export function MoneyFields({
   optional = false,
   onAmount,
   methods = TRANSFER,
+  cashAccounts,
 }: {
   banks: { id: number; name: string }[];
   amount: string;
@@ -19,6 +21,7 @@ export function MoneyFields({
   optional?: boolean;
   onAmount?: (text: string) => void;
   methods?: { value: string; label: string }[]; // cara bayar lewat bank, selain tunai
+  cashAccounts?: AccountOption[]; // diisi = tunai boleh dari akun kas lain, seperti "Kode Akun" di iPOS
 }) {
   const [method, setMethod] = useState("CASH");
   return (
@@ -47,6 +50,19 @@ export function MoneyFields({
           ))}
         </select>
       </label>
+      {method === "CASH" && cashAccounts && cashAccounts.length > 0 && (
+        <label className="ipos-field">
+          <span>Akun kas</span>
+          <select name="cashAccountId" defaultValue="">
+            <option value="">Bawaan (Setting Perkiraan)</option>
+            {cashAccounts.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       {method !== "CASH" && (
         <>
           <label className="ipos-field">

@@ -28,6 +28,7 @@ export function SettleForm({
   bills,
   focus,
   banks,
+  cashAccounts,
   today,
 }: {
   side: Side;
@@ -35,6 +36,7 @@ export function SettleForm({
   bills: BillRow[];
   focus: number | null; // faktur yang langsung diisi penuh
   banks: { id: number; name: string }[];
+  cashAccounts: { id: number; name: string }[]; // kosong = tunai selalu dari Setting Perkiraan
   today: string;
 }) {
   const t = SETTLE[side];
@@ -43,7 +45,14 @@ export function SettleForm({
   );
   const [cut, setCut] = useState<Record<number, string>>({});
   const [money, setMoney] = useState(""); // uang yang akan dibagikan ke faktur
-  const [doc, setDoc] = useState({ date: today, method: "CASH", bankId: banks[0]?.id ?? 0, reference: "", note: "" });
+  const [doc, setDoc] = useState({
+    date: today,
+    method: "CASH",
+    bankId: banks[0]?.id ?? 0,
+    cashAccountId: 0,
+    reference: "",
+    note: "",
+  });
   const { busy, error: failed, submit, fail, clear } = useSave(simpanPelunasan, (id) => `${t.path}/${id}`);
 
   const rows = bills.map((b) => ({ b, amount: read(pay[b.id]), discount: read(cut[b.id]), left: toSen(b.balance)! }));
@@ -88,6 +97,7 @@ export function SettleForm({
         method: doc.method,
         amount: senText(total),
         bankId: doc.method === "CASH" ? null : doc.bankId,
+        cashAccountId: doc.method === "CASH" && doc.cashAccountId ? doc.cashAccountId : null,
         reference: doc.reference,
       },
       lines: used.map((r) => ({ documentId: r.b.id, amount: senText(r.amount!), discount: senText(r.discount!) })),
@@ -223,6 +233,22 @@ export function SettleForm({
                 ))}
               </select>
             </label>
+            {doc.method === "CASH" && cashAccounts.length > 0 && (
+              <label className="ipos-field">
+                <span>Akun kas</span>
+                <select
+                  value={doc.cashAccountId}
+                  onChange={(e) => setDoc({ ...doc, cashAccountId: Number(e.target.value) })}
+                >
+                  <option value={0}>Bawaan (Setting Perkiraan)</option>
+                  {cashAccounts.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             {doc.method !== "CASH" && (
               <>
                 <label className="ipos-field">

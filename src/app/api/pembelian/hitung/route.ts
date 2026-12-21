@@ -14,6 +14,7 @@ export async function POST(req: Request) {
       tax: r.tax.toFixed(2),
       otherCost: r.otherCost.toFixed(2),
       total: r.total.toFixed(2),
+      separate: r.otherCostSeparate,
     });
   } catch (e) {
     if (e instanceof PurchaseError) return Response.json({ message: e.message }, { status: 422 });

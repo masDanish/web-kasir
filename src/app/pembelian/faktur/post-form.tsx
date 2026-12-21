@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import type { AccountOption } from "@/lib/purchase/account-options";
 import { ActionForm } from "@/components/action-form";
 import { senText, senView, toSen } from "../../kasir/money";
 import { editable } from "../input";
@@ -15,11 +16,13 @@ export function PostForm({
   total,
   depositLeft,
   banks,
+  cashAccounts,
 }: {
   id: number;
   total: string;
   depositLeft: string | null;
   banks: { id: number; name: string }[];
+  cashAccounts: AccountOption[];
 }) {
   const totalSen = toSen(total) ?? 0;
   const left = toSen(depositLeft ?? "0") ?? 0;
@@ -48,6 +51,7 @@ export function PostForm({
         )}
         <MoneyFields
           banks={banks}
+          cashAccounts={cashAccounts}
           amount=""
           amountLabel="Bayar sekarang (kosong = belum dibayar)"
           optional

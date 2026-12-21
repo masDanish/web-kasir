@@ -93,3 +93,16 @@ export async function supplierOptions(text: string): Promise<{ id: number; name:
     info: [s.code, s.phone, s.creditDays ? `kredit ${s.creditDays} hari` : "tunai"].filter(Boolean).join(" · "),
   }));
 }
+
+/** Keterangan supplier di formulir pembelian, seperti panel supplier di iPOS. */
+export async function supplierInfo(id: number) {
+  const s = await prisma.supplier.findUnique({ where: { id } });
+  if (!s) return null;
+  return {
+    address: s.address ?? "",
+    city: s.city ?? "",
+    phone: s.phone ?? "",
+    contact: s.contactPerson ?? "",
+    note: s.note ?? "",
+  };
+}

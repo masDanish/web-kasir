@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Fact, Info } from "@/components/list-parts";
-import { rp, tanggal, waktu } from "@/lib/core/format";
+import { diskonBaris, rp, tanggal, waktu } from "@/lib/core/format";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ArrowLeft, PackageCheck, Pencil, Printer } from "lucide-react";
@@ -15,6 +15,7 @@ import { depositOf, orderState } from "@/lib/purchase/purchase-order";
 import { METHOD_LABEL } from "@/lib/pos/shift";
 import { DocTotals } from "../../doc-totals";
 import { editable } from "../../input";
+import { purchaseAccountOptions } from "@/lib/purchase/account-options";
 import { MoneyFields } from "../../money-fields";
 import { batalPesanan, dpPesanan, hapusPesanan, postPesanan, tutupPesanan } from "../actions";
 import { OrderBadge } from "../parts";
@@ -58,6 +59,7 @@ async function Isi({ params }: { params: Params }) {
     select: { id: true, name: true },
     orderBy: { name: "asc" },
   });
+  const { cash } = await purchaseAccountOptions(branch.id);
   const waiting = state === "WAITING" || state === "PARTIAL";
   const received = d.lines.some((l) => l.fulfilledQty.gt(0));
   const payments = d.allocations.map((a) => a.payment);
@@ -95,7 +97,7 @@ async function Isi({ params }: { params: Params }) {
                   <th className="text-right">Diterima</th>
                   <th className="text-right">Sisa</th>
                   <th className="text-right">Harga (Rp)</th>
-                  <th>Diskon (%)</th>
+                  <th>Diskon</th>
                   <th className="text-right">Jumlah Rp</th>
                 </tr>
               </thead>
@@ -111,7 +113,7 @@ async function Isi({ params }: { params: Params }) {
                     <td className="num">{angka(l.fulfilledQty)}</td>
                     <td className="num">{angka(l.qty.sub(l.fulfilledQty))}</td>
                     <td className="num">{rp(l.price)}</td>
-                    <td>{l.discount ?? "-"}</td>
+                    <td>{diskonBaris(l) ?? "-"}</td>
                     <td className="num">{rp(l.total)}</td>
                   </tr>
                 ))}
@@ -210,7 +212,12 @@ async function Isi({ params }: { params: Params }) {
                   <input type="hidden" name="id" value={d.id} />
                   <input type="hidden" name="kind" value="PAY" />
                   <input type="hidden" name="seenBalance" value={dp.balance.toFixed(2)} />
-                  <MoneyFields banks={banks} amount="" amountLabel={`Jumlah (paling banyak ${rp(room)})`} />
+                  <MoneyFields
+                    banks={banks}
+                    cashAccounts={cash}
+                    amount=""
+                    amountLabel={`Jumlah (paling banyak ${rp(room)})`}
+                  />
                 </ActionForm>
               </div>
             )}
@@ -228,6 +235,7 @@ async function Isi({ params }: { params: Params }) {
                     <input type="hidden" name="seenBalance" value={dp.balance.toFixed(2)} />
                     <MoneyFields
                       banks={banks}
+                      cashAccounts={cash}
                       amount={editable(dp.balance.toFixed(2))}
                       amountLabel={`Jumlah (paling banyak ${rp(dp.balance)})`}
                     />

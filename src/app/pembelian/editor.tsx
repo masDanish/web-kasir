@@ -4,7 +4,8 @@ import Link from "next/link";
 import { EmptyRow } from "@/components/list-parts";
 import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlertCircle, BellRing, LoaderCircle, Trash2, Truck } from "lucide-react";
+import { AlertCircle, BellRing, LoaderCircle, PackagePlus, Trash2, Truck } from "lucide-react";
+import type { AccountOption } from "@/lib/purchase/account-options";
 import { SerialField, serialNeed } from "@/components/serial-field";
 import type { PurchaseItem, PurchaseUnit } from "@/lib/purchase/purchase-catalog";
 import { isDiscount } from "../kasir/cart-store";
@@ -22,7 +23,8 @@ export type EditorLine = {
   itemUnitId: number;
   qty: string;
   price: string;
-  discount: string;
+  discount: string; // persen bertingkat, atau Rp per satuan bila discountRp
+  discountRp?: boolean; // potongan Rp per satuan seperti Detail Item di iPOS
   sourceLineId: number | null;
   left?: string;
   useSerial: boolean;
@@ -39,8 +41,16 @@ export type EditorDoc = {
   otherCost: string;
   taxMode: "NONE" | "EXCLUDE" | "INCLUDE";
   taxRate: string;
+  accounts?: DocAccountsForm; // hanya faktur: tombol akun kecil di iPOS
   lines: EditorLine[];
 };
+export type DocAccountsForm = {
+  otherCostSeparate: boolean; // biaya lain dibayar terpisah, tidak ditambahkan ke total
+  otherCostFromId: number | null; // kas yang membayar biaya terpisah
+  otherCostAccountId: number | null; // kosong = biaya masuk harga pokok
+  taxAccountId: number | null; // kosong = Setting Perkiraan
+};
+export type SupplierInfo = { address: string; city: string; phone: string; contact: string; note: string };
 export type SaveResult = { ok: true; id: number; message: string } | { ok: false; message: string };
 type Row = EditorLine & { key: number };
 type Quote = {
@@ -50,6 +60,7 @@ type Quote = {
   tax: string;
   otherCost: string;
   total: string;
+  separate: boolean;
 };
 
 /** Jumlah yang dikosongkan atau 0: barang tidak ikut diterima. Hanya untuk faktur dari pesanan. */
@@ -69,6 +80,8 @@ export function PurchaseEditor({
   save,
   history = false,
   canPrice = false,
+  canNewItem = false,
+  accountOptions = null,
 }: {
   id: number | null;
   order?: { id: number; number: string } | null;
@@ -79,6 +92,8 @@ export function PurchaseEditor({
   save: (payload: unknown) => Promise<SaveResult>;
   history?: boolean; // boleh melihat history harga beli
   canPrice?: boolean; // boleh mengubah harga jual (hak ubah item)
+  canNewItem?: boolean; // boleh membuat item baru dari formulir (hak tambah item)
+  accountOptions?: { cash: AccountOption[]; other: AccountOption[] } | null; // hanya faktur
 }) {
   const uid = useId(); // halaman lain bisa masih tersimpan di dokumen, jadi id harus unik
   const router = useRouter();
@@ -94,6 +109,7 @@ export function PurchaseEditor({
   });
   const [state, setState] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
   const [dirty, setDirty] = useState(false);
+  const [supplierInfo, setSupplierInfo] = useState<{ id: number; info: SupplierInfo | null } | null>(null);
   const clientKey = useRef<string | null>(null);
   const invoice = initial.dueDate !== undefined;
   const nextKey = useRef(initial.lines.length);
@@ -109,6 +125,8 @@ export function PurchaseEditor({
     touch();
     setDoc((d) => ({ ...d, ...p }));
   };
+  const accounts = doc.accounts;
+  const patchAccounts = (p: Partial<DocAccountsForm>) => accounts && patch({ accounts: { ...accounts, ...p } });
   // jatuh tempo otomatis dihitung lagi bila supplier atau tanggal berubah; yang diketik sendiri tetap
   const resetDue = (): Partial<EditorDoc> => (doc.dueDate && doc.dueDate === initial.dueDate ? { dueDate: "" } : {});
   const patchRow = (key: number, p: Partial<Row>) => {
@@ -127,6 +145,7 @@ export function PurchaseEditor({
       qty,
       price: editable(unit.price),
       discount: "",
+      discountRp: false,
       sourceLineId: null,
       useSerial: item.useSerial,
       serials: [],
@@ -166,18 +185,36 @@ export function PurchaseEditor({
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
 
+  // keterangan supplier seperti panel di iPOS: alamat, kota, telepon, kontak
+  const supplierId = doc.supplier?.id ?? null;
+  useEffect(() => {
+    if (supplierId === null) return;
+    const ctrl = new AbortController();
+    fetch(`/api/pembelian/supplier?id=${supplierId}`, { signal: ctrl.signal })
+      .then((r) => (r.ok ? (r.json() as Promise<{ info: SupplierInfo | null }>) : { info: null }))
+      .then((b) => setSupplierInfo({ id: supplierId, info: b.info }))
+      .catch(() => {});
+    return () => ctrl.abort();
+  }, [supplierId]);
+  const info = supplierInfo && supplierInfo.id === supplierId ? supplierInfo.info : null;
+
   const used = order ? rows.filter((r) => !skipped(r.qty)) : rows;
   const problem = ((): string | null => {
     for (const [i, r] of rows.entries()) {
       if (!used.includes(r)) continue;
       if (readQty(r.qty) === null) return `Baris ${i + 1}: jumlah belum benar. Contoh: 1000 atau 1,5`;
       if (readPrice(r.price) === null) return `Baris ${i + 1}: harga belum benar. Contoh: 12500 atau 12.500`;
-      if (!isDiscount(r.discount.replace(/\s/g, ""))) return `Baris ${i + 1}: diskon belum benar. Contoh: 10+5`;
+      if (r.discountRp) {
+        if (r.discount.trim() !== "" && readPrice(r.discount) === null)
+          return `Baris ${i + 1}: potongan Rp belum benar. Contoh: 500`;
+      } else if (!isDiscount(r.discount.replace(/\s/g, ""))) return `Baris ${i + 1}: diskon belum benar. Contoh: 10+5`;
     }
     if (!isDiscount(doc.discount.replace(/\s/g, ""))) return "Diskon nota belum benar. Contoh: 10+5";
     if (readPrice(doc.otherCost) === null) return "Biaya lain belum benar. Contoh: 15000";
     if (doc.taxMode !== "NONE" && !/^\d{1,3}([.,]\d{1,2})?$/.test(doc.taxRate.trim()))
       return "Tarif pajak belum benar. Contoh: 11";
+    if (accounts?.otherCostSeparate && accounts.otherCostFromId === null)
+      return "Pilih akun kas yang membayar biaya lain.";
     return null;
   })();
   const pricing =
@@ -188,13 +225,18 @@ export function PurchaseEditor({
             itemUnitId: r.itemUnitId,
             qty: readQty(r.qty),
             price: readPrice(r.price),
-            discount: r.discount,
+            ...(r.discountRp
+              ? { discount: "", discountPerUnit: r.discount.trim() === "" ? null : readPrice(r.discount) }
+              : { discount: r.discount, discountPerUnit: null }),
             sourceLineId: r.sourceLineId,
           })),
           discount: doc.discount,
           otherCost: readPrice(doc.otherCost),
           taxMode: doc.taxMode,
           taxRate: doc.taxRate.trim().replace(",", "."),
+          ...(accounts && {
+            accounts: { ...accounts, otherCostFromId: accounts.otherCostSeparate ? accounts.otherCostFromId : null },
+          }),
         });
 
   useEffect(() => {
@@ -276,6 +318,8 @@ export function PurchaseEditor({
     el?.select();
   };
   const error = state.error ?? problem ?? (pricing && fresh ? quote.error : null);
+  // jumlah semua baris dalam satuan masing-masing, seperti Sub Total jumlah di iPOS
+  const totalQty = used.reduce((t, r) => t + Number(readQty(r.qty) ?? 0), 0);
 
   return (
     <div className="flex flex-col gap-5">
@@ -297,6 +341,19 @@ export function PurchaseEditor({
                   {doc.supplier?.name ?? "Pilih supplier"}
                 </span>
               </button>
+              {info && (
+                <small className="ipos-muted" data-supplier-info>
+                  {[
+                    info.address,
+                    info.city,
+                    info.phone && `Telp ${info.phone}`,
+                    info.contact && `Kontak ${info.contact}`,
+                    info.note,
+                  ]
+                    .filter(Boolean)
+                    .join(" | ") || "Tanpa keterangan"}
+                </small>
+              )}
             </div>
             <label className="ipos-field">
               <span>Tanggal *</span>
@@ -358,10 +415,20 @@ export function PurchaseEditor({
           ) : (
             <>
               <ItemSearch<PurchaseItem> endpoint="/api/pembelian/item" inputRef={searchRef} onPick={add} />
-              {!invoice && (
-                <button type="button" className="ipos-btn self-start" onClick={() => setFilling(true)}>
-                  <BellRing size={14} /> Isi dari stok minimum
-                </button>
+              {(!invoice || canNewItem) && (
+                <div className="flex flex-wrap gap-2">
+                  {!invoice && (
+                    <button type="button" className="ipos-btn" onClick={() => setFilling(true)}>
+                      <BellRing size={14} /> Isi dari stok minimum
+                    </button>
+                  )}
+                  {canNewItem && (
+                    // tab baru, supaya isian faktur ini tidak hilang; item baru langsung bisa dicari
+                    <a href="/item/baru" target="_blank" rel="noreferrer" className="ipos-btn">
+                      <PackagePlus size={14} /> Item baru
+                    </a>
+                  )}
+                </div>
               )}
             </>
           )}
@@ -374,7 +441,7 @@ export function PurchaseEditor({
                   <th>Jumlah</th>
                   <th>Satuan</th>
                   <th>Harga (Rp)</th>
-                  <th>Diskon (%)</th>
+                  <th>Diskon</th>
                   <th className="text-right">Jumlah Rp</th>
                   {!order && (
                     <th>
@@ -488,16 +555,28 @@ export function PurchaseEditor({
                         />
                       </td>
                       <td>
-                        <input
-                          id={`${uid}-diskon-${r.key}`}
-                          className="ipos-input ipos-buy-disc"
-                          maxLength={40}
-                          placeholder="10+5"
-                          aria-label={`Diskon baris ${i + 1}`}
-                          value={r.discount}
-                          onChange={(e) => patchRow(r.key, { discount: e.target.value })}
-                          onKeyDown={(e) => next(e, null)}
-                        />
+                        <div className="flex gap-1">
+                          <select
+                            className="ipos-input"
+                            aria-label={`Jenis diskon baris ${i + 1}`}
+                            value={r.discountRp ? "rp" : "persen"}
+                            onChange={(e) => patchRow(r.key, { discountRp: e.target.value === "rp", discount: "" })}
+                          >
+                            <option value="persen">%</option>
+                            <option value="rp">Rp/sat</option>
+                          </select>
+                          <input
+                            id={`${uid}-diskon-${r.key}`}
+                            className="ipos-input ipos-buy-disc"
+                            maxLength={40}
+                            inputMode={r.discountRp ? "decimal" : undefined}
+                            placeholder={r.discountRp ? "500" : "10+5"}
+                            aria-label={`Diskon baris ${i + 1}`}
+                            value={r.discount}
+                            onChange={(e) => patchRow(r.key, { discount: e.target.value })}
+                            onKeyDown={(e) => next(e, null)}
+                          />
+                        </div>
                       </td>
                       <td className="num">{used.includes(r) ? rupiah(q?.lines[used.indexOf(r)]?.net) : 0}</td>
                       {!order && (
@@ -563,8 +642,53 @@ export function PurchaseEditor({
                 />
               </label>
             )}
+            {accounts && accountOptions && (
+              <>
+                {doc.taxMode !== "NONE" && (
+                  <AccountSelect
+                    label="Akun pajak"
+                    empty="Bawaan (Setting Perkiraan)"
+                    options={accountOptions.other}
+                    value={accounts.taxAccountId}
+                    onChange={(taxAccountId) => patchAccounts({ taxAccountId })}
+                  />
+                )}
+                <label className="ipos-field">
+                  <span>Biaya lain</span>
+                  <select
+                    value={accounts.otherCostSeparate ? "pisah" : "total"}
+                    onChange={(e) => patchAccounts({ otherCostSeparate: e.target.value === "pisah" })}
+                  >
+                    <option value="total">Ditambahkan ke total (ikut hutang)</option>
+                    <option value="pisah">Dibayar terpisah (tidak ikut total)</option>
+                  </select>
+                </label>
+                {accounts.otherCostSeparate && (
+                  <AccountSelect
+                    label="Dibayar dari kas *"
+                    empty="Pilih akun kas"
+                    options={accountOptions.cash}
+                    value={accounts.otherCostFromId}
+                    onChange={(otherCostFromId) => patchAccounts({ otherCostFromId })}
+                  />
+                )}
+                <AccountSelect
+                  label="Akun biaya lain"
+                  empty="Masuk harga pokok barang"
+                  options={accountOptions.other}
+                  value={accounts.otherCostAccountId}
+                  onChange={(otherCostAccountId) => patchAccounts({ otherCostAccountId })}
+                />
+              </>
+            )}
           </div>
           <dl className="ipos-buy-total" aria-live="polite">
+            <div>
+              <dt>Jumlah barang</dt>
+              <dd>
+                {used.length} baris, {totalQty.toLocaleString("id-ID", { maximumFractionDigits: 4 })}
+              </dd>
+            </div>
             <div>
               <dt>Subtotal</dt>
               <dd>{rupiah(q?.subtotal)}</dd>
@@ -581,14 +705,22 @@ export function PurchaseEditor({
                 <dd>{rupiah(q?.tax)}</dd>
               </div>
             )}
-            <div>
-              <dt>Biaya lain</dt>
-              <dd>{rupiah(q?.otherCost)}</dd>
-            </div>
+            {!q?.separate && (
+              <div>
+                <dt>Biaya lain</dt>
+                <dd>{rupiah(q?.otherCost)}</dd>
+              </div>
+            )}
             <div className="ipos-buy-grand">
               <dt>Total</dt>
               <dd>{rupiah(q?.total)}</dd>
             </div>
+            {q?.separate && (
+              <div>
+                <dt>Biaya lain dibayar terpisah</dt>
+                <dd>{rupiah(q.otherCost)}</dd>
+              </div>
+            )}
           </dl>
         </div>
       </section>
@@ -635,5 +767,34 @@ export function PurchaseEditor({
         />
       )}
     </div>
+  );
+}
+
+/** Pilihan akun kecil di kaki formulir; kosong = bawaan. */
+function AccountSelect({
+  label,
+  empty,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  empty: string;
+  options: AccountOption[];
+  value: number | null;
+  onChange: (id: number | null) => void;
+}) {
+  return (
+    <label className="ipos-field">
+      <span>{label}</span>
+      <select value={value ?? ""} onChange={(e) => onChange(e.target.value ? Number(e.target.value) : null)}>
+        <option value="">{empty}</option>
+        {options.map((a) => (
+          <option key={a.id} value={a.id}>
+            {a.name}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }

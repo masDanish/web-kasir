@@ -5,8 +5,9 @@ import { Skeleton } from "@/components/skeleton";
 import { can, requirePermission } from "@/lib/core/auth";
 import { localDate } from "@/lib/core/dates";
 import { prisma } from "@/lib/core/prisma";
+import { purchaseAccountOptions } from "@/lib/purchase/account-options";
 import { PurchaseEditor } from "../../../editor";
-import { editorLines, editorTerms, editorWarehouses, pageId, receiveLines } from "../../../editor-data";
+import { editorAccounts, editorLines, editorTerms, editorWarehouses, pageId, receiveLines } from "../../../editor-data";
 import { saveFaktur } from "../../actions";
 
 type Params = Promise<{ id: string }>;
@@ -33,6 +34,12 @@ async function Isi({ params }: { params: Params }) {
       save={saveFaktur}
       history={can(user.role.permissions, "pembelian.view")}
       canPrice={can(user.role.permissions, "item.update")}
+      canNewItem={can(user.role.permissions, "item.create")}
+      accountOptions={await purchaseAccountOptions(branch.id, [
+        d.otherCostFromId,
+        d.otherCostAccountId,
+        d.taxAccountId,
+      ])}
       initial={{
         supplier: d.supplier,
         warehouseId: d.warehouseId ?? warehouses[0]?.id ?? 0,
@@ -40,6 +47,7 @@ async function Isi({ params }: { params: Params }) {
         dueDate: d.dueDate ? localDate(d.dueDate, branch.timezone) : "",
         note: d.note ?? "",
         ...editorTerms(d),
+        accounts: editorAccounts(d),
         lines: d.source
           ? await receiveLines(branch.id, d.source.lines, d.lines)
           : await editorLines(branch.id, d.lines),
