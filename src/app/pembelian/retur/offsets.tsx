@@ -105,7 +105,7 @@ export function OffsetPicker({
   );
 }
 
-export type RefundBy = { method: string; bankId: number; reference: string };
+export type RefundBy = { method: string; bankId: number; reference: string; cashAccountId?: number };
 
 /** Cara uang kelebihan retur dikembalikan. */
 export function RefundFields({
@@ -113,11 +113,13 @@ export function RefundFields({
   banks,
   value,
   onChange,
+  cashAccounts = [],
 }: {
   label: string;
   banks: { id: number; name: string }[];
   value: RefundBy;
   onChange: (v: RefundBy) => void;
+  cashAccounts?: { id: number; name: string }[]; // retur beli: uang tunai boleh masuk ke akun kas pilihan
 }) {
   return (
     <div className="ipos-form-grid">
@@ -130,6 +132,22 @@ export function RefundFields({
           </option>
         </select>
       </label>
+      {value.method === "CASH" && cashAccounts.length > 0 && (
+        <label className="ipos-field">
+          <span>Akun kas</span>
+          <select
+            value={value.cashAccountId ?? 0}
+            onChange={(e) => onChange({ ...value, cashAccountId: Number(e.target.value) })}
+          >
+            <option value={0}>Bawaan (Setting Perkiraan)</option>
+            {cashAccounts.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       {value.method === "TRANSFER" && (
         <>
           <label className="ipos-field">
@@ -165,5 +183,6 @@ export const refundPayload = (sen: number, by: RefundBy) =>
         amount: senText(sen),
         bankId: by.method === "TRANSFER" ? by.bankId : null,
         reference: by.method === "TRANSFER" ? by.reference : null,
+        cashAccountId: by.method === "CASH" && by.cashAccountId ? by.cashAccountId : null,
       }
     : null;

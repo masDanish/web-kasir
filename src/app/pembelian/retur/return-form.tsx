@@ -66,6 +66,7 @@ export function ReturnForm({
   warehouses,
   warehouseId,
   banks,
+  cashAccounts = [],
   refundNote,
   bills = [],
 }: {
@@ -76,6 +77,7 @@ export function ReturnForm({
   warehouses: Option[]; // satu pilihan = gudangnya tidak bisa diganti
   warehouseId: number;
   banks: Option[];
+  cashAccounts?: Option[]; // hanya retur beli
   refundNote?: string;
   bills?: Bill[]; // tagihan lain milik supplier atau pelanggan yang sama
 }) {
@@ -308,7 +310,13 @@ export function ReturnForm({
         <div className="ipos-card-body ipos-buy-foot">
           <div>
             {refund ? (
-              <RefundFields label={t.refund(rupiah(refund))} banks={banks} value={refundBy} onChange={setRefundBy} />
+              <RefundFields
+                label={t.refund(rupiah(refund))}
+                banks={banks}
+                cashAccounts={cashAccounts}
+                value={refundBy}
+                onChange={setRefundBy}
+              />
             ) : (
               <p className="ipos-muted">{t.hint}</p>
             )}

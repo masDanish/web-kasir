@@ -6,6 +6,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { AlertCircle, LoaderCircle, Trash2, Truck } from "lucide-react";
 import { EmptyRow } from "@/components/list-parts";
 import { SerialField, serialNeed } from "@/components/serial-field";
+import type { AccountOption } from "@/lib/purchase/account-options";
 import type { PurchaseItem, PurchaseUnit } from "@/lib/purchase/purchase-catalog";
 import { isDiscount } from "../../../kasir/cart-store";
 import { senView, toSen } from "../../../kasir/money";
@@ -29,15 +30,46 @@ type Row = {
   useSerial: boolean;
   serials: string[];
 };
-type Quote = { lines: { net: string }[]; subtotal: string; tax: string; total: string };
+type Quote = {
+  lines: { net: string }[];
+  subtotal: string;
+  discount: string;
+  tax: string;
+  otherCost: string;
+  total: string;
+  separate: boolean;
+};
 
 /** Retur tanpa faktur asal: harga usulannya harga beli terakhir, hutang yang dipotong dipilih sendiri. Total dari server. */
-export function FreeReturnForm({ warehouses, banks, today }: { warehouses: Option[]; banks: Option[]; today: string }) {
+export function FreeReturnForm({
+  warehouses,
+  banks,
+  accounts,
+  tax,
+  today,
+}: {
+  warehouses: Option[];
+  banks: Option[];
+  accounts: { cash: AccountOption[]; other: AccountOption[] };
+  tax: { taxMode: string; taxRate: string }; // pajak bawaan pembelian dari Pengaturan Umum
+  today: string;
+}) {
   const uid = useId();
   const router = useRouter();
   const [supplier, setSupplier] = useState<Option | null>(null);
   const [picking, setPicking] = useState(false);
-  const [doc, setDoc] = useState({ warehouseId: warehouses[0].id, note: "", taxMode: "NONE", taxRate: "" });
+  const [doc, setDoc] = useState({
+    warehouseId: warehouses[0].id,
+    note: "",
+    ...tax,
+    discount: "",
+    otherCost: "",
+    // seperti iPOS: biaya lain ditambah ke total (diganti supplier) atau dibayar terpisah dari kas kita
+    otherCostSeparate: false,
+    otherCostFromId: null as number | null,
+    otherCostAccountId: null as number | null, // kosong = akun Biaya lain retur beli di Setting Perkiraan
+    taxAccountId: null as number | null,
+  });
   const [rows, setRows] = useState<Row[]>([]);
   const [bills, setBills] = useState<{ supplierId: number; rows: Bill[] } | null>(null);
   const [tries, setTries] = useState(0); // naik setelah ditolak, supaya sisa hutang dibaca ulang
@@ -107,8 +139,11 @@ export function FreeReturnForm({ warehouses, banks, today }: { warehouses: Optio
       if (readPrice(r.price) === null) return `Baris ${i + 1}: harga belum benar. Contoh: 12500 atau 12.500`;
       if (!isDiscount(r.discount.replace(/\s/g, ""))) return `Baris ${i + 1}: diskon belum benar. Contoh: 10+5`;
     }
+    if (!isDiscount(doc.discount.replace(/\s/g, ""))) return "Diskon nota belum benar. Contoh: 10+5";
+    if (readPrice(doc.otherCost) === null) return "Biaya lain belum benar. Contoh: 15000";
     if (doc.taxMode !== "NONE" && !/^\d{1,3}([.,]\d{1,2})?$/.test(doc.taxRate.trim()))
       return "Tarif pajak belum benar. Contoh: 11";
+    if (doc.otherCostSeparate && doc.otherCostFromId === null) return "Pilih akun kas yang membayar biaya lain.";
     return null;
   })();
   const body =
@@ -121,10 +156,16 @@ export function FreeReturnForm({ warehouses, banks, today }: { warehouses: Optio
             price: readPrice(r.price),
             discount: r.discount,
           })),
-          discount: "",
-          otherCost: "0",
+          discount: doc.discount,
+          otherCost: readPrice(doc.otherCost),
           taxMode: doc.taxMode,
           taxRate: doc.taxRate.trim().replace(",", "."),
+          accounts: {
+            otherCostSeparate: doc.otherCostSeparate,
+            otherCostFromId: doc.otherCostSeparate ? doc.otherCostFromId : null,
+            otherCostAccountId: doc.otherCostAccountId,
+            taxAccountId: doc.taxAccountId,
+          },
         });
   useEffect(() => {
     if (!body) return;
@@ -376,6 +417,51 @@ export function FreeReturnForm({ warehouses, banks, today }: { warehouses: Optio
           <div className="flex flex-col gap-4">
             <div className="ipos-form-grid">
               <label className="ipos-field">
+                <span>Diskon nota (%)</span>
+                <input
+                  value={doc.discount}
+                  maxLength={40}
+                  placeholder="10+5"
+                  onChange={(e) => patch({ discount: e.target.value })}
+                />
+              </label>
+              <label className="ipos-field">
+                <span>Biaya lain (Rp)</span>
+                <input
+                  value={doc.otherCost}
+                  inputMode="decimal"
+                  maxLength={18}
+                  placeholder="0"
+                  onChange={(e) => patch({ otherCost: e.target.value })}
+                />
+              </label>
+              <label className="ipos-field">
+                <span>Biaya lain</span>
+                <select
+                  value={doc.otherCostSeparate ? "pisah" : "total"}
+                  onChange={(e) => patch({ otherCostSeparate: e.target.value === "pisah" })}
+                >
+                  <option value="total">Ditambahkan ke total (diganti supplier)</option>
+                  <option value="pisah">Dibayar terpisah (biaya toko)</option>
+                </select>
+              </label>
+              {doc.otherCostSeparate && (
+                <AccountPick
+                  label="Dibayar dari kas *"
+                  empty="Pilih akun kas"
+                  options={accounts.cash}
+                  value={doc.otherCostFromId}
+                  onChange={(otherCostFromId) => patch({ otherCostFromId })}
+                />
+              )}
+              <AccountPick
+                label="Akun biaya lain"
+                empty="Bawaan (Setting Perkiraan)"
+                options={accounts.other}
+                value={doc.otherCostAccountId}
+                onChange={(otherCostAccountId) => patch({ otherCostAccountId })}
+              />
+              <label className="ipos-field">
                 <span>Pajak</span>
                 <select value={doc.taxMode} onChange={(e) => patch({ taxMode: e.target.value })}>
                   <option value="NONE">Tanpa pajak</option>
@@ -394,11 +480,21 @@ export function FreeReturnForm({ warehouses, banks, today }: { warehouses: Optio
                   />
                 </label>
               )}
+              {doc.taxMode !== "NONE" && (
+                <AccountPick
+                  label="Akun pajak"
+                  empty="Bawaan (Setting Perkiraan)"
+                  options={accounts.other}
+                  value={doc.taxAccountId}
+                  onChange={(taxAccountId) => patch({ taxAccountId })}
+                />
+              )}
             </div>
             {refund > 0 && (
               <RefundFields
                 label={`Supplier mengembalikan Rp${senView(refund)} lewat`}
                 banks={banks}
+                cashAccounts={accounts.cash}
                 value={refundBy}
                 onChange={setRefundBy}
               />
@@ -406,9 +502,25 @@ export function FreeReturnForm({ warehouses, banks, today }: { warehouses: Optio
           </div>
           <dl className="ipos-buy-total" aria-live="polite">
             <div>
+              <dt>Subtotal</dt>
+              <dd>{rupiah(q?.subtotal)}</dd>
+            </div>
+            {Number(q?.discount ?? 0) > 0 && (
+              <div>
+                <dt>Diskon nota</dt>
+                <dd>-{rupiah(q?.discount)}</dd>
+              </div>
+            )}
+            <div>
               <dt>Pajak</dt>
               <dd>{rupiah(q?.tax)}</dd>
             </div>
+            {Number(q?.otherCost ?? 0) > 0 && (
+              <div>
+                <dt>{q?.separate ? "Biaya lain dibayar terpisah" : "Biaya lain"}</dt>
+                <dd>{rupiah(q?.otherCost)}</dd>
+              </div>
+            )}
             <div className="ipos-buy-grand">
               <dt>Total retur</dt>
               <dd>{rupiah(q?.total)}</dd>
@@ -455,5 +567,34 @@ export function FreeReturnForm({ warehouses, banks, today }: { warehouses: Optio
         />
       )}
     </div>
+  );
+}
+
+/** Pilihan akun kecil; kosong = bawaan. */
+function AccountPick({
+  label,
+  empty,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  empty: string;
+  options: AccountOption[];
+  value: number | null;
+  onChange: (id: number | null) => void;
+}) {
+  return (
+    <label className="ipos-field">
+      <span>{label}</span>
+      <select value={value ?? ""} onChange={(e) => onChange(e.target.value ? Number(e.target.value) : null)}>
+        <option value="">{empty}</option>
+        {options.map((a) => (
+          <option key={a.id} value={a.id}>
+            {a.name}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }

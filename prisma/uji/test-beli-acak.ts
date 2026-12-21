@@ -130,6 +130,7 @@ async function main() {
     "KSR_TUNAI",
     "KSR_POT",
     "KSR_PAJAK",
+    "RB_BIAYA",
   ];
   for (const k of [...KUNCI, "BANK"]) {
     akun[k] = (await prisma.account.create({ data: { code: `UJI7-${k}`, name: k, type: "ASSET" } })).id;
@@ -320,7 +321,7 @@ async function main() {
     },
     returBebas: async () => {
       const supplierId = pilih(supplier);
-      const draft = { ...kepala(), discount: "", otherCost: "0", supplierId, lines: baris().slice(0, 2) };
+      const draft = { ...kepala(), ...akunFaktur(), supplierId, lines: baris().slice(0, 2) };
       const { total } = await priceDraft(prisma, ctx, parseDraft(draft));
       let left = total;
       const offsets: { documentId: number; amount: string }[] = [];
@@ -495,6 +496,11 @@ async function main() {
     const arus = jumlah(bayar.map((p) => (p.direction === "IN" ? p.amount : p.amount.neg()))).sub(terpisah);
     let kas = new D(0);
     for (const k of ["PO_KAS", "BELI_TUNAI", "RB_TUNAI", "BANK", "KSR_TUNAI", "KAS2"]) kas = kas.add(await saldo(k));
+    // retur tanpa faktur yang biayanya dibayar terpisah juga mengeluarkan kas tanpa Payment
+    const returTerpisah = await prisma.document.findMany({
+      where: { branchId: cab.id, type: "PURCHASE_RETURN", status: "POSTED", otherCostSeparate: true },
+    });
+    kas = kas.add(jumlah(returTerpisah.map((r) => r.otherCost)));
     sama("semua pembayaran dan biaya terpisah = akun kas dan bank", arus, kas);
     // isi gudang dihitung ulang dari dokumen yang masih berlaku
     const berlaku = await prisma.documentLine.findMany({

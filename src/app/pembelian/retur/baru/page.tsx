@@ -13,6 +13,7 @@ import { prisma } from "@/lib/core/prisma";
 import { loadReturnable } from "@/lib/purchase/purchase-return";
 import { editorWarehouses, pageId } from "../../editor-data";
 import { saveRetur } from "../actions";
+import { purchaseAccountOptions } from "@/lib/purchase/account-options";
 import { ReturnForm } from "../return-form";
 
 type Raw = string | string[] | undefined;
@@ -170,6 +171,7 @@ async function Isi({ searchParams }: { searchParams: SP }) {
           warehouses={warehouses}
           warehouseId={warehouses.some((w) => w.id === inv.warehouseId) ? inv.warehouseId! : warehouses[0].id}
           banks={banks}
+          cashAccounts={(await purchaseAccountOptions(branch.id)).cash}
           bills={bills
             .filter((b) => b.id !== id)
             .map((b) => ({

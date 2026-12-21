@@ -204,13 +204,14 @@ export function returnReport(side: Side, t: Texts, more: { points?: boolean; fil
       col("source", "Dari"),
       money("net", "Nilai barang"),
       money("tax", "Pajak"),
+      ...(side.forward === "OUT" ? [money("other", "Biaya lain"), money("separate", "Biaya dibayar terpisah")] : []),
       money("total", "Total"),
       money("offset", `Potong ${side.debt.toLowerCase()}`),
       money("refund", "Uang kembali"),
       ...(more.points ? [money("points", "Kembali poin")] : []),
       col("note", "Keterangan"),
     ],
-    note: `${NOTE_VOID} Biaya lain di faktur tidak ikut dikembalikan.`,
+    note: `${NOTE_VOID} Biaya lain di faktur tidak ikut dikembalikan.${side.forward === "OUT" ? " Biaya lain hanya ada di retur tanpa faktur; biaya dibayar terpisah tidak masuk total." : ""}`,
     extra: EXTRA,
     order: EVENT_ORDER,
     row: docRow(side),
@@ -218,6 +219,7 @@ export function returnReport(side: Side, t: Texts, more: { points?: boolean; fil
       SELECT d."id" || ':' || e."sign" AS "id", d."id" AS "docId", d."branchId", d."type", e."sign", e."at", e."branch",
         d."number", ${localText(sql`e."at"`, false, sql`e."tz"`)} AS "day", COALESCE(p."name", 'Umum') AS "party", s."number" AS "source",
         e."sign" * ${NET} AS "net", e."sign" * d."tax" AS "tax", e."sign" * d."total" AS "total",
+        e."sign" * ${OTHER_IN_TOTAL} AS "other", e."sign" * (d."otherCost" - ${OTHER_IN_TOTAL}) AS "separate",
         e."sign" * COALESCE((SELECT SUM(o."amount") FROM "ReturnOffset" o WHERE o."returnDocumentId" = d."id"), 0) AS "offset",
         e."sign" * ${docMoney(back)} AS "refund", e."sign" * ${docMoney(back, sql`y."method" = 'POINT'`)} AS "points", ${REMARK}
       FROM ${docEvents({ ...ctx, values }, [side.back])} e JOIN "Document" d ON d."id" = e."docId" LEFT JOIN "Document" s ON s."id" = d."sourceId" ${partyJoin(side)}

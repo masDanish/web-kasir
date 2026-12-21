@@ -117,6 +117,7 @@ async function main() {
     "BELI_PAJAK",
     "RB_TUNAI",
     "RB_PAJAK",
+    "RB_BIAYA",
     "ITEM_PERS",
     "ITEM_HPP",
     "ITEM_JASA",
@@ -979,7 +980,55 @@ async function main() {
       ]),
     "dua kali",
   );
-  await tolak("tanpa faktur: biaya lain", () => bebas(empat, [], null, { x: { otherCost: "5" } }), "biaya lain");
+  // ikut iPOS: diskon nota dan biaya lain. 4 x 1.100 - 10% = 3.960, biaya 100 ditambah ke total = 4.060, dibayar supplier
+  let dn = 0;
+  cek(
+    "tanpa faktur: diskon nota dan biaya lain ditambah ke total",
+    await beda(async () => {
+      const r = await bebas(empat, [], tunai("4060"), { x: { discount: "10", otherCost: "100" } });
+      dn = r.id;
+      cek("tanpa faktur: total termasuk biaya", r.total, "4060");
+    }),
+    "RB_TUNAI 4060, RB_BIAYA -100, ITEM_PERS -4000, ITEM_HPP 40",
+  );
+  const dnDoc = await dok(dn);
+  cek(
+    "tanpa faktur: diskon dan biaya tersimpan",
+    `${dnDoc.discount} ${dnDoc.otherCost} ${dnDoc.subtotal}`,
+    "10 100 4400",
+  );
+  await batalRetur(dn);
+  // dibayar terpisah dari kas pilihan ke akun biaya pilihan, tidak masuk total
+  const kas2 = new D(await saldoId(KAS2));
+  cek(
+    "tanpa faktur: biaya dibayar terpisah",
+    await beda(async () => {
+      const r = await bebas(empat, [], tunai("4400"), {
+        x: {
+          otherCost: "100",
+          accounts: {
+            otherCostSeparate: true,
+            otherCostFromId: KAS2,
+            otherCostAccountId: BIAYA2,
+            taxAccountId: PAJAK2,
+          },
+        },
+      });
+      dn = r.id;
+    }),
+    "RB_TUNAI 4400, ITEM_PERS -4000, ITEM_HPP -400",
+  );
+  cek(
+    "tanpa faktur: kas pilihan membayar biaya",
+    `${new D(await saldoId(KAS2)).sub(kas2)} ${await saldoId(BIAYA2)}`,
+    "-100 100",
+  );
+  await batalRetur(dn);
+  await tolak(
+    "tanpa faktur: biaya terpisah tanpa kas",
+    () => bebas(empat, [], tunai("4400"), { x: { otherCost: "100", accounts: { otherCostSeparate: true } } }),
+    "Pilih akun kas",
+  );
   await tolak(
     "tanpa faktur: gudang cabang lain",
     () => bebas(empat, [], tunai("4400"), { gudang: gdLain.id }),

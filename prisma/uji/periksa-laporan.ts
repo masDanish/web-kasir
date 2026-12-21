@@ -141,6 +141,11 @@ export async function laporanBeliTidakCocok(ctx: ReportCtx): Promise<string[]> {
       )
     ).add(await besar(ctx, RB, "BANK")),
   );
+  sama(
+    "retur beli: barang + pajak + biaya = total",
+    retur.total["Nilai barang"].add(retur.total.Pajak).add(retur.total["Biaya lain"]),
+    retur.total.Total,
+  );
   sama("retur beli: total", retur.total["Potong hutang"].add(retur.total["Uang kembali"]), retur.total.Total);
   sama(
     "retur beli: rincian = rekap",

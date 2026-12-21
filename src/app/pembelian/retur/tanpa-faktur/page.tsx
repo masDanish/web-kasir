@@ -6,7 +6,8 @@ import { Skeleton } from "@/components/skeleton";
 import { requirePermission } from "@/lib/core/auth";
 import { localDate } from "@/lib/core/dates";
 import { prisma } from "@/lib/core/prisma";
-import { editorWarehouses } from "../../editor-data";
+import { purchaseAccountOptions } from "@/lib/purchase/account-options";
+import { editorWarehouses, purchaseTax } from "../../editor-data";
 import { FreeReturnForm } from "./form";
 
 async function Isi() {
@@ -25,7 +26,13 @@ async function Isi() {
       {warehouses.length === 0 ? (
         <section className="ipos-card ipos-card-body">Cabang ini belum punya gudang aktif.</section>
       ) : (
-        <FreeReturnForm warehouses={warehouses} banks={banks} today={localDate(new Date(), branch.timezone)} />
+        <FreeReturnForm
+          warehouses={warehouses}
+          banks={banks}
+          accounts={await purchaseAccountOptions(branch.id)}
+          tax={await purchaseTax()}
+          today={localDate(new Date(), branch.timezone)}
+        />
       )}
     </div>
   );

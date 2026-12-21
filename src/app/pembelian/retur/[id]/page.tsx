@@ -27,6 +27,9 @@ async function Isi({ params }: { params: Params }) {
     where: { id, branchId: branch.id, type: "PURCHASE_RETURN" },
     include: {
       user: { select: { username: true } },
+      otherCostFrom: { select: { code: true, name: true } },
+      otherCostAccount: { select: { code: true, name: true } },
+      taxAccount: { select: { code: true, name: true } },
       supplier: { select: { name: true } },
       warehouse: { select: { name: true } },
       voidedBy: { select: { username: true } },
@@ -78,6 +81,13 @@ async function Isi({ params }: { params: Params }) {
             <Fact label="Gudang">{d.warehouse?.name ?? "-"}</Fact>
             <Fact label="Dibuat oleh">{d.user.username}</Fact>
             {!d.source && <Fact label="Faktur">Tanpa faktur</Fact>}
+            {d.taxAccount && <Fact label="Akun pajak">{`${d.taxAccount.code} ${d.taxAccount.name}`}</Fact>}
+            {d.otherCostFrom && (
+              <Fact label="Biaya lain dibayar dari">{`${d.otherCostFrom.code} ${d.otherCostFrom.name}`}</Fact>
+            )}
+            {d.otherCostAccount && (
+              <Fact label="Akun biaya lain">{`${d.otherCostAccount.code} ${d.otherCostAccount.name}`}</Fact>
+            )}
             {d.source && (
               <Fact label="Faktur">
                 {allow("pembelian.view") ? (
