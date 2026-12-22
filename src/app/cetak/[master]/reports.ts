@@ -249,7 +249,7 @@ export const REPORTS: Record<string, ReportDef> = {
     },
   },
   "daftar-akun": {
-    title: "Daftar Akun Perkiraan",
+    title: "Daftar Rekening Perkiraan",
     permission: "akun",
     header: ["Kode", "Nama", "Tipe", "Induk", "Jenis", "Kas/Bank", "Status"],
     load: async (q) => {

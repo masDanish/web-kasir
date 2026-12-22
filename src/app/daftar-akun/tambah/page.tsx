@@ -1,17 +1,13 @@
 import { Skeleton } from "@/components/skeleton";
 import { Suspense } from "react";
 import { AppShell } from "@/components/app-shell";
-import { Isi } from "../page";
+import { AccountEditor, type AkunSP } from "../page";
 
-export default function Page() {
+export default function Page({ searchParams }: { searchParams: AkunSP }) {
   return (
-    <AppShell
-      active="/daftar-akun"
-      title="Tambah Daftar Akun Perkiraan"
-      description="Lengkapi informasi berikut untuk menambahkan data baru."
-    >
+    <AppShell active="/daftar-akun" title="Tambah Perkiraan" description="Kode Baru di Daftar Rekening Perkiraan.">
       <Suspense fallback={<Skeleton />}>
-        <Isi searchParams={Promise.resolve({})} formOnly />
+        <AccountEditor searchParams={searchParams} />
       </Suspense>
     </AppShell>
   );
