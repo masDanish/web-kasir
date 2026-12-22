@@ -2,7 +2,18 @@
 
 import { revalidatePath } from "next/cache";
 import type { Result } from "@/components/action-form";
-import { isTaxRate, MAX_ROUND, PAGE_SIZES, STOCK_CHECKS, TAX_MODES, type General } from "@/lib/core/app-settings";
+import {
+  isTaxRate,
+  MAX_ROUND,
+  PAGE_SIZES,
+  PRICE_MENUS,
+  PRICE_MODES,
+  STOCK_CHECKS,
+  TAX_MODES,
+  type General,
+  type PriceMenu,
+  type PriceMode,
+} from "@/lib/core/app-settings";
 import { requirePermission } from "@/lib/core/auth";
 import { prisma } from "@/lib/core/prisma";
 
@@ -35,6 +46,19 @@ export async function saveGeneral(_prev: Result, form: FormData): Promise<Result
     .trim()
     .replace(",", ".");
   if (!isTaxRate(purchaseTaxRate)) return { ok: false, message: "Tarif pajak pembelian 0 sampai 100. Contoh: 11" };
+  const salesTaxMode =
+    form.get("salesTaxMode") === "POS" ? "POS" : TAX_MODES.find((m) => m.value === form.get("salesTaxMode"))?.value;
+  if (!salesTaxMode) return { ok: false, message: "Pilih pajak bawaan penjualan." };
+  const salesTaxRate = String(form.get("salesTaxRate") || "11")
+    .trim()
+    .replace(",", ".");
+  if (!isTaxRate(salesTaxRate)) return { ok: false, message: "Tarif pajak penjualan 0 sampai 100. Contoh: 11" };
+  const priceModes = {} as Record<PriceMenu, PriceMode>;
+  for (const { value: menu, label } of PRICE_MENUS) {
+    const mode = PRICE_MODES.find((m) => m.value === form.get(`priceMode_${menu}`))?.value;
+    if (!mode) return { ok: false, message: `Pilih cara ${label.toLowerCase()}.` };
+    priceModes[menu] = mode;
+  }
   if (roundTo > 0) {
     // tanpa akunnya, semua penjualan yang dibulatkan akan ditolak
     const missing = await prisma.branch.findMany({
@@ -62,6 +86,11 @@ export async function saveGeneral(_prev: Result, form: FormData): Promise<Result
     remindDays,
     purchaseTaxMode,
     purchaseTaxRate,
+    salesTaxMode,
+    salesTaxRate,
+    salesFromCustomer: form.get("salesFromCustomer") === "on",
+    priceFromSettings: form.get("priceFromSettings") === "on",
+    priceModes,
   };
   await prisma.setting.upsert({ where: { key: "umum" }, update: { value }, create: { key: "umum", value } });
   revalidatePath("/", "layout");

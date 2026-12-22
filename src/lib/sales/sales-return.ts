@@ -512,7 +512,12 @@ export async function postFreeSalesReturn(
     select: { id: true },
   });
   if (!warehouse) throw new SalesError("Gudang tidak ditemukan atau bukan milik cabang ini.");
-  const priced = await priceSale(tx, draft, { timezone: branch.timezone, at: new Date(), canPrice: ctx.canPrice });
+  const priced = await priceSale(tx, draft, {
+    timezone: branch.timezone,
+    at: new Date(),
+    canPrice: ctx.canPrice,
+    menu: "SALE",
+  });
   const serial = await tx.item.findFirst({
     where: { id: { in: priced.lines.map((l) => l.itemId) }, useSerial: true },
     select: { code: true },

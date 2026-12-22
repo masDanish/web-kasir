@@ -93,6 +93,7 @@ export function SalesEditor({
   buyHistory = false,
   canNewItem = false,
   accountOptions = null,
+  salesFromCustomer = false,
 }: {
   id: number | null;
   invoice?: boolean; // faktur: pelanggan boleh kosong (umum) dan stok diperiksa
@@ -107,6 +108,7 @@ export function SalesEditor({
   buyHistory?: boolean; // boleh melihat history harga beli
   canNewItem?: boolean; // hak item.create: tombol Item baru
   accountOptions?: { cash: AccountOption[]; other: AccountOption[] } | null; // hanya faktur
+  salesFromCustomer?: boolean; // Pengaturan Umum: memilih pelanggan langsung mengisi salesnya
 }) {
   const uid = useId(); // halaman lain bisa masih tersimpan di dokumen, jadi id harus unik
   const router = useRouter();
@@ -192,6 +194,17 @@ export function SalesEditor({
       setRows((rs) => rs.map((r) => ({ ...r, price: "", discount: "", discountRp: false })));
       patch({ customer, discount: "", ...resetDue() });
     } else patch({ customer, ...resetDue() });
+  };
+
+  // seperti "Pilih Customer langsung tampil Sales" di iPOS: sales milik pelanggan ditambahkan bila belum ada
+  const addCustomerSales = async (customerId: number) => {
+    const res = await fetch(`/api/penjualan/info?pelanggan=${customerId}`).catch(() => null);
+    const info = res?.ok ? ((await res.json()) as { salesperson: SalesPick | null }) : null;
+    const s = info?.salesperson;
+    if (!s) return;
+    setDoc((d) =>
+      d.sales.some((x) => x.id === s.id) || d.sales.length >= MAX_SALES ? d : { ...d, sales: [...d.sales, s] },
+    );
   };
 
   // baris baru langsung difokuskan ke jumlahnya
@@ -856,6 +869,7 @@ export function SalesEditor({
           onClose={() => setPicking(null)}
           onPick={(c) => {
             setCustomer({ id: c.id, name: c.name });
+            if (salesFromCustomer) void addCustomerSales(c.id);
             setPicking(null);
             searchRef.current?.focus();
           }}

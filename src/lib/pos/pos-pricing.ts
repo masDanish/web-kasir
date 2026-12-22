@@ -1,6 +1,6 @@
 // Harga keranjang kasir. Browser hanya mengirim satuan dan jumlah; harga, promo, dan diskon otomatis selalu dibaca
 // dari database di sini. Diskon manual hanya untuk penjualan back office (`canDiscount`), layar kasir selalu ditolak.
-import { generalOf } from "../core/app-settings";
+import { generalOf, type PriceMenu } from "../core/app-settings";
 import { Prisma } from "../../generated/prisma/client";
 import { checkDiscount } from "../catalog/discount";
 import { baseUnitOf } from "../catalog/item";
@@ -99,14 +99,21 @@ export type PricedCart = Totals & {
 
 type PriceList = { level: number; minQty: Prisma.Decimal; price: Prisma.Decimal }[];
 
-/** Daftar harga milik satu satuan. Mode SINGLE menyimpan harga hanya di satuan dasar, satuan lain dikali konversi. */
+/**
+ * Daftar harga milik satu satuan. Mode SINGLE menyimpan harga hanya di satuan dasar, satuan lain dikali konversi.
+ * mode = cara harga dari Pengaturan Umum; satuan yang belum punya harga sendiri memakai harga satuan dasar dikali konversi.
+ */
 export function pricesOfUnit(
   item: { priceMode: PriceMode; units: { id: number; conversion: Prisma.Decimal; prices: PriceList }[] },
   itemUnitId: number,
+  mode: PriceMode = item.priceMode,
 ): PriceRow[] {
   const unit = item.units.find((u) => u.id === itemUnitId);
   if (!unit) return [];
-  return item.priceMode === "SINGLE" ? scalePrices(baseUnitOf(item.units)?.prices ?? [], unit.conversion) : unit.prices;
+  const scaled = () => scalePrices(baseUnitOf(item.units)?.prices ?? [], unit.conversion);
+  if (mode === "SINGLE") return scaled();
+  if (mode === item.priceMode) return unit.prices; // tanpa pengaturan: seperti sebelumnya
+  return unit.prices.length === 0 ? scaled() : unit.prices;
 }
 
 /** Hitung seluruh keranjang dari data database. Hasil `lines` searah dengan `cart.lines`. */
@@ -124,8 +131,12 @@ export async function priceCart(
     round?: boolean;
     /** false = potongan grup per faktur tidak diberikan otomatis, misalnya faktur dari pesanan yang harganya sudah terkunci */
     groupInvoiceDiscount?: boolean;
+    /** menu yang menghitung (bawaan kasir); menentukan cara harga bila Pengaturan Umum "Penentuan harga jual" menyala */
+    menu?: PriceMenu;
   },
 ): Promise<PricedCart> {
+  const general = await generalOf(db);
+  const settingMode = general.priceFromSettings ? general.priceModes[ctx.menu ?? "POS"] : null;
   if (!ctx.canDiscount && (cart.discount !== null || cart.lines.some((l) => l.discount !== null))) {
     throw new PosError(
       "Diskon tidak bisa diisi di kasir, hanya lewat menu Item, Grup Pelanggan, atau Promo. Muat ulang halaman kasir.",
@@ -185,8 +196,11 @@ export async function priceCart(
       result = computeLine({
         qty: l.qty,
         conversion: row.conversion,
-        priceMode: manual === null ? item.priceMode : "SINGLE",
-        prices: manual === null ? pricesOfUnit(item, row.id) : [{ level: 1, minQty: "0", price: manual }],
+        priceMode: manual === null ? (settingMode ?? item.priceMode) : "SINGLE",
+        prices:
+          manual === null
+            ? pricesOfUnit(item, row.id, settingMode ?? item.priceMode)
+            : [{ level: 1, minQty: "0", price: manual }],
         level: customer?.group?.priceLevel ?? 1,
         discounts: [
           { source: "MANUAL", discount: l.discount, amount: l.discount === null ? l.discountPerUnit : null },
@@ -226,7 +240,7 @@ export async function priceCart(
     otherCost: ctx.otherCost,
     taxMode,
     taxRate,
-    roundTo: ctx.round ? (await generalOf(db)).roundTo : 0,
+    roundTo: ctx.round ? general.roundTo : 0,
   });
   return { ...totals, customerId: cart.customerId, discount: invoiceDiscount, taxMode, taxRate, lines };
 }

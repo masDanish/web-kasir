@@ -127,6 +127,7 @@ async function main() {
         timezone: "Asia/Jakarta",
         at: o.at ?? at,
         canPrice: o.canPrice ?? false,
+        menu: "SALE",
         approved: o.approved,
         orderLines: o.orderLines,
       },

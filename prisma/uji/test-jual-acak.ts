@@ -366,6 +366,7 @@ async function main() {
         timezone: cab.timezone,
         at: new Date(),
         canPrice: true,
+        menu: "SALE",
       });
       let left = total;
       const offsets: { documentId: number; amount: string }[] = [];

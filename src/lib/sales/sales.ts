@@ -223,6 +223,7 @@ export async function saveSalesDraft(
     canPrice: ctx.canPrice,
     approved,
     round: kind.type === "SALE",
+    menu: kind.type === "SALE" ? "SALE" : "ORDER",
     orderLines: orderPrices(extra?.order ?? null),
   });
   const data = {
@@ -316,6 +317,7 @@ export async function previewSalesDraft(db: Tx, timezone: string, doc: SalesDoc,
       at: doc.date,
       canPrice: true,
       round: doc.type === "SALE",
+      menu: doc.type === "SALE" ? "SALE" : "ORDER",
       orderLines: orderPrices(order),
     });
     if (!priced.total.eq(doc.total))
@@ -357,6 +359,7 @@ export async function settleSalesDraft(
     at: doc.date,
     canPrice: true,
     round: kind.type === "SALE",
+    menu: kind.type === "SALE" ? "SALE" : "ORDER",
     orderLines: orderPrices(order),
   });
   doc.lines.forEach((l, i) => {

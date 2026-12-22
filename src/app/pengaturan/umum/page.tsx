@@ -3,7 +3,15 @@ import { Suspense } from "react";
 import { ActionForm } from "@/components/action-form";
 import { AppShell } from "@/components/app-shell";
 import { Skeleton } from "@/components/skeleton";
-import { MAX_ROUND, PAGE_SIZES, readGeneral, STOCK_CHECKS, TAX_MODES } from "@/lib/core/app-settings";
+import {
+  MAX_ROUND,
+  PAGE_SIZES,
+  PRICE_MENUS,
+  PRICE_MODES,
+  readGeneral,
+  STOCK_CHECKS,
+  TAX_MODES,
+} from "@/lib/core/app-settings";
 import { can, requirePermission } from "@/lib/core/auth";
 import { saveGeneral } from "./actions";
 
@@ -115,10 +123,63 @@ async function Isi() {
           12 untuk barang mewah, 11 untuk barang bukan mewah (11/12 x 12%).
         </small>
       </label>
+      <label className="ipos-field">
+        Pajak bawaan penjualan
+        <select name="salesTaxMode" defaultValue={general.salesTaxMode}>
+          <option value="POS">Sama dengan pajak kasir cabang</option>
+          {TAX_MODES.map((m) => (
+            <option key={m.value} value={m.value}>
+              {m.label}
+            </option>
+          ))}
+        </select>
+        <small className="ipos-muted font-normal">
+          Isian awal pesanan dan faktur penjualan yang baru. Tetap bisa diubah di tiap dokumen.
+        </small>
+      </label>
+      <label className="ipos-field">
+        Tarif pajak penjualan (%)
+        <input
+          name="salesTaxRate"
+          inputMode="decimal"
+          maxLength={6}
+          defaultValue={general.salesTaxRate.replace(".", ",")}
+        />
+        <small className="ipos-muted font-normal">Dipakai bila pajak bawaan penjualan bukan pajak kasir.</small>
+      </label>
       <label className="flex items-center gap-2">
         <input type="checkbox" name="warnBelowCost" defaultChecked={general.warnBelowCost} />
         <span>Beri peringatan bila harga jual di bawah harga pokok</span>
       </label>
+      <label className="flex items-center gap-2">
+        <input type="checkbox" name="salesFromCustomer" defaultChecked={general.salesFromCustomer} />
+        <span>Memilih pelanggan langsung mengisi sales pelanggan itu (pesanan dan faktur penjualan)</span>
+      </label>
+      <fieldset className="ipos-field col-span-full">
+        <legend>Penentuan harga jual</legend>
+        <label className="flex items-center gap-2 font-normal">
+          <input type="checkbox" name="priceFromSettings" defaultChecked={general.priceFromSettings} />
+          <span>Ambil cara harga dari pengaturan ini, bukan dari master item</span>
+        </label>
+        <div className="ipos-form-grid">
+          {PRICE_MENUS.map((m) => (
+            <label key={m.value} className="ipos-field">
+              {m.label}
+              <select name={`priceMode_${m.value}`} defaultValue={general.priceModes[m.value]}>
+                {PRICE_MODES.map((p) => (
+                  <option key={p.value} value={p.value}>
+                    {p.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ))}
+        </div>
+        <small className="ipos-muted font-normal">
+          Bila dicentang, misalnya harga per level, pelanggan selalu mendapat harga level grupnya di menu itu. Satuan
+          yang belum punya harga sendiri memakai harga satuan dasar dikali isinya.
+        </small>
+      </fieldset>
     </fieldset>
   );
   const links = LAIN.filter(([, , , permission]) => can(permissions, permission));

@@ -25,7 +25,34 @@ export type General = {
    */
   purchaseTaxMode: TaxMode;
   purchaseTaxRate: string; // persen, maksimal 2 desimal; "11" untuk 11/12 x 12% (barang bukan mewah)
+  /**
+   * Pajak bawaan pesanan dan faktur penjualan baru ("Pajak Pada Menu Penjualan" di iPOS). "POS" = sama dengan
+   * pajak kasir cabang itu, seperti sebelum pengaturan ini ada. Tetap bisa diubah per dokumen.
+   */
+  salesTaxMode: TaxMode | "POS";
+  salesTaxRate: string;
+  /** memilih pelanggan langsung mengisi sales pelanggan itu ("Pilih Customer langsung tampil Sales"); bawaan mati */
+  salesFromCustomer: boolean;
+  /**
+   * "Penentuan Harga Jual dari Pengaturan" di iPOS: bila menyala, cara harga tiap menu mengikuti pengaturan ini,
+   * bukan cara harga di master item. Bawaan mati. Cara hitungnya [perlu dicek di iPOS].
+   */
+  priceFromSettings: boolean;
+  priceModes: Record<PriceMenu, PriceMode>;
 };
+export type PriceMode = "SINGLE" | "BY_UNIT" | "BY_LEVEL" | "BY_QUANTITY";
+export const PRICE_MODES: { value: PriceMode; label: string }[] = [
+  { value: "SINGLE", label: "Satu harga" },
+  { value: "BY_UNIT", label: "Harga per satuan" },
+  { value: "BY_LEVEL", label: "Harga per level" },
+  { value: "BY_QUANTITY", label: "Harga per jumlah" },
+];
+export type PriceMenu = "ORDER" | "SALE" | "POS";
+export const PRICE_MENUS: { value: PriceMenu; label: string }[] = [
+  { value: "ORDER", label: "Harga jual pada pesanan" },
+  { value: "SALE", label: "Harga jual pada penjualan" },
+  { value: "POS", label: "Harga jual pada kasir" },
+];
 export const TAX_MODES = [
   { value: "NONE", label: "Tanpa pajak" },
   { value: "EXCLUDE", label: "Ditambahkan ke total" },
@@ -60,6 +87,20 @@ export function toGeneral(value: unknown): General {
     remindDays: whole(v.remindDays, 365),
     purchaseTaxMode: TAX_MODES.find((m) => m.value === v.purchaseTaxMode)?.value ?? "NONE",
     purchaseTaxRate: typeof v.purchaseTaxRate === "string" && isTaxRate(v.purchaseTaxRate) ? v.purchaseTaxRate : "11",
+    salesTaxMode:
+      v.salesTaxMode === "POS" ? "POS" : (TAX_MODES.find((m) => m.value === v.salesTaxMode)?.value ?? "POS"),
+    salesTaxRate: typeof v.salesTaxRate === "string" && isTaxRate(v.salesTaxRate) ? v.salesTaxRate : "11",
+    salesFromCustomer: v.salesFromCustomer === true,
+    priceFromSettings: v.priceFromSettings === true,
+    priceModes: Object.fromEntries(
+      PRICE_MENUS.map(({ value: menu }) => {
+        const modes = (typeof v.priceModes === "object" && v.priceModes !== null ? v.priceModes : {}) as Record<
+          string,
+          unknown
+        >;
+        return [menu, PRICE_MODES.find((m) => m.value === modes[menu])?.value ?? "BY_UNIT"];
+      }),
+    ) as Record<PriceMenu, PriceMode>,
   };
 }
 

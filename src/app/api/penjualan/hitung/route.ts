@@ -46,6 +46,7 @@ export async function POST(req: Request) {
       at,
       canPrice: true,
       round: raw?.faktur === true,
+      menu: raw?.faktur === true ? "SALE" : "ORDER",
       orderLines: order ? new Map(order.lines.map((l) => [l.id, l])) : undefined,
     });
     return reply({

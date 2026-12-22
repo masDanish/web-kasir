@@ -2,10 +2,10 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { AppShell } from "@/components/app-shell";
 import { Skeleton } from "@/components/skeleton";
+import { readGeneral } from "@/lib/core/app-settings";
 import { can, requirePermission } from "@/lib/core/auth";
 import { localDate } from "@/lib/core/dates";
-import { readPosSettings } from "@/lib/pos/pos-settings";
-import { prisma } from "@/lib/core/prisma";
+import { salesTaxDefault } from "@/lib/sales/sales-tax";
 import { editorWarehouses } from "../../../pembelian/editor-data";
 import { SalesEditor } from "../../editor";
 import { savePesanan } from "../actions";
@@ -23,7 +23,7 @@ async function Isi() {
       </section>
     );
   const today = localDate(new Date(), branch.timezone);
-  const tax = await readPosSettings(prisma, branch.id); // usulan awal sama dengan pajak kasir cabang ini, masih bisa diubah
+  const tax = await salesTaxDefault(branch.id); // Pajak bawaan penjualan di Pengaturan Umum, masih bisa diubah
   return (
     <SalesEditor
       id={null}
@@ -34,6 +34,7 @@ async function Isi() {
       canPrice={can(user.role.permissions, "hargajual.update")}
       history={can(user.role.permissions, "penjualan.view")}
       buyHistory={can(user.role.permissions, "pembelian.view")}
+      salesFromCustomer={(await readGeneral()).salesFromCustomer}
       canNewItem={can(user.role.permissions, "item.create")}
       initial={{
         customer: null,
@@ -45,7 +46,7 @@ async function Isi() {
         discount: "",
         otherCost: "",
         taxMode: tax.taxMode,
-        taxRate: tax.taxMode === "NONE" ? "" : tax.taxRate,
+        taxRate: tax.taxRate,
         lines: [],
       }}
     />

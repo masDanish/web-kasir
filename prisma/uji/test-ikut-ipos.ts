@@ -177,6 +177,31 @@ async function main() {
   cek("diskon nota yang diketik menggantikannya", await keranjang("5"), "- nota 5 = 28500");
   cek("diskon nota 0 berarti sengaja tanpa diskon", await keranjang("0"), "- nota 0 = 30000");
 
+  console.log("-- penentuan harga jual dari Pengaturan Umum (2026-12-22)");
+  // grup memakai harga level 2 = 8.000; item b memakai satu harga, jadi level tidak dibedakan sampai pengaturan menyala
+  await prisma.customerGroup.update({ where: { id: grup.id }, data: { priceLevel: 2 } });
+  await prisma.itemPrice.create({ data: { itemUnitId: b.pcs, level: 2, minQty: "1", price: "8000" } });
+  const umum = await prisma.setting.findUnique({ where: { key: "umum" } });
+  const pasang = (x: object) =>
+    prisma.setting.upsert({
+      where: { key: "umum" },
+      update: { value: { ...((umum?.value as object) ?? {}), ...x } },
+      create: { key: "umum", value: x },
+    });
+  try {
+    await pasang({ priceFromSettings: false, priceModes: { POS: "BY_LEVEL", SALE: "BY_LEVEL", ORDER: "BY_LEVEL" } });
+    cek("pengaturan mati: harga dari master item", await keranjang("0"), "- nota 0 = 30000");
+    await pasang({ priceFromSettings: true, priceModes: { POS: "BY_LEVEL", SALE: "SINGLE", ORDER: "SINGLE" } });
+    cek("kasir harga per level: level 2 grup", await keranjang("0"), "- nota 0 = 24000");
+    await pasang({ priceFromSettings: true, priceModes: { POS: "SINGLE", SALE: "BY_LEVEL", ORDER: "SINGLE" } });
+    cek("kasir satu harga: level 1", await keranjang("0"), "- nota 0 = 30000");
+  } finally {
+    if (umum) await prisma.setting.update({ where: { key: "umum" }, data: { value: umum.value ?? {} } });
+    else await prisma.setting.delete({ where: { key: "umum" } });
+    await prisma.itemPrice.deleteMany({ where: { itemUnitId: b.pcs, level: 2 } });
+    await prisma.customerGroup.update({ where: { id: grup.id }, data: { priceLevel: 1 } });
+  }
+
   const isi = (x: object = {}, qty = "3") =>
     parseSalesDraft({
       customerId: d.pelanggan,

@@ -3,10 +3,11 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { AppShell } from "@/components/app-shell";
 import { Skeleton } from "@/components/skeleton";
+import { readGeneral } from "@/lib/core/app-settings";
 import { can, requirePermission } from "@/lib/core/auth";
 import { localDate } from "@/lib/core/dates";
 import { first } from "@/lib/core/paging";
-import { readPosSettings } from "@/lib/pos/pos-settings";
+import { salesTaxDefault } from "@/lib/sales/sales-tax";
 import { salesRow } from "@/lib/pos/pos-catalog";
 import { prisma } from "@/lib/core/prisma";
 import { purchaseAccountOptions } from "@/lib/purchase/account-options";
@@ -71,11 +72,12 @@ async function Isi({ searchParams }: { searchParams: SP }) {
     canPrice: can(user.role.permissions, "hargajual.update"),
     history: can(user.role.permissions, "penjualan.view"),
     buyHistory: can(user.role.permissions, "pembelian.view"),
+    salesFromCustomer: (await readGeneral()).salesFromCustomer,
     canNewItem: can(user.role.permissions, "item.create"),
     accountOptions: await purchaseAccountOptions(branch.id),
   };
   if (!order) {
-    const tax = await readPosSettings(prisma, branch.id); // usulan awal sama dengan pajak kasir cabang ini, masih bisa diubah
+    const tax = await salesTaxDefault(branch.id); // Pajak bawaan penjualan di Pengaturan Umum, masih bisa diubah
     return (
       <SalesEditor
         {...common}
@@ -87,7 +89,7 @@ async function Isi({ searchParams }: { searchParams: SP }) {
           discount: "",
           otherCost: "",
           taxMode: tax.taxMode,
-          taxRate: tax.taxMode === "NONE" ? "" : tax.taxRate,
+          taxRate: tax.taxRate,
           accounts: NO_SALES_ACCOUNTS,
           lines: [],
         }}

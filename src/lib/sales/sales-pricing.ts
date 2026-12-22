@@ -124,6 +124,7 @@ export async function priceSale(
     approved?: Approved;
     orderLines?: Map<number, OrderPrice>;
     round?: boolean;
+    menu: "ORDER" | "SALE"; // cara harga dari Pengaturan Umum, bila menyala
   },
 ): Promise<PricedSale> {
   if (!ctx.canPrice) checkRight(input, ctx.approved);
@@ -165,6 +166,7 @@ export async function priceSale(
       taxRate: input.taxRate,
       otherCost: input.otherCost,
       round: ctx.round,
+      menu: ctx.menu,
       groupInvoiceDiscount: !ctx.orderLines, // faktur dari pesanan memakai diskon nota pesanannya
     },
   );
