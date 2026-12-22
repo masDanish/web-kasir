@@ -27,7 +27,9 @@ export async function salesEditorLines(warehouseId: number, lines: Line[]): Prom
       itemUnitId: l.itemUnitId,
       qty: l.qty.toString().replace(".", ","),
       price: l.priceManual ? editable(l.price.toFixed(2)) : "",
-      discount: l.discount ?? "",
+      // draf hanya menyimpan potongan Rp yang diketik; potongan promo dihitung lagi
+      discount: l.discountPerUnit ? editable(l.discountPerUnit.toFixed(2)) : (l.discount ?? ""),
+      discountRp: l.discountPerUnit !== null,
       sourceLineId: l.sourceLineId,
       useSerial,
       serials: l.serialNos,
@@ -53,6 +55,7 @@ export async function shipLines(
       qty: draft ? (mine?.qty ?? "0") : left.toString().replace(".", ","),
       price: mine?.price ?? "",
       discount: mine?.discount ?? "",
+      discountRp: mine?.discountRp ?? false,
       serials: mine?.serials ?? [],
     };
   });

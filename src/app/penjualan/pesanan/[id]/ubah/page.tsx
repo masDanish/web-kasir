@@ -41,6 +41,8 @@ async function Isi({ params }: { params: Params }) {
       save={savePesanan}
       canPrice={can(user.role.permissions, "hargajual.update")}
       history={can(user.role.permissions, "penjualan.view")}
+      buyHistory={can(user.role.permissions, "pembelian.view")}
+      canNewItem={can(user.role.permissions, "item.create")}
       initial={{
         customer: d.customer,
         sales: d.sales.map((s) => salesRow(s.salesperson, s.commission)),

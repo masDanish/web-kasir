@@ -9,6 +9,8 @@ import { first } from "@/lib/core/paging";
 import { readPosSettings } from "@/lib/pos/pos-settings";
 import { salesRow } from "@/lib/pos/pos-catalog";
 import { prisma } from "@/lib/core/prisma";
+import { purchaseAccountOptions } from "@/lib/purchase/account-options";
+import { NO_SALES_ACCOUNTS } from "@/lib/sales/sales";
 import { orderState } from "@/lib/purchase/orders";
 import { editorTerms, editorWarehouses, pageId } from "../../../pembelian/editor-data";
 import { SalesEditor } from "../../editor";
@@ -68,6 +70,9 @@ async function Isi({ searchParams }: { searchParams: SP }) {
     save: saveFaktur,
     canPrice: can(user.role.permissions, "hargajual.update"),
     history: can(user.role.permissions, "penjualan.view"),
+    buyHistory: can(user.role.permissions, "pembelian.view"),
+    canNewItem: can(user.role.permissions, "item.create"),
+    accountOptions: await purchaseAccountOptions(branch.id),
   };
   if (!order) {
     const tax = await readPosSettings(prisma, branch.id); // usulan awal sama dengan pajak kasir cabang ini, masih bisa diubah
@@ -83,6 +88,7 @@ async function Isi({ searchParams }: { searchParams: SP }) {
           otherCost: "",
           taxMode: tax.taxMode,
           taxRate: tax.taxMode === "NONE" ? "" : tax.taxRate,
+          accounts: NO_SALES_ACCOUNTS,
           lines: [],
         }}
       />
@@ -103,6 +109,7 @@ async function Isi({ searchParams }: { searchParams: SP }) {
         customer: order.customer,
         sales: order.sales.map((s) => salesRow(s.salesperson)),
         warehouseId,
+        accounts: NO_SALES_ACCOUNTS,
         lines: await shipLines(warehouseId, order.lines, null),
       }}
     />

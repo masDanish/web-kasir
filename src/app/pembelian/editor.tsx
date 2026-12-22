@@ -770,8 +770,8 @@ export function PurchaseEditor({
   );
 }
 
-/** Pilihan akun kecil di kaki formulir; kosong = bawaan. */
-function AccountSelect({
+/** Pilihan akun kecil di kaki formulir; kosong = bawaan. Dipakai juga formulir penjualan. */
+export function AccountSelect({
   label,
   empty,
   options,

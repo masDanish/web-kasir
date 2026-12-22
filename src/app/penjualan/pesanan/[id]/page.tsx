@@ -12,6 +12,7 @@ import { Skeleton } from "@/components/skeleton";
 import type { Prisma } from "@/generated/prisma/client";
 import { can, requirePermission } from "@/lib/core/auth";
 import { prisma } from "@/lib/core/prisma";
+import { purchaseAccountOptions } from "@/lib/purchase/account-options";
 import { orderState } from "@/lib/purchase/orders";
 import { previewSalesDraft } from "@/lib/sales/sales";
 import { SALES_ORDER_STATE_LABEL, salesDepositOf } from "@/lib/sales/sales-order";
@@ -61,6 +62,7 @@ async function Isi({ params }: { params: Params }) {
   const draft = state === "DRAFT" ? await previewSalesDraft(prisma, branch.timezone, d) : null;
   const dp = await salesDepositOf(prisma, d.id);
   const room = d.total.sub(dp.paid.sub(dp.returned));
+  const { cash } = await purchaseAccountOptions(branch.id);
   const banks = await prisma.bank.findMany({
     where: { active: true, debitAccountId: { not: null } },
     select: { id: true, name: true },
@@ -240,7 +242,12 @@ async function Isi({ params }: { params: Params }) {
                   <input type="hidden" name="id" value={d.id} />
                   <input type="hidden" name="kind" value="PAY" />
                   <input type="hidden" name="seenBalance" value={dp.balance.toFixed(2)} />
-                  <MoneyFields banks={banks} amount="" amountLabel={`Jumlah (paling banyak ${rp(room)})`} />
+                  <MoneyFields
+                    banks={banks}
+                    cashAccounts={cash}
+                    amount=""
+                    amountLabel={`Jumlah (paling banyak ${rp(room)})`}
+                  />
                 </ActionForm>
               </div>
             )}
@@ -258,6 +265,7 @@ async function Isi({ params }: { params: Params }) {
                     <input type="hidden" name="seenBalance" value={dp.balance.toFixed(2)} />
                     <MoneyFields
                       banks={banks}
+                      cashAccounts={cash}
                       amount={editable(dp.balance.toFixed(2))}
                       amountLabel={`Jumlah (paling banyak ${rp(dp.balance)})`}
                     />

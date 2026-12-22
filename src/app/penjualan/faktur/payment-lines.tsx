@@ -33,6 +33,7 @@ export const linePayload = (lines: PayLine[]) =>
         amount: senText(readSen(l.amount)!),
         bankId: l.method === "CASH" || l.method === "EMONEY" ? null : Number(l.target) || null,
         eMoneyId: l.method === "EMONEY" ? Number(l.target) || null : null,
+        cashAccountId: l.method === "CASH" ? Number(l.target) || null : null, // kosong = kas bawaan
         reference: l.reference,
       })),
   );
@@ -45,14 +46,16 @@ export function PaymentLines({
   wallets,
   rest,
   onChange,
+  cashAccounts = [],
 }: {
   lines: PayLine[];
   banks: Option[];
   wallets: Option[];
+  cashAccounts?: Option[]; // tunai boleh masuk ke akun kas pilihan, seperti Kode Akun di iPOS
   rest: number;
   onChange: (lines: PayLine[]) => void;
 }) {
-  const optionsOf = (method: string) => (method === "CASH" ? [] : method === "EMONEY" ? wallets : banks);
+  const optionsOf = (method: string) => (method === "CASH" ? cashAccounts : method === "EMONEY" ? wallets : banks);
   const patch = (key: number, p: Partial<PayLine>) => onChange(lines.map((l) => (l.key === key ? { ...l, ...p } : l)));
   return (
     <fieldset className="flex flex-col gap-3">
@@ -66,7 +69,10 @@ export function PaymentLines({
               aria-label={`Cara bayar ${i + 1}`}
               value={l.method}
               onChange={(e) =>
-                patch(l.key, { method: e.target.value, target: String(optionsOf(e.target.value)[0]?.id ?? "") })
+                patch(l.key, {
+                  method: e.target.value,
+                  target: e.target.value === "CASH" ? "" : String(optionsOf(e.target.value)[0]?.id ?? ""),
+                })
               }
             >
               {METHODS.map((m) => {
@@ -81,12 +87,16 @@ export function PaymentLines({
             </select>
             <select
               className="ipos-input"
-              aria-label={`Bank atau produk ${i + 1}`}
+              aria-label={`${l.method === "CASH" ? "Akun kas" : "Bank atau produk"} ${i + 1}`}
               value={l.target}
-              disabled={l.method === "CASH"}
+              disabled={l.method === "CASH" && options.length === 0}
               onChange={(e) => patch(l.key, { target: e.target.value })}
             >
-              {options.length === 0 && <option value="">-</option>}
+              {l.method === "CASH" ? (
+                <option value="">Kas bawaan</option>
+              ) : (
+                options.length === 0 && <option value="">-</option>
+              )}
               {options.map((o) => (
                 <option key={o.id} value={o.id}>
                   {o.name}

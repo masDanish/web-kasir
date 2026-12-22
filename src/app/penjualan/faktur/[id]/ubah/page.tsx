@@ -8,6 +8,8 @@ import { salesRow } from "@/lib/pos/pos-catalog";
 import { prisma } from "@/lib/core/prisma";
 import { editorTerms, editorWarehouses, pageId } from "../../../../pembelian/editor-data";
 import { editable } from "../../../../pembelian/input";
+import { purchaseAccountOptions } from "@/lib/purchase/account-options";
+import { salesAccountsOf } from "@/lib/sales/sales";
 import { SalesEditor } from "../../../editor";
 import { salesEditorLines, shipLines } from "../../../editor-data";
 import { saveFaktur } from "../../actions";
@@ -46,6 +48,9 @@ async function Isi({ params }: { params: Params }) {
       save={saveFaktur}
       canPrice={can(user.role.permissions, "hargajual.update")}
       history={can(user.role.permissions, "penjualan.view")}
+      buyHistory={can(user.role.permissions, "pembelian.view")}
+      canNewItem={can(user.role.permissions, "item.create")}
+      accountOptions={await purchaseAccountOptions(branch.id)}
       initial={{
         customer: d.customer,
         sales: d.sales.map((s) => salesRow(s.salesperson, s.commission)),
@@ -55,6 +60,7 @@ async function Isi({ params }: { params: Params }) {
         note: d.note ?? "",
         ...editorTerms(d),
         storeCost: d.storeCost.isZero() ? "" : editable(d.storeCost.toFixed(2)),
+        accounts: salesAccountsOf(d),
         lines: d.source
           ? await shipLines(warehouseId, d.source.lines, d.lines)
           : await salesEditorLines(warehouseId, d.lines),

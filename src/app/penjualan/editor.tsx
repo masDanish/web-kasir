@@ -4,16 +4,19 @@ import Link from "next/link";
 import { EmptyRow } from "@/components/list-parts";
 import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlertCircle, AlertTriangle, LoaderCircle, Plus, Trash2, UserRound, X } from "lucide-react";
+import { AlertCircle, AlertTriangle, LoaderCircle, PackagePlus, Plus, Trash2, UserRound, X } from "lucide-react";
 import { ItemImage } from "@/components/item-image";
 import { SerialField, serialNeed } from "@/components/serial-field";
 import type { PosItem, PosUnit } from "@/lib/pos/pos-catalog";
+import type { AccountOption } from "@/lib/purchase/account-options";
+import type { SalesAccounts } from "@/lib/sales/sales";
 import { COMMISSION_ERROR, CommissionInput, commissionsOf, type SalesPick } from "../kasir/commission-input";
 import { addQty, isDiscount, MAX_SALES } from "../kasir/cart-store";
 import { Picker } from "../kasir/picker";
-import type { SaveResult } from "../pembelian/editor";
+import { AccountSelect, type SaveResult } from "../pembelian/editor";
 import { readPrice, readQty, rupiah } from "../pembelian/input";
 import { ItemSearch } from "../pembelian/item-search";
+import { CustomerPanel, PriceLevels, useCustomerInfo } from "./editor-parts";
 
 /** price dan discount kosong = otomatis dari master harga, grup pelanggan, dan promo. */
 export type SalesEditorLine = {
@@ -26,6 +29,7 @@ export type SalesEditorLine = {
   qty: string;
   price: string;
   discount: string;
+  discountRp: boolean; // discount berisi potongan Rp per satuan, bukan persen
   sourceLineId: number | null;
   left?: string;
   useSerial: boolean;
@@ -45,6 +49,7 @@ export type SalesEditorDoc = {
   storeCost?: string; // hanya faktur: ditanggung toko, tidak masuk total
   taxMode: "NONE" | "EXCLUDE" | "INCLUDE";
   taxRate: string;
+  accounts?: SalesAccounts; // hanya faktur; kosong = Setting Perkiraan
   lines: SalesEditorLine[];
 };
 type Row = SalesEditorLine & { key: number };
@@ -85,6 +90,9 @@ export function SalesEditor({
   canPrice,
   save,
   history = false,
+  buyHistory = false,
+  canNewItem = false,
+  accountOptions = null,
 }: {
   id: number | null;
   invoice?: boolean; // faktur: pelanggan boleh kosong (umum) dan stok diperiksa
@@ -96,6 +104,9 @@ export function SalesEditor({
   canPrice: boolean; // hak hargajual.update; server memeriksanya lagi saat disimpan
   save: (payload: unknown) => Promise<SaveResult>;
   history?: boolean; // boleh melihat history harga jual
+  buyHistory?: boolean; // boleh melihat history harga beli
+  canNewItem?: boolean; // hak item.create: tombol Item baru
+  accountOptions?: { cash: AccountOption[]; other: AccountOption[] } | null; // hanya faktur
 }) {
   const uid = useId(); // halaman lain bisa masih tersimpan di dokumen, jadi id harus unik
   const router = useRouter();
@@ -126,6 +137,9 @@ export function SalesEditor({
   // jatuh tempo otomatis dihitung lagi bila pelanggan atau tanggal berubah; yang diketik sendiri tetap
   const resetDue = (): Partial<SalesEditorDoc> =>
     doc.dueDate && doc.dueDate === initial.dueDate ? { dueDate: "" } : {};
+  const accounts = invoice && accountOptions ? (doc.accounts ?? null) : null;
+  const patchAccounts = (p: Partial<SalesAccounts>) => accounts && patch({ accounts: { ...accounts, ...p } });
+  const customerInfo = useCustomerInfo(doc.customer?.id ?? null);
   const patchRow = (key: number, p: Partial<Row>) => {
     touch();
     setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...p } : r)));
@@ -159,6 +173,7 @@ export function SalesEditor({
         qty: "1",
         price: "",
         discount: "",
+        discountRp: false,
         sourceLineId: null,
         useSerial: item.useSerial,
         serials,
@@ -174,7 +189,7 @@ export function SalesEditor({
   const setCustomer = (customer: Party | null) => {
     if (customer?.id !== doc.customer?.id && !canPrice) {
       // harga khusus disetujui untuk pelanggan lama; tanpa hak, pelanggan baru memakai harga otomatis
-      setRows((rs) => rs.map((r) => ({ ...r, price: "", discount: "" })));
+      setRows((rs) => rs.map((r) => ({ ...r, price: "", discount: "", discountRp: false })));
       patch({ customer, discount: "", ...resetDue() });
     } else patch({ customer, ...resetDue() });
   };
@@ -201,7 +216,8 @@ export function SalesEditor({
       if (!used.includes(r)) continue;
       if (readQty(r.qty) === null) return `Baris ${i + 1}: jumlah belum benar. Contoh: 1000 atau 1,5`;
       if (readPrice(r.price) === null) return `Baris ${i + 1}: harga belum benar. Contoh: 12500 atau 12.500`;
-      if (!isDiscount(clean(r.discount))) return `Baris ${i + 1}: diskon belum benar. Contoh: 10+5`;
+      if (r.discountRp ? readPrice(r.discount) === null : !isDiscount(clean(r.discount)))
+        return `Baris ${i + 1}: diskon belum benar. Contoh: ${r.discountRp ? "500" : "10+5"}`;
     }
     if (!isDiscount(clean(doc.discount))) return "Diskon nota belum benar. Contoh: 10+5";
     if (readPrice(doc.otherCost) === null) return "Biaya lain belum benar. Contoh: 15000";
@@ -222,7 +238,8 @@ export function SalesEditor({
             itemUnitId: r.itemUnitId,
             qty: readQty(r.qty),
             price: r.price.trim() ? readPrice(r.price) : null,
-            discount: r.discount,
+            discount: r.discountRp ? "" : r.discount,
+            discountPerUnit: r.discountRp && r.discount.trim() ? readPrice(r.discount) : null,
             sourceLineId: r.sourceLineId,
           })),
           discount: doc.discount,
@@ -287,6 +304,7 @@ export function SalesEditor({
         commissions: invoice ? commissionsOf(doc.sales) : null,
         note: doc.note,
         storeCost: invoice ? readPrice(doc.storeCost ?? "") : null,
+        accounts: accounts ?? undefined,
         dueDate: doc.dueDate || null,
         deliveryDate: doc.deliveryDate || null,
       });
@@ -391,6 +409,7 @@ export function SalesEditor({
               <input value={doc.note} maxLength={200} onChange={(e) => patch({ note: e.target.value })} />
             </label>
           </div>
+          <CustomerPanel info={customerInfo} />
           <div className="ipos-sales-team" role="group" aria-label="Sales">
             <span>Sales</span>
             {doc.sales.map((s) => (
@@ -433,11 +452,21 @@ export function SalesEditor({
               belum dikirim.
             </p>
           ) : (
-            <ItemSearch<PosItem>
-              endpoint={`/api/penjualan/item?gudang=${doc.warehouseId}`}
-              inputRef={searchRef}
-              onPick={add}
-            />
+            <>
+              <ItemSearch<PosItem>
+                endpoint={`/api/penjualan/item?gudang=${doc.warehouseId}`}
+                inputRef={searchRef}
+                onPick={add}
+              />
+              {canNewItem && (
+                <div className="flex flex-wrap gap-2">
+                  {/* tab baru, supaya isian ini tidak hilang; item baru langsung bisa dicari */}
+                  <a href="/item/baru" target="_blank" rel="noreferrer" className="ipos-btn">
+                    <PackagePlus size={14} /> Item baru
+                  </a>
+                </div>
+              )}
+            </>
           )}
           <p className="ipos-muted">
             {order
@@ -498,6 +527,21 @@ export function SalesEditor({
                                   </a>
                                 </>
                               )}
+                              {buyHistory && (
+                                <>
+                                  {" "}
+                                  ·{" "}
+                                  <a
+                                    href={`/pembelian/harga?${new URLSearchParams({ item: r.code })}`}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    tabIndex={-1}
+                                    className="ipos-link"
+                                  >
+                                    History beli
+                                  </a>
+                                </>
+                              )}
                             </small>
                             {invoice && r.useSerial && used.includes(r) && (
                               <SerialField
@@ -534,7 +578,12 @@ export function SalesEditor({
                           value={r.itemUnitId}
                           disabled={order !== null}
                           onChange={(e) =>
-                            patchRow(r.key, { itemUnitId: Number(e.target.value), price: "", discount: "" })
+                            patchRow(r.key, {
+                              itemUnitId: Number(e.target.value),
+                              price: "",
+                              discount: "",
+                              discountRp: false,
+                            })
                           }
                         >
                           {r.units.map((u) => (
@@ -546,6 +595,11 @@ export function SalesEditor({
                         {unit && Number(unit.conversion) !== 1 && (
                           <small className="ipos-muted block">
                             isi {Number(unit.conversion).toLocaleString("id-ID")}
+                          </small>
+                        )}
+                        {unit && (
+                          <small className="block">
+                            <PriceLevels unitId={unit.id} unitName={unit.name} />
                           </small>
                         )}
                       </td>
@@ -571,16 +625,29 @@ export function SalesEditor({
                       </td>
                       <td>
                         {canPrice ? (
-                          <input
-                            id={`${uid}-diskon-${r.key}`}
-                            className="ipos-input ipos-buy-disc"
-                            maxLength={40}
-                            placeholder={(!line?.nominal && line?.discount) || "10+5"}
-                            aria-label={`Diskon baris ${i + 1}, kosong berarti otomatis`}
-                            value={r.discount}
-                            onChange={(e) => patchRow(r.key, { discount: e.target.value })}
-                            onKeyDown={(e) => next(e, null)}
-                          />
+                          <div className="flex gap-1">
+                            <select
+                              className="ipos-input"
+                              aria-label={`Jenis diskon baris ${i + 1}`}
+                              value={r.discountRp ? "rp" : "persen"}
+                              onChange={(e) => patchRow(r.key, { discountRp: e.target.value === "rp", discount: "" })}
+                            >
+                              <option value="persen">%</option>
+                              <option value="rp">Rp/sat</option>
+                            </select>
+                            <input
+                              id={`${uid}-diskon-${r.key}`}
+                              className="ipos-input ipos-buy-disc"
+                              maxLength={40}
+                              inputMode={r.discountRp ? "decimal" : undefined}
+                              placeholder={r.discountRp ? "500" : (!line?.nominal && line?.discount) || "10+5"}
+                              aria-label={`Diskon baris ${i + 1}, kosong berarti otomatis`}
+                              aria-invalid={r.discountRp && readPrice(r.discount) === null}
+                              value={r.discount}
+                              onChange={(e) => patchRow(r.key, { discount: e.target.value })}
+                              onKeyDown={(e) => next(e, null)}
+                            />
+                          </div>
                         ) : (
                           line?.discount || "-"
                         )}
@@ -672,8 +739,53 @@ export function SalesEditor({
                 />
               </label>
             )}
+            {accounts && accountOptions && (
+              <>
+                {canPrice && (
+                  <AccountSelect
+                    label="Akun potongan nota"
+                    empty="Bawaan (Setting Perkiraan)"
+                    options={accountOptions.other}
+                    value={accounts.discountAccountId}
+                    onChange={(discountAccountId) => patchAccounts({ discountAccountId })}
+                  />
+                )}
+                {doc.taxMode !== "NONE" && (
+                  <AccountSelect
+                    label="Akun pajak"
+                    empty="Bawaan (Setting Perkiraan)"
+                    options={accountOptions.other}
+                    value={accounts.taxAccountId}
+                    onChange={(taxAccountId) => patchAccounts({ taxAccountId })}
+                  />
+                )}
+                <AccountSelect
+                  label="Akun biaya lain dan biaya ditanggung toko"
+                  empty="Bawaan (Setting Perkiraan)"
+                  options={accountOptions.other}
+                  value={accounts.otherCostAccountId}
+                  onChange={(otherCostAccountId) => patchAccounts({ otherCostAccountId })}
+                />
+                <AccountSelect
+                  label="Biaya ditanggung toko dibayar dari"
+                  empty="Bawaan (Setting Perkiraan)"
+                  options={accountOptions.cash}
+                  value={accounts.storeCostFromId}
+                  onChange={(storeCostFromId) => patchAccounts({ storeCostFromId })}
+                />
+              </>
+            )}
           </div>
           <dl className="ipos-buy-total" aria-live="polite">
+            <div>
+              <dt>Jumlah barang</dt>
+              <dd>
+                {used.length} baris,{" "}
+                {used
+                  .reduce((t, r) => t + Number(readQty(r.qty) ?? 0), 0)
+                  .toLocaleString("id-ID", { maximumFractionDigits: 4 })}
+              </dd>
+            </div>
             <div>
               <dt>Subtotal</dt>
               <dd>{rupiah(q?.subtotal)}</dd>

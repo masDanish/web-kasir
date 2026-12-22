@@ -21,6 +21,7 @@ import { DocTotals } from "../../../pembelian/doc-totals";
 import { pageId } from "../../../pembelian/editor-data";
 import { batalFaktur, hapusFaktur } from "../actions";
 import { InvoiceBadge } from "../../../pembelian/faktur/parts";
+import { purchaseAccountOptions } from "@/lib/purchase/account-options";
 import { PostForm } from "../post-form";
 
 type Params = Promise<{ id: string }>;
@@ -102,6 +103,7 @@ async function Isi({ params }: { params: Params }) {
         orderBy: { name: "asc" },
       })
     : [];
+  const cashAccounts = draft ? (await purchaseAccountOptions(branch.id)).cash : [];
   const journal =
     !draft && allow("jurnal.view")
       ? await prisma.journal.findFirst({
@@ -262,6 +264,7 @@ async function Isi({ params }: { params: Params }) {
               depositLeft={depositLeft?.gt(0) ? depositLeft.toFixed(2) : null}
               banks={banks}
               wallets={wallets}
+              cashAccounts={cashAccounts}
               credit={credit}
               canOverride={allow("limitkredit.update")}
             />

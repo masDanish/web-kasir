@@ -14,6 +14,7 @@ export function PostForm({
   depositLeft,
   banks,
   wallets,
+  cashAccounts,
   credit,
   canOverride,
 }: {
@@ -22,6 +23,7 @@ export function PostForm({
   depositLeft: string | null;
   banks: { id: number; name: string }[];
   wallets: { id: number; name: string }[]; // produk e-money
+  cashAccounts: { id: number; name: string }[]; // akun kas pilihan untuk tunai
   credit: { limit: string; used: string; old: string; maxDays: number } | null; // null = pelanggan umum
   canOverride: boolean; // hak limitkredit.update
 }) {
@@ -55,7 +57,14 @@ export function PostForm({
           </label>
         )}
         <input type="hidden" name="payments" value={paid === null ? "null" : linePayload(lines)} />
-        <PaymentLines lines={lines} banks={banks} wallets={wallets} rest={debt ?? 0} onChange={setLines} />
+        <PaymentLines
+          lines={lines}
+          banks={banks}
+          wallets={wallets}
+          cashAccounts={cashAccounts}
+          rest={debt ?? 0}
+          onChange={setLines}
+        />
         <p aria-live="polite">
           {debt === null ? (
             "Jumlah uang belum benar. Contoh: 100000 atau 100.000"
