@@ -385,3 +385,37 @@ export async function postOpname(
   await tx.stockDocument.update({ where: { id }, data: { status: "POSTED", date, counterAccountId } });
   return { number: doc.number, changed: new Set(changed.map((l) => l.id)).size };
 }
+
+/**
+ * Opname pindai satu barang (Opname Item: Scan opname dan simpan di iPOS): lembar satu barang dibuka, dihitung, dan
+ * langsung diposting dalam satu transaksi, memakai aturan yang sama dengan lembar opname. Tanggalnya waktu simpan.
+ * Kunci klien yang sama mengembalikan opname yang sudah tersimpan, jadi klik ganda tidak menghitung dua kali.
+ */
+export async function quickOpname(
+  tx: Tx,
+  ctx: StockCtx,
+  p: {
+    clientKey: string;
+    warehouseId: number;
+    itemUnitId: number;
+    qty: string;
+    serials?: string[];
+    counterAccountId: number | null;
+  },
+): Promise<{ id: number; number: string; code: string; systemQty: string; diff: string }> {
+  const doc = await createOpname(tx, ctx, { clientKey: p.clientKey, warehouseId: p.warehouseId, note: "Opname pindai" });
+  const done = await tx.stockDocument.findUniqueOrThrow({
+    where: { id: doc.id },
+    select: { status: true, lines: { include: { item: { select: { code: true } } } } },
+  });
+  if (done.status !== "DRAFT") {
+    const l = done.lines[0];
+    const diff = l.qty.mul(l.conversion).sub(l.systemQty ?? 0);
+    return { ...doc, code: l.item.code, systemQty: String(l.systemQty ?? 0), diff: diff.toString() };
+  }
+  const { code } = await addOpnameItem(tx, ctx, doc.id, p.itemUnitId);
+  const line = await tx.stockDocumentLine.findFirstOrThrow({ where: { stockDocumentId: doc.id } });
+  const counted = await countOpnameLine(tx, ctx, doc.id, line.id, p.qty, p.itemUnitId, p.serials ?? []);
+  await postOpname(tx, ctx, doc.id, p.counterAccountId);
+  return { ...doc, code, systemQty: counted.systemQty, diff: counted.diff };
+}

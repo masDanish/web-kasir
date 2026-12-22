@@ -6,7 +6,7 @@ import { DocFilters } from "@/components/doc-filters";
 import { readDocList, STOCK_SORTS, stockDocOrder, type DocListSP } from "@/lib/core/doc-list";
 import { rp, tanggal, waktu } from "@/lib/core/format";
 import { notFound, redirect } from "next/navigation";
-import { ArrowLeft, NotebookPen, Pencil, Printer } from "lucide-react";
+import { ArrowLeft, NotebookPen, Pencil, Printer, ScanBarcode } from "lucide-react";
 import { ActionForm } from "@/components/action-form";
 import { Field, inputClass } from "@/components/field";
 import { ItemImage } from "@/components/item-image";
@@ -157,8 +157,21 @@ export async function DocList({
         </SearchForm>
         <div className="ipos-table-toolbar-end">
           <span className="ipos-table-count">{total.toLocaleString("id-ID")} dokumen</span>
+          {type === "OPNAME" && (
+            <Link href={`${kind.path}/data`} className="ipos-btn">
+              Data opname
+            </Link>
+          )}
+          {type === "OPNAME" && can(user.role.permissions, "opname.create") && (
+            <Link href={`${kind.path}/pindai`} className="ipos-btn">
+              <ScanBarcode size={14} /> Opname pindai
+            </Link>
+          )}
           {can(user.role.permissions, `${kind.menu}.create`) && (
-            <AddLink href={`${kind.path}/baru`} label={`Buat ${kind.noun}`} />
+            <AddLink
+              href={`${kind.path}/baru`}
+              label={type === "OPNAME" ? "Buat lembar opname" : `Buat ${kind.noun}`}
+            />
           )}
         </div>
       </div>

@@ -14,6 +14,7 @@ import {
   loadOpnameItems,
   opnameDiff,
   postOpname,
+  quickOpname,
   resetOpnameLine,
 } from "../../src/lib/stock/stock-opname";
 import { verifyBalances, verifyLayers } from "../../src/lib/stock/stock";
@@ -139,6 +140,32 @@ async function ujiMasukKeluar({ A, B, barang }: Data) {
   const ubah = (await prisma.stockDocument.findUniqueOrThrow({ where: { id: ub.id } })).updatedById;
   cek("pengubah draf tercatat", `${sebelumUbah} ${ubah === ctx.userId}`, "null true");
   await tx((t) => deleteStockDraft(t, ctx, "ITEM_IN", ub.id));
+
+  // Opname pindai seperti iPOS: satu barang dihitung dan langsung diposting
+  const opAwal = await stok(a.id, g1);
+  const kunciOp = randomUUID();
+  const op = await tx((t) =>
+    quickOpname(t, ctx, {
+      clientKey: kunciOp,
+      warehouseId: g1,
+      itemUnitId: a.pcs,
+      qty: String(Number(opAwal) - 1),
+      counterAccountId: null,
+    }),
+  );
+  cek("opname pindai: buku dan selisih", `${op.systemQty} ${op.diff}`, `${opAwal} -1`);
+  cek("opname pindai: stok langsung berubah", await stok(a.id, g1), String(Number(opAwal) - 1));
+  const opUlang = await tx((t) =>
+    quickOpname(t, ctx, { clientKey: kunciOp, warehouseId: g1, itemUnitId: a.pcs, qty: "0", counterAccountId: null }),
+  );
+  cek(
+    "opname pindai: klik ganda tidak menghitung dua kali",
+    `${opUlang.number} ${await stok(a.id, g1)}`,
+    `${op.number} ${Number(opAwal) - 1}`,
+  );
+  cek("persediaan = nilai stok setelah opname pindai", await saldo(cab, akun.ITEM_PERS), await nilaiStok(cab));
+  await tx((t) => voidStockDoc(t, ctx, "OPNAME", op.id, "Hapus opname dari Data Opname"));
+  cek("hapus opname pindai: stok kembali", await stok(a.id, g1), opAwal);
 
   // Edit dokumen tersimpan seperti iPOS = batalkan + draf baru berisi data yang sama
   const isiDok = async (id: number) => {

@@ -19,6 +19,7 @@ import {
   createOpname,
   loadOpnameItems,
   postOpname,
+  quickOpname,
   removeOpnameLine,
   resetOpnameLine,
 } from "@/lib/stock/stock-opname";
@@ -136,4 +137,35 @@ export async function batalOpname(_prev: Result, form: FormData): Promise<Result
   });
   if (res.ok) refreshAll();
   return toResult(res);
+}
+
+export type PindaiResult =
+  { ok: true; message: string; diff: string; systemQty: string } | { ok: false; message: string };
+
+/** Opname pindai: satu barang dihitung dan langsung diposting, seperti Simpan Opname di iPOS. */
+export async function simpanPindai(raw: {
+  clientKey: string;
+  warehouseId: number;
+  itemUnitId: number;
+  qty: string;
+  serials?: string[];
+  counterAccountId: number | string | null;
+}): Promise<PindaiResult> {
+  const res = await runStock("opname.create", async (tx, ctx) => {
+    const r = await quickOpname(tx, ctx, {
+      clientKey: readKey(raw?.clientKey),
+      warehouseId: readId(raw?.warehouseId),
+      itemUnitId: readId(raw?.itemUnitId),
+      qty: readStockQty(raw?.qty, "Jumlah fisik", true),
+      serials: readSerials(raw?.serials ?? [], "Barang ini"),
+      counterAccountId: readAccountId(raw?.counterAccountId),
+    });
+    return {
+      message: `Opname ${r.number} tersimpan: ${r.code}.`,
+      diff: r.diff,
+      systemQty: r.systemQty,
+    };
+  });
+  if (res.ok) refreshAll();
+  return res;
 }
