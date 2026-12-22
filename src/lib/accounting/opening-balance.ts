@@ -47,6 +47,33 @@ export async function lockedOpeningAccounts(db: Tx, branchId: number): Promise<M
   return locked;
 }
 
+/**
+ * Saldo akun yang "langsung terhubung dari masing-masing saldo awal" (catatan di layar iPOS): jumlah debit dikurangi
+ * kredit dari jurnal Saldo Awal Item, Saldo Awal Hutang, dan Saldo Awal Piutang beserta pembatalannya.
+ */
+export async function linkedOpeningBalances(
+  db: Pick<Tx, "journalLine">,
+  branchId: number,
+  accountIds: number[],
+): Promise<Map<number, Dec>> {
+  const refTypes = ["OPENING", "SALDO_HUTANG", "SALDO_PIUTANG"].flatMap((t) => [t, `${t}_VOID`]);
+  const sums = await db.journalLine.groupBy({
+    by: ["accountId"],
+    where: { accountId: { in: accountIds }, journal: { branchId, refType: { in: refTypes } } },
+    _sum: { debit: true, credit: true },
+  });
+  return new Map(sums.map((s) => [s.accountId, new D(s._sum.debit ?? 0).sub(s._sum.credit ?? 0)]));
+}
+
+/** Cek Saldo Awal Sebelumnya: saldo awal yang sudah diganti, terbaru lebih dulu. */
+export const previousOpenings = (db: Pick<Tx, "journal">, branchId: number) =>
+  db.journal.findMany({
+    where: { branchId, refType: REF, reversedBy: { isNot: null } },
+    select: { id: true, number: true, date: true, user: { select: { username: true } } },
+    orderBy: { id: "desc" },
+    take: 50,
+  });
+
 export type OpeningInput = {
   clientKey: string;
   date: string;

@@ -6,174 +6,205 @@ import { senText, senView, toSen } from "../../kasir/money";
 import { useSave } from "../../keuangan/use-save";
 import { simpanSaldoPerkiraan } from "../opening-actions";
 
+/** Satu perkiraan di panel. `side`: A = Aktiva (jumlah = debit), P = Kewajiban & Modal (jumlah = kredit). */
 export type OpeningRow = {
   id: number;
   code: string;
   name: string;
-  type: string;
+  side: "A" | "P";
+  /** alasan tidak diisi di sini; `auto` = saldonya dari saldo awal lain, dalam sen, sisi panelnya */
   locked: string | null;
-  debit: string;
-  credit: string;
+  auto: number;
+  value: string;
 };
-const read = (t: string) => (t.trim() === "" ? 0 : toSen(t));
+/** Baris saldo awal lama di perkiraan laba rugi: tidak tampil di panel iPOS, tetapi ikut disimpan apa adanya. */
+export type KeptLine = { accountId: number; label: string; debit: string; credit: string };
 
-/** Saldo awal semua akun sekaligus. Menyimpan berarti mengganti seluruh saldo awal cabang ini. */
+/** Jumlah bertanda dalam sen; minus berarti sisi sebaliknya (misalnya akumulasi penyusutan di Aktiva). */
+const readSigned = (t: string): number | null => {
+  const s = t.trim();
+  if (s === "") return 0;
+  const neg = s.startsWith("-");
+  const v = toSen(neg ? s.slice(1) : s);
+  return v === null ? null : neg ? -v : v;
+};
+
+/** Saldo Awal Perkiraan seperti iPOS: panel Aktiva dan Kewajiban & Modal. Menyimpan mengganti seluruh saldo awal. */
 export function OpeningForm({
   rows,
+  kept,
   seen,
   date: initial,
   today,
   canSave,
+  readOnly = false,
 }: {
   rows: OpeningRow[];
+  kept: KeptLine[];
   seen: number | null;
   date: string;
   today: string;
   canSave: boolean;
+  /** Cek Saldo Awal Sebelumnya: hanya dilihat */
+  readOnly?: boolean;
 }) {
+  const editable = canSave && !readOnly;
   const [date, setDate] = useState(initial);
-  const [values, setValues] = useState<Record<number, { debit: string; credit: string }>>(() =>
-    Object.fromEntries(rows.filter((r) => !r.locked).map((r) => [r.id, { debit: r.debit, credit: r.credit }])),
+  const [values, setValues] = useState<Record<number, string>>(() =>
+    Object.fromEntries(rows.filter((r) => !r.locked).map((r) => [r.id, r.value])),
   );
   const { busy, error: failed, submit, fail, clear } = useSave(simpanSaldoPerkiraan, () => "/saldo-awal/perkiraan");
-  const open = rows
-    .filter((r) => !r.locked)
-    .map((r) => ({ r, debit: read(values[r.id].debit), credit: read(values[r.id].credit) }));
-  const bad = open.find((x) => x.debit === null || x.credit === null);
-  const both = open.find((x) => x.debit && x.credit);
-  const [debit, credit] = [open.reduce((s, x) => s + (x.debit ?? 0), 0), open.reduce((s, x) => s + (x.credit ?? 0), 0)];
-  const problem = bad
-    ? `Akun ${bad.r.code} ${bad.r.name}: angka belum benar. Contoh: 250000 atau 250.000`
-    : both
-      ? `Akun ${both.r.code} ${both.r.name}: isi debit atau kredit saja.`
-      : null;
+  const open = rows.filter((r) => !r.locked).map((r) => ({ r, sen: readSigned(values[r.id] ?? "") }));
+  const bad = open.find((x) => x.sen === null);
+  const panel = (side: "A" | "P") =>
+    rows
+      .filter((r) => r.side === side)
+      .reduce((s, r) => s + (r.locked ? r.auto : (open.find((x) => x.r === r)?.sen ?? 0)), 0);
+  // penyeimbang menutup selisih baris yang diisi di sini (termasuk baris lama yang disimpan apa adanya)
+  const keptDiff = kept.reduce((s, k) => s + (toSen(k.debit) ?? 0) - (toSen(k.credit) ?? 0), 0);
+  const typedDiff = open.reduce((s, x) => s + (x.r.side === "A" ? 1 : -1) * (x.sen ?? 0), 0) + keptDiff; // debit - kredit
+  const [aktiva, pasiva] = [panel("A"), panel("P") + typedDiff];
+  const problem = bad ? `${bad.r.code} ${bad.r.name}: angka belum benar. Contoh: 250000, 250.000, atau -5.000` : null;
   const save = () => {
     if (problem) return fail(problem);
     void submit({
       date,
       seen,
-      lines: open
-        .filter((x) => x.debit || x.credit)
-        .map((x) => ({ accountId: x.r.id, debit: senText(x.debit!), credit: senText(x.credit!) })),
+      lines: [
+        ...open
+          .filter((x) => x.sen)
+          .map((x) => {
+            const debitSide = (x.r.side === "A") === x.sen! > 0;
+            const amount = senText(Math.abs(x.sen!));
+            return { accountId: x.r.id, debit: debitSide ? amount : "0", credit: debitSide ? "0" : amount };
+          }),
+        ...kept.map((k) => ({ accountId: k.accountId, debit: k.debit, credit: k.credit })),
+      ],
     });
   };
   const error = problem ?? failed;
-  const cell = (r: OpeningRow, k: "debit" | "credit", label: string) => (
-    <td>
-      <input
-        className="ipos-input ipos-buy-price"
-        style={{ minWidth: 120 }}
-        inputMode="decimal"
-        maxLength={18}
-        placeholder="0"
-        autoComplete="off"
-        disabled={!canSave}
-        aria-label={`${label} ${r.code}`}
-        aria-invalid={r === bad?.r || r === both?.r}
-        value={values[r.id][k]}
-        onChange={(e) => {
-          clear();
-          setValues((v) => ({ ...v, [r.id]: { ...v[r.id], [k]: e.target.value } }));
-        }}
-      />
-    </td>
-  );
-  return (
-    <div className="flex flex-col gap-5">
-      <section className="ipos-card">
-        <div className="ipos-card-body flex flex-col gap-4">
-          <div className="max-w-md">
-            <label className="ipos-field">
-              <span>Tanggal saldo awal *</span>
-              <input
-                type="date"
-                value={date}
-                max={today}
-                disabled={!canSave}
-                onChange={(e) => {
-                  clear();
-                  setDate(e.target.value);
-                }}
-              />
-            </label>
-          </div>
-          <div className="ipos-table-wrap ipos-table-scroll">
-            <table className="ipos-table ipos-buy-table" aria-label="Saldo awal perkiraan">
-              <thead>
-                <tr>
-                  <th>Kode</th>
-                  <th>Nama akun</th>
-                  <th>Jenis</th>
-                  <th>Debit (Rp)</th>
-                  <th>Kredit (Rp)</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((r) => (
+
+  const table = (side: "A" | "P", title: string) => (
+    <section className="ipos-card">
+      <div className="ipos-card-title">{title}</div>
+      <div className="ipos-card-body">
+        <div className="ipos-table-wrap ipos-table-scroll">
+          <table className="ipos-table ipos-buy-table" aria-label={`Saldo awal ${title}`}>
+            <thead>
+              <tr>
+                <th>Perkiraan</th>
+                <th>Jumlah (Rp)</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows
+                .filter((r) => r.side === side)
+                .map((r) => (
                   <tr key={r.id}>
-                    <td>{r.code}</td>
-                    <td>{r.name}</td>
-                    <td>{r.type}</td>
+                    <td>
+                      {r.code} {r.name}
+                    </td>
                     {r.locked ? (
-                      <td colSpan={2} className="ipos-muted">
-                        Tidak diisi: {r.locked}.
+                      <td className="num" title={r.locked}>
+                        {r.auto ? senView(r.auto) : ""} <small className="ipos-muted">({r.locked})</small>
                       </td>
                     ) : (
-                      <>
-                        {cell(r, "debit", "Debit")}
-                        {cell(r, "credit", "Kredit")}
-                      </>
+                      <td>
+                        <input
+                          className="ipos-input ipos-buy-price"
+                          style={{ minWidth: 140 }}
+                          inputMode="decimal"
+                          maxLength={19}
+                          placeholder="0"
+                          autoComplete="off"
+                          disabled={!editable}
+                          aria-label={`Jumlah ${r.code}`}
+                          aria-invalid={r === bad?.r}
+                          value={values[r.id]}
+                          onChange={(e) => {
+                            clear();
+                            setValues((v) => ({ ...v, [r.id]: e.target.value }));
+                          }}
+                        />
+                      </td>
                     )}
                   </tr>
                 ))}
-              </tbody>
-              <tfoot>
+              {side === "P" && typedDiff !== 0 && (
                 <tr>
-                  <td colSpan={3}>
-                    <b>Total</b>
-                  </td>
-                  <td className="num">
-                    <b>{senView(debit)}</b>
-                  </td>
-                  <td className="num">
-                    <b>{senView(credit)}</b>
-                  </td>
+                  <td>Penyeimbang / Historical Balancing</td>
+                  <td className="num">{senView(typedDiff)}</td>
                 </tr>
-              </tfoot>
-            </table>
-          </div>
-          <p aria-live="polite">
-            {debit === credit ? (
-              "Debit dan kredit sudah seimbang."
-            ) : (
-              <>
-                Selisih <b>{senView(Math.abs(debit - credit))}</b> otomatis masuk ke akun penyeimbang di sisi{" "}
-                {debit > credit ? "kredit" : "debit"}.
-              </>
-            )}
-          </p>
+              )}
+            </tbody>
+            <tfoot>
+              <tr>
+                <td>
+                  <b>Total (IDR)</b>
+                </td>
+                <td className="num">
+                  <b>{senView(side === "A" ? aktiva : pasiva)}</b>
+                </td>
+              </tr>
+            </tfoot>
+          </table>
         </div>
+      </div>
+    </section>
+  );
+
+  return (
+    <div className="flex flex-col gap-5">
+      <section className="ipos-card ipos-card-body flex flex-wrap items-end gap-4">
+        <label className="ipos-field">
+          <span>Saldo Awal per Tanggal *</span>
+          <input
+            type="date"
+            value={date}
+            max={today}
+            disabled={!editable}
+            onChange={(e) => {
+              clear();
+              setDate(e.target.value);
+            }}
+          />
+        </label>
+        <p className="ipos-muted">
+          Persediaan dan Hutang Piutang langsung terhubung dari masing-masing saldo awal. Isi minus untuk saldo di sisi
+          sebaliknya.
+        </p>
       </section>
+      <div className="grid gap-5 lg:grid-cols-2">
+        {table("A", "Aktiva")}
+        {table("P", "Kewajiban & Modal")}
+      </div>
+      {kept.length > 0 && (
+        <p className="ipos-muted">
+          Saldo awal lama juga mengisi perkiraan laba rugi ({kept.map((k) => k.label).join(", ")}); baris itu ikut
+          disimpan apa adanya.
+        </p>
+      )}
       {error && (
         <div className="ipos-banner" role="alert">
           <AlertCircle size={17} />
           <span>{error}</span>
         </div>
       )}
-      {canSave && (
+      {editable && (
         <div className="flex justify-end gap-3">
           <button
             type="button"
             className="ipos-btn"
             onClick={() => {
               clear();
-              setValues((v) => Object.fromEntries(Object.keys(v).map((id) => [id, { debit: "", credit: "" }])));
+              setDate(initial);
+              setValues(Object.fromEntries(rows.filter((r) => !r.locked).map((r) => [r.id, r.value])));
             }}
           >
-            Kosongkan isian
+            Batal
           </button>
           <button type="button" className="ipos-btn ipos-btn-primary" disabled={busy} onClick={save}>
-            {busy && <LoaderCircle size={16} className="ipos-spin" />} {seen ? "Ganti saldo awal" : "Simpan saldo awal"}
+            {busy && <LoaderCircle size={16} className="ipos-spin" />} Simpan
           </button>
         </div>
       )}

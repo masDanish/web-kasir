@@ -4,7 +4,9 @@ import { randomUUID } from "node:crypto";
 import { localDate } from "../../src/lib/core/dates";
 import {
   currentOpening,
+  linkedOpeningBalances,
   parseOpening,
+  previousOpenings,
   parseOpeningDebt,
   postOpeningDebt,
   saveAccountOpening,
@@ -99,6 +101,12 @@ async function main() {
       `${await saldo(A, kas)} ${await saldo(A, d.modal)} ${await saldo(A, c.akun.HISTORICAL)}`,
       "900000.00 -900000.00 0.00",
     );
+    const lama = await previousOpenings(prisma, A);
+    cek(
+      "Cek Saldo Awal Sebelumnya: yang diganti saja, tanggalnya tetap",
+      lama.map((x) => `${x.id === s1.journalId} ${localDate(x.date, c.ctx.branch.timezone)}`).join(),
+      "true 2026-01-01",
+    );
     cek(
       "hanya satu yang berlaku",
       await prisma.journal.count({ where: { branchId: A, refType: "SALDO_AWAL", reversedBy: null } }),
@@ -155,6 +163,11 @@ async function main() {
       "simpan ganda: satu dokumen",
       `${new Set(h.map((x) => x.id)).size} ${await saldo(A, c.akun.BELI_KREDIT)} ${await saldo(A, c.akun.HISTORICAL)}`,
       "1 -75000.00 75000.00",
+    );
+    cek(
+      "saldo hutang terhubung ke panel Saldo Awal Perkiraan",
+      String((await linkedOpeningBalances(prisma, A, [c.akun.BELI_KREDIT])).get(c.akun.BELI_KREDIT)),
+      "-75000",
     );
     const doc = await prisma.document.findUniqueOrThrow({ where: { id: h[0].id } });
     cek(
