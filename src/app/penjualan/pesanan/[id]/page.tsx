@@ -20,7 +20,7 @@ import { METHOD_LABEL } from "@/lib/pos/shift";
 import { DocTotals } from "../../../pembelian/doc-totals";
 import { editable } from "../../../pembelian/input";
 import { MoneyFields } from "../../../pembelian/money-fields";
-import { batalPesanan, dpPesanan, hapusPesanan, postPesanan, tutupPesanan } from "../actions";
+import { batalPesanan, dpPesanan, hapusPesanan, postPesanan, tutupPesanan, ubahPesanan } from "../actions";
 import { OrderBadge } from "../../../pembelian/pesanan/parts";
 
 type Params = Promise<{ id: string }>;
@@ -337,6 +337,25 @@ async function Isi({ params }: { params: Params }) {
                       />
                     </Field>
                     <p>Pesanan yang dibatalkan tidak bisa dipakai lagi.</p>
+                  </ActionForm>
+                )}
+                {allow("delete") && allow("create") && waiting && !sent && (
+                  <ActionForm action={ubahPesanan} label="Batalkan dan ubah">
+                    <input type="hidden" name="id" value={d.id} />
+                    <p>
+                      <b>Ubah pesanan:</b> pesanan ini dibatalkan, lalu draf baru bernomor baru berisi data yang sama
+                      dibuka untuk diubah dan diposting lagi.
+                    </p>
+                    <Field label="Alasan perubahan *">
+                      <input
+                        name="reason"
+                        required
+                        minLength={3}
+                        maxLength={170}
+                        autoComplete="off"
+                        className={inputClass}
+                      />
+                    </Field>
                   </ActionForm>
                 )}
               </>

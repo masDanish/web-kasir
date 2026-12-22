@@ -16,6 +16,7 @@ import { parseSale, postSale } from "../../src/lib/pos/pos-sale";
 import { voidSale } from "../../src/lib/pos/pos-void";
 import { prisma } from "../../src/lib/core/prisma";
 import { parseMoneyInput, PurchaseError } from "../../src/lib/purchase/purchase";
+import { reviseSalesDoc } from "../../src/lib/sales/revise";
 import { parseSalesDraft, type SalesCtx } from "../../src/lib/sales/sales";
 import {
   closeSalesOrder,
@@ -1390,6 +1391,43 @@ async function main() {
     "retur 1 dari 2: potongan 500 dan pajak 450 kembali ke akun pilihan",
     `${rk.total} | ${await pilihan()} | RJ_POT ${await saldo("RJ_POT")} RJ_PAJAK ${await saldo("RJ_PAJAK")}`,
     `4950 | KAS2 0 POT2 500 PAJAK2 -450 BIAYA2 0 | ${rjAwal}`,
+  );
+
+  console.log("-- Ubah faktur dan pesanan terposting = batal + draf baru");
+  await tolak("faktur yang punya retur", () => tx((t) => reviseSalesDoc(t, ctx, "SALE", fk.id, "salah")), "retur");
+  const fu = await draf(
+    [
+      { itemUnitId: A.unit, qty: "2", price: "4800" },
+      { itemUnitId: B.unit, qty: "1" },
+    ],
+    {
+      x: { discount: "5", taxMode: "EXCLUDE", taxRate: "10", accounts: { taxAccountId: PAJAK2 } },
+      c: bos,
+    },
+  );
+  await post(fu.id);
+  const fLama = await dok(fu.id);
+  // pengguna tanpa hak harga tetap bisa mengubah: harga dan diskon fLama dibawa sebagai isian yang sudah disetujui
+  const baru = await tx((t) => reviseSalesDoc(t, ctx, "SALE", fu.id, "salah jumlah"));
+  const dBaru = await dok(baru.id);
+  const ringkas = (x: typeof fLama) =>
+    `${x.total} ${x.discount} ${x.taxAccountId === PAJAK2} ${x.lines.map((l) => `${l.qty}x${l.price}/${l.discount && l.discount !== "0" ? l.discount : "-"}`).join(",")}`;
+  cek(
+    "faktur lama batal, alasan tercatat",
+    `${(await dok(fu.id)).status} ${(await dok(fu.id)).voidReason}`,
+    "VOID Batal untuk diubah: salah jumlah",
+  );
+  cek("draf baru bernomor baru", `${dBaru.status} ${dBaru.number !== fLama.number}`, "DRAFT true");
+  cek("isi draf sama", ringkas(dBaru), ringkas(fLama));
+  await post(baru.id);
+  cek("diposting lagi: total sama", (await dok(baru.id)).total.toFixed(2), fLama.total.toFixed(2));
+  await batalkan(baru.id);
+  const ou = await pesan([{ itemUnitId: A.unit, qty: "4" }], { discount: "10" }, bos);
+  const ouBaru = await tx((t) => reviseSalesDoc(t, ctx, "SALES_ORDER", ou.id, "ganti jumlah"));
+  cek(
+    "pesanan: lama batal, draf baru sama",
+    `${(await dok(ou.id)).status} ${(await dok(ouBaru.id)).status} ${(await dok(ouBaru.id)).total}`,
+    `VOID DRAFT ${(await dok(ou.id)).total}`,
   );
 
   await bersihkan();

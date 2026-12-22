@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import type { Result } from "@/components/action-form";
 import { readKey, readMoney, readVoidReason } from "@/lib/purchase/purchase";
 import { lockSales, parseSalesDraft, SALES_INVOICE, SalesError } from "@/lib/sales/sales";
@@ -11,6 +12,7 @@ import {
   saveSalesInvoice,
   voidSalesInvoice,
 } from "@/lib/sales/sales-invoice";
+import { reviseSalesDoc } from "@/lib/sales/revise";
 import type { SaveResult } from "../../pembelian/editor";
 import { readPrice } from "../../pembelian/input";
 import { readId, toResult } from "../../pembelian/run";
@@ -82,4 +84,16 @@ export async function batalFaktur(_prev: Result, form: FormData): Promise<Result
   });
   if (res.ok) refresh();
   return toResult(res);
+}
+
+/** Ubah faktur terposting: dibatalkan, lalu draf baru bernomor baru berisi data yang sama dibuka untuk diubah. */
+export async function ubahFaktur(_prev: Result, form: FormData): Promise<Result> {
+  const res = await runSales("penjualan.delete", async (tx, ctx, allow) => {
+    if (!allow("penjualan.create")) throw new SalesError("Mengubah faktur terposting butuh hak membuat faktur juga.");
+    const d = await reviseSalesDoc(tx, ctx, "SALE", readId(form.get("id")), readVoidReason(form.get("reason")));
+    return { id: d.id, message: `Faktur ${d.old} dibatalkan, draf ${d.number} dibuka untuk diubah.` };
+  });
+  if (!res.ok) return toResult(res);
+  refresh();
+  redirect(`/penjualan/faktur/${res.id}/ubah`);
 }

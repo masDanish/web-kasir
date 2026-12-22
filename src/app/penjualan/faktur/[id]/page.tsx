@@ -19,7 +19,7 @@ import { salesDepositOf } from "@/lib/sales/sales-order";
 import { methodText } from "@/lib/pos/shift";
 import { DocTotals } from "../../../pembelian/doc-totals";
 import { pageId } from "../../../pembelian/editor-data";
-import { batalFaktur, hapusFaktur } from "../actions";
+import { batalFaktur, hapusFaktur, ubahFaktur } from "../actions";
 import { InvoiceBadge } from "../../../pembelian/faktur/parts";
 import { purchaseAccountOptions } from "@/lib/purchase/account-options";
 import { PostForm } from "../post-form";
@@ -403,6 +403,35 @@ async function Isi({ params }: { params: Params }) {
                     </label>
                   )}
                 </ActionForm>
+                {allow("penjualan.create") && (
+                  <>
+                    <p>
+                      <b>Ubah faktur:</b> faktur ini dibatalkan seperti di atas, lalu draf baru bernomor baru berisi
+                      data yang sama dibuka untuk diubah dan diposting lagi.
+                    </p>
+                    <ActionForm action={ubahFaktur} label="Batalkan dan ubah">
+                      <input type="hidden" name="id" value={d.id} />
+                      <Field label="Alasan perubahan *">
+                        <input
+                          name="reason"
+                          required
+                          minLength={3}
+                          maxLength={170}
+                          autoComplete="off"
+                          className={inputClass}
+                        />
+                      </Field>
+                      {due.paid.gt(0) && (
+                        <label className="flex items-center gap-2">
+                          <input type="checkbox" required />
+                          <span>
+                            Pembayaran <b>{rp(due.paid)}</b> sudah dikembalikan ke pelanggan.
+                          </span>
+                        </label>
+                      )}
+                    </ActionForm>
+                  </>
+                )}
               </>
             )}
           </div>

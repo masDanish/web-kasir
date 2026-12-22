@@ -1,9 +1,11 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import type { Result } from "@/components/action-form";
 import { readKey, readMoney, readVoidReason } from "@/lib/purchase/purchase";
-import { parseSalesDraft } from "@/lib/sales/sales";
+import { reviseSalesDoc } from "@/lib/sales/revise";
+import { parseSalesDraft, SalesError } from "@/lib/sales/sales";
 import {
   closeSalesOrder,
   deleteSalesOrder,
@@ -84,4 +86,17 @@ export async function batalPesanan(_prev: Result, form: FormData): Promise<Resul
   });
   if (res.ok) refresh();
   return toResult(res);
+}
+
+/** Ubah pesanan terposting: dibatalkan, lalu draf baru bernomor baru berisi data yang sama dibuka untuk diubah. */
+export async function ubahPesanan(_prev: Result, form: FormData): Promise<Result> {
+  const res = await runSales("pesananjual.delete", async (tx, ctx, allow) => {
+    if (!allow("pesananjual.create"))
+      throw new SalesError("Mengubah pesanan terposting butuh hak membuat pesanan juga.");
+    const d = await reviseSalesDoc(tx, ctx, "SALES_ORDER", readId(form.get("id")), readVoidReason(form.get("reason")));
+    return { id: d.id, message: `Pesanan ${d.old} dibatalkan, draf ${d.number} dibuka untuk diubah.` };
+  });
+  if (!res.ok) return toResult(res);
+  revalidatePath("/", "layout");
+  redirect(`/penjualan/pesanan/${res.id}/ubah`);
 }
