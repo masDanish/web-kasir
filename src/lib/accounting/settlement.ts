@@ -95,8 +95,8 @@ export function parseSettlement(raw: unknown, side: Side): SettlementInput {
   });
   if (new Set(lines.map((l) => l.documentId)).size !== lines.length)
     throw new FinanceError("Ada faktur yang sama dua kali.");
-  // akun kas pilihan (Kode Akun di iPOS) hanya untuk pembayaran hutang; piutang memakai akun cara bayarnya
-  const money = parseMoneyInput(r.money, SIDES[side].methods, { cashAccount: side === "hutang" });
+  // akun kas pilihan (Kode Akun di iPOS) untuk tunai, di pembayaran hutang maupun piutang
+  const money = parseMoneyInput(r.money, SIDES[side].methods, { cashAccount: true });
   if (money.method === "GIRO" && !money.reference) throw new FinanceError("Isi nomor BG atau cek.");
   const total = lines.reduce((s, l) => s.add(l.amount), zero);
   if (!total.eq(money.amount))

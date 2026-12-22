@@ -9,7 +9,7 @@ import { nextNumber } from "../core/numbering";
 import { localDate } from "../core/dates";
 import { PosError } from "../pos/pos-pricing";
 import { readCommissions, readSales } from "../pos/pos-sale";
-import { documentDate, lockDocument } from "../purchase/purchase";
+import { checkAccount, documentDate, lockDocument } from "../purchase/purchase";
 import {
   parseSalesPricing,
   priceSale,
@@ -33,7 +33,58 @@ export type SalesDraftInput = SalesPricingInput & {
   commissions?: string[]; // searah dengan sales; hanya dipakai sales yang sistem komisinya tidak aktif
   note: string | null;
   storeCost?: string; // faktur: biaya yang ditanggung toko, tidak ditagihkan
+  accounts?: SalesAccounts; // hanya faktur; pesanan menolaknya
 };
+/** Akun pilihan per dokumen (tombol akun kecil di iPOS). null = Setting Perkiraan. */
+export type SalesAccounts = {
+  discountAccountId: number | null; // potongan nota
+  taxAccountId: number | null;
+  otherCostAccountId: number | null; // biaya lain dan biaya ditanggung toko
+  storeCostFromId: number | null; // kas yang membayar biaya ditanggung toko (kolom otherCostFromId)
+};
+export const NO_SALES_ACCOUNTS: SalesAccounts = {
+  discountAccountId: null,
+  taxAccountId: null,
+  otherCostAccountId: null,
+  storeCostFromId: null,
+};
+export const hasSalesAccounts = (a: SalesAccounts | undefined) => !!a && Object.values(a).some((v) => v !== null);
+
+function readAccountId(v: unknown, label: string): number | null {
+  if (v === undefined || v === null || v === "" || v === 0) return null;
+  if (!isId(v)) throw new SalesError(`${label} tidak valid.`);
+  return v;
+}
+
+export function readSalesAccounts(raw: unknown): SalesAccounts {
+  const r = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
+  return {
+    discountAccountId: readAccountId(r.discountAccountId, "Akun potongan"),
+    taxAccountId: readAccountId(r.taxAccountId, "Akun pajak"),
+    otherCostAccountId: readAccountId(r.otherCostAccountId, "Akun biaya lain"),
+    storeCostFromId: readAccountId(r.storeCostFromId, "Akun pembayar biaya ditanggung toko"),
+  };
+}
+
+/** Periksa akun pilihan: aktif, bukan induk, bukan akun kendali; kas untuk pembayar biaya, bukan kas untuk lainnya. */
+export async function checkSalesAccounts(tx: Tx, branchId: number, a: SalesAccounts): Promise<void> {
+  if (a.discountAccountId !== null) await checkAccount(tx, a.discountAccountId, "other", branchId);
+  if (a.taxAccountId !== null) await checkAccount(tx, a.taxAccountId, "other", branchId);
+  if (a.otherCostAccountId !== null) await checkAccount(tx, a.otherCostAccountId, "other", branchId);
+  if (a.storeCostFromId !== null) await checkAccount(tx, a.storeCostFromId, "cash", branchId);
+}
+
+export const salesAccountsOf = (doc: {
+  discountAccountId: number | null;
+  taxAccountId: number | null;
+  otherCostAccountId: number | null;
+  otherCostFromId: number | null;
+}): SalesAccounts => ({
+  discountAccountId: doc.discountAccountId,
+  taxAccountId: doc.taxAccountId,
+  otherCostAccountId: doc.otherCostAccountId,
+  storeCostFromId: doc.otherCostFromId,
+});
 export type SalesKind = { type: "SALES_ORDER" | "SALE"; label: string; numberCode: string; needCustomer: boolean };
 export const SALES_INVOICE: SalesKind = { type: "SALE", label: "Faktur", numberCode: "JL", needCustomer: false };
 export const SALES_ORDER: SalesKind = { type: "SALES_ORDER", label: "Pesanan", numberCode: "OJ", needCustomer: true };
@@ -56,6 +107,7 @@ export function parseSalesDraft(raw: unknown): SalesDraftInput {
     commissions: readCommissions(r.commissions, sales.length),
     note: typeof r.note === "string" ? r.note.trim().slice(0, 200) || null : null,
     storeCost,
+    accounts: readSalesAccounts(r.accounts),
   };
 }
 
@@ -88,11 +140,13 @@ export function storedSalesDraft(doc: SalesDoc, timezone: string): SalesDraftInp
     taxRate: doc.taxRate.toString(),
     note: doc.note,
     storeCost: doc.storeCost.toFixed(2),
+    accounts: salesAccountsOf(doc),
     lines: doc.lines.map((l) => ({
       itemUnitId: l.itemUnitId,
       qty: l.qty.toString(),
       price: l.priceManual ? l.price.toFixed(2) : null,
       discount: l.discount,
+      discountPerUnit: l.discountPerUnit?.toFixed(2) ?? null,
       sourceLineId: l.sourceLineId,
       serials: l.serialNos,
     })),
@@ -109,6 +163,9 @@ async function checkHeader(tx: Tx, ctx: SalesCtx, kind: SalesKind, input: SalesD
   if (!warehouse.active) throw new SalesError(`Gudang ${warehouse.name} nonaktif.`);
   if ((await tx.salesperson.count({ where: { id: { in: input.sales }, active: true } })) !== input.sales.length)
     throw new SalesError("Sales tidak ditemukan atau nonaktif.");
+  if (kind.type === "SALES_ORDER" && hasSalesAccounts(input.accounts))
+    throw new SalesError("Pesanan memakai akun dari Setting Perkiraan; akun dipilih di fakturnya.");
+  await checkSalesAccounts(tx, ctx.branch.id, input.accounts ?? NO_SALES_ACCOUNTS);
 }
 
 const orderPrices = (order: SalesDoc | null): Map<number, OrderPrice> | undefined =>
@@ -182,6 +239,11 @@ export async function saveSalesDraft(
     tax: priced.tax,
     otherCost: priced.otherCost,
     storeCost: kind.type === "SALE" ? (input.storeCost ?? "0") : "0",
+    discountAccountId: input.accounts?.discountAccountId ?? null,
+    taxAccountId: input.accounts?.taxAccountId ?? null,
+    otherCostAccountId: input.accounts?.otherCostAccountId ?? null,
+    otherCostFromId: input.accounts?.storeCostFromId ?? null,
+    ...(p.id !== null && { updatedById: userId }),
     rounding: priced.rounding,
     total: priced.total,
     lines: {
@@ -195,6 +257,7 @@ export async function saveSalesDraft(
         total: l.net,
         priceManual: input.lines[i].price !== null,
         discount: input.lines[i].discount,
+        discountPerUnit: input.lines[i].discountPerUnit ?? null, // draf: hanya potongan manual
         sourceLineId: input.lines[i].sourceLineId,
         serialNos: kind.type === "SALE" ? l.serials : [], // pesanan belum memegang barangnya
       })),

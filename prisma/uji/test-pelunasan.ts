@@ -265,6 +265,14 @@ async function main() {
     await tolak("faktur cabang lain", () => bayar("hutang", isi("hutang", [[b1.id, "1"]])), "bukan milik");
     await tolak("pelunasan cabang lain", () => batal("hutang", p1.id, d.B), "tidak ditemukan");
     const j1 = await jual(d, c, "80000");
+    // Kode Akun di Pembayaran Piutang iPOS: tunai masuk ke akun kas pilihan
+    const pp = await bayar(
+      "piutang",
+      isi("piutang", [[j1.id, "500"]], { money: { method: "CASH", amount: "500.00", cashAccountId: kas2.id } }),
+    );
+    cek("piutang: kas pilihan bertambah", `${await saldo(A, kas2.id)} ${await piutang(j1.id)}`, "500.00 79500.00");
+    await batal("piutang", pp.id);
+    cek("piutang batal: kas pilihan kembali", `${await saldo(A, kas2.id)} ${await piutang(j1.id)}`, "0.00 80000.00");
     await tolak(
       "faktur jual lewat pembayaran hutang",
       () => bayar("hutang", isi("hutang", [[j1.id, "1"]])),

@@ -21,7 +21,7 @@ async function usageCount(id: number) {
     prisma.accountMapping.count({ where: { accountId: id } }),
     prisma.stockDocument.count({ where: { counterAccountId: id } }),
     prisma.document.count({
-      where: { OR: [{ otherCostFromId: id }, { otherCostAccountId: id }, { taxAccountId: id }] },
+      where: { OR: [{ otherCostFromId: id }, { otherCostAccountId: id }, { taxAccountId: id }, { discountAccountId: id }] },
     }),
     prisma.payment.count({ where: { cashAccountId: id } }),
   ]);

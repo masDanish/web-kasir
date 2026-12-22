@@ -616,6 +616,10 @@ model Document {
   taxAccount         Account? @relation("DocTaxAccount", fields: [taxAccountId], references: [id], onDelete: Restrict)
   updatedBy          User?    @relation("DocUpdatedBy", fields: [updatedById], references: [id], onDelete: Restrict)
 
+  // --- Penjualan ikut iPOS (2026-12-22) ---
+  discountAccountId Int? // akun potongan nota dan baris faktur jual atau retur jual; kosong = Setting Perkiraan
+  discountAccount   Account? @relation("DocDiscountAccount", fields: [discountAccountId], references: [id], onDelete: Restrict)
+
   @@index([branchId, type, date])
   @@index([branchId, voidedAt])
   @@index([shiftId, status])
@@ -947,6 +951,7 @@ model Account {
   docOtherCostFrom Document[]            @relation("DocOtherCostFrom")
   docOtherCost     Document[]            @relation("DocOtherCostAccount")
   docTax           Document[]            @relation("DocTaxAccount")
+  docDiscount      Document[]            @relation("DocDiscountAccount")
   paymentCash      Payment[]             @relation("PaymentCashAccount")
   itemInventory    Item[]                @relation("ItemInventoryAccount")
   itemCogs         Item[]                @relation("ItemCogsAccount")

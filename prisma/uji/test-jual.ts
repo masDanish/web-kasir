@@ -1282,6 +1282,97 @@ async function main() {
   const fBiasa = await faktur([{ itemUnitId: A.unit, qty: "1" }]);
   cek("faktur sesudah promo selesai tanpa potongan", teks((await dok(fBiasa.id)).lines[0]), "null undefined 5000.00");
 
+  console.log("-- ikut iPOS 2026-12-22: akun per faktur, kas pilihan, potongan Rp per satuan");
+  const mkAkun = async (k: string, x: { isCashBank?: boolean; isGroup?: boolean } = {}) =>
+    (await prisma.account.create({ data: { code: `${U}-${k}`, name: k, type: "ASSET", ...x } })).id;
+  const KAS2 = await mkAkun("KAS2", { isCashBank: true });
+  const POT2 = await mkAkun("POT2");
+  const PAJAK2 = await mkAkun("PAJAK2");
+  const BIAYA2 = await mkAkun("BIAYA2");
+  const INDUK = await mkAkun("INDUK", { isGroup: true });
+  const saldoId = async (id: number) => {
+    const r = await prisma.journalLine.aggregate({ _sum: { debit: true, credit: true }, where: { accountId: id } });
+    return new D(r._sum.debit ?? 0).sub(r._sum.credit ?? 0).toFixed(0);
+  };
+  const pilihan = async () =>
+    `KAS2 ${await saldoId(KAS2)} POT2 ${await saldoId(POT2)} PAJAK2 ${await saldoId(PAJAK2)} BIAYA2 ${await saldoId(BIAYA2)}`;
+  const dua = [{ itemUnitId: A.unit, qty: "2" }];
+  await tolak(
+    "pesanan dengan akun pilihan",
+    () => pesan(dua, { accounts: { taxAccountId: PAJAK2 } }),
+    "Pesanan memakai akun",
+  );
+  await tolak(
+    "akun pajak = akun piutang",
+    () => draf(dua, { x: { accounts: { taxAccountId: akun.JUAL_KREDIT } } }),
+    "akun piutang",
+  );
+  await tolak("akun induk", () => draf(dua, { x: { accounts: { discountAccountId: INDUK } } }), "akun induk");
+  await tolak(
+    "akun biaya berupa kas",
+    () => draf(dua, { x: { accounts: { otherCostAccountId: KAS2 } } }),
+    "kas atau bank",
+  );
+  await tolak(
+    "pembayar biaya bukan kas",
+    () => draf(dua, { x: { accounts: { storeCostFromId: BIAYA2 } } }),
+    "bukan akun kas",
+  );
+  const isiAkun = {
+    discount: "10",
+    otherCost: "1000",
+    storeCost: "500",
+    taxMode: "EXCLUDE",
+    taxRate: "10",
+    accounts: { discountAccountId: POT2, taxAccountId: PAJAK2, otherCostAccountId: BIAYA2, storeCostFromId: KAS2 },
+  };
+  const fa = await draf(dua, { x: isiAkun, c: bos });
+  cek("draf baru belum punya pengubah", (await dok(fa.id)).updatedById, null);
+  await draf(dua, { x: isiAkun, c: bos, id: fa.id });
+  cek("draf diubah: pengubah tercatat", (await dok(fa.id)).updatedById, user.id);
+  await bersihJurnal();
+  // 10.000 - potongan 1.000 = 9.000 + pajak 900 + biaya 1.000 = 10.900; tunai 10.900 ke KAS2
+  await post(
+    fa.id,
+    "0",
+    parseMoneyInput({ method: "CASH", amount: "10900", cashAccountId: KAS2 }, undefined, { cashAccount: true }),
+  );
+  cek(
+    "jurnal memakai akun pilihan",
+    `${(await dok(fa.id)).total} | ${await pilihan()} | JUAL_POT ${await saldo("JUAL_POT")} JUAL_PAJAK ${await saldo("JUAL_PAJAK")} JUAL_BIAYA ${await saldo("JUAL_BIAYA")} JUAL_TUNAI ${await saldo("JUAL_TUNAI")}`,
+    "10900 | KAS2 10400 POT2 1000 PAJAK2 -900 BIAYA2 -500 | JUAL_POT 0 JUAL_PAJAK 0 JUAL_BIAYA 0 JUAL_TUNAI 0",
+  );
+  cek(
+    "tunai dicatat dengan akun kasnya",
+    (await prisma.payment.findFirstOrThrow({ where: { number: `${fa.number}-1` } })).cashAccountId,
+    KAS2,
+  );
+  await batalkan(fa.id);
+  cek("batal: akun pilihan kembali nol", await pilihan(), "KAS2 0 POT2 0 PAJAK2 0 BIAYA2 0");
+  cek(
+    "uang kembali dari akun kas yang sama",
+    (await prisma.payment.findFirstOrThrow({ where: { number: `${fa.number}-V1` } })).cashAccountId,
+    KAS2,
+  );
+
+  const rp = (x: Record<string, unknown>) => [{ itemUnitId: A.unit, qty: "3", ...x }];
+  await tolak("potongan Rp tanpa hak", () => draf(rp({ discountPerUnit: "500" })), "tidak punya hak");
+  await tolak(
+    "potongan persen dan Rp sekaligus",
+    () => draf(rp({ discount: "10", discountPerUnit: "500" }), { c: bos }),
+    "salah satu",
+  );
+  await tolak(
+    "potongan Rp melebihi harga",
+    () => draf(rp({ discountPerUnit: "5000.01" }), { c: bos }),
+    "melebihi harga",
+  );
+  const fr = await draf(rp({ discountPerUnit: "500" }), { c: bos });
+  cek("draf potongan Rp: 3 x (5.000 - 500)", (await dok(fr.id)).total.toFixed(2), "13500.00");
+  await draf(rp({ discountPerUnit: "500" }), { id: fr.id }); // pengguna tanpa hak boleh menyimpan ulang potongan yang sama
+  await post(fr.id);
+  cek("faktur potongan Rp", teks((await dok(fr.id)).lines[0]), "null 500.00 13500.00");
+
   await bersihkan();
   console.log(gagal === 0 ? "\nSEMUA LULUS" : `\n${gagal} GAGAL`);
   process.exitCode = gagal === 0 ? 0 : 1;

@@ -178,7 +178,7 @@ export async function SettlementNew({ side, searchParams }: { side: Side; search
   });
   const today = localDate(new Date(), branch.timezone);
   // pembayaran hutang boleh memilih akun kas (Kode Akun di iPOS); piutang tetap memakai Setting Perkiraan
-  const cashAccounts = side === "hutang" && party ? (await purchaseAccountOptions(branch.id)).cash : [];
+  const cashAccounts = party ? (await purchaseAccountOptions(branch.id)).cash : [];
   return (
     <div className="flex flex-col gap-5">
       <Link href={t.path} className="ipos-back-link">

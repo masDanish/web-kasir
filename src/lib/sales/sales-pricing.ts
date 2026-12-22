@@ -18,6 +18,7 @@ export type SalesLine = {
   qty: string;
   price: string | null; // harga manual; null = dari pesanan atau master
   discount: string | null; // diskon manual; null = dari pesanan atau otomatis, "0" = sengaja tanpa diskon
+  discountPerUnit?: string | null; // potongan manual Rp per satuan yang dijual (Detail Item di iPOS); hanya bila discount null
   sourceLineId: number | null; // faktur: baris pesanan asal
   serials?: string[]; // faktur: boleh belum lengkap selama draf
 };
@@ -58,11 +59,17 @@ export function parseSalesPricing(raw: unknown): SalesPricingInput {
       (typeof source !== "number" || !Number.isSafeInteger(source) || source <= 0 || source > 2147483647)
     )
       throw new SalesError(`Baris ${i + 1}: baris pesanan tidak valid.`);
+    const nominal = x.discountPerUnit ?? null;
+    if (nominal !== null && (typeof nominal !== "string" || !MONEY.test(nominal)))
+      throw new SalesError(`Baris ${i + 1}: potongan Rp tidak valid (angka, maksimal 2 desimal).`);
+    if (nominal !== null && l.discount !== null)
+      throw new SalesError(`Baris ${i + 1}: isi potongan persen atau potongan Rp, salah satu saja.`);
     return {
       itemUnitId: l.itemUnitId,
       qty: l.qty,
       price,
       discount: l.discount,
+      discountPerUnit: nominal,
       sourceLineId: source,
       serials: l.serials,
     };
@@ -73,7 +80,7 @@ export function parseSalesPricing(raw: unknown): SalesPricingInput {
 /** Harga atau diskon manual yang sudah disetujui sebelumnya (draf yang tersimpan, atau pesanan asal). */
 export type Approved = {
   discounts: (string | null)[];
-  lines: { itemUnitId: number; price: string | null; discount: string | null }[];
+  lines: { itemUnitId: number; price: string | null; discount: string | null; discountPerUnit?: string | null }[];
 };
 export type OrderPrice = { itemUnitId: number; price: Dec; discount: string | null; discountPerUnit: Dec | null };
 
@@ -95,6 +102,11 @@ function checkRight(input: SalesPricingInput, approved: Approved | undefined) {
       throw new SalesError(`Baris ${i + 1}: Anda tidak punya hak mengubah harga.`);
     if (l.discount !== null && !known.some((a) => a.discount === l.discount))
       throw new SalesError(`Baris ${i + 1}: Anda tidak punya hak mengubah diskon.`);
+    if (
+      (l.discountPerUnit ?? null) !== null &&
+      !known.some((a) => sameMoney(a.discountPerUnit ?? null, l.discountPerUnit!))
+    )
+      throw new SalesError(`Baris ${i + 1}: Anda tidak punya hak mengubah potongan.`);
   });
 }
 
@@ -118,18 +130,27 @@ export async function priceSale(
   const lines = input.lines.map((l, i) => {
     const order = l.sourceLineId === null ? null : ctx.orderLines?.get(l.sourceLineId);
     if (order === undefined) throw new SalesError(`Baris ${i + 1}: baris pesanan tidak ditemukan.`);
+    const manual = l.discountPerUnit ?? null;
     if (order === null)
-      return { itemUnitId: l.itemUnitId, qty: l.qty, price: l.price, discount: l.discount, serials: l.serials };
+      return {
+        itemUnitId: l.itemUnitId,
+        qty: l.qty,
+        price: l.price,
+        discount: l.discount,
+        discountPerUnit: manual,
+        serials: l.serials,
+      };
     if (order.itemUnitId !== l.itemUnitId)
       throw new SalesError(`Baris ${i + 1}: item atau satuan berbeda dengan pesanan.`);
     // pesanan tanpa diskon tetap tanpa diskon, walau sekarang ada promo; potongan nominal pesanan ikut terbawa
-    const nominal = l.discount === null && order.discount === null ? order.discountPerUnit : null;
+    const nominal =
+      manual !== null ? new D(manual) : l.discount === null && order.discount === null ? order.discountPerUnit : null;
     return {
       itemUnitId: l.itemUnitId,
       qty: l.qty,
       serials: l.serials,
       price: l.price ?? order.price.toFixed(2),
-      discount: l.discount ?? order.discount ?? (nominal ? null : "0"),
+      discount: manual !== null ? null : (l.discount ?? order.discount ?? (nominal ? null : "0")),
       discountPerUnit: nominal?.toFixed(2) ?? null,
     };
   });
@@ -151,6 +172,10 @@ export async function priceSale(
     // stok disimpan 4 desimal: lebih halus dari itu jumlah keluar dan jumlah retur tidak lagi cocok
     if (!l.baseQty.eq(l.baseQty.toDecimalPlaces(4)))
       throw new SalesError(`Baris ${i + 1}: jumlah dalam satuan dasar lebih dari 4 angka desimal.`);
+  });
+  input.lines.forEach((l, i) => {
+    if (l.discountPerUnit && new D(l.discountPerUnit).gt(cart.lines[i].unitPrice))
+      throw new SalesError(`Baris ${i + 1}: potongan Rp melebihi harga.`);
   });
   if (cart.total.gte("1e15")) throw new SalesError("Total terlalu besar.");
   const parts = splitTotals(

@@ -7,6 +7,7 @@ import { allocate } from "../catalog/pricing";
 import { generalOf } from "../core/app-settings";
 import { postStockOut } from "../stock/stock";
 import { itemAccounts } from "../stock/stock-journal";
+import { checkAccount } from "../purchase/purchase";
 
 const D = Prisma.Decimal;
 type Dec = Prisma.Decimal;
@@ -66,7 +67,7 @@ export async function paymentAccounts(
   tx: Tx,
   branchId: number,
   side: SaleSide,
-  payments: { method: PayMethod; bankId: number | null; eMoneyId?: number | null }[],
+  payments: { method: PayMethod; bankId: number | null; eMoneyId?: number | null; cashAccountId?: number | null }[],
 ): Promise<number[]> {
   const banks = await tx.bank.findMany({ where: { id: { in: payments.flatMap((p) => p.bankId ?? []) } } });
   const wallets = await tx.eMoneyProduct.findMany({ where: { id: { in: payments.flatMap((p) => p.eMoneyId ?? []) } } });
@@ -75,7 +76,8 @@ export async function paymentAccounts(
   const out: number[] = [];
   for (const p of payments) {
     if (p.method === "CASH") {
-      out.push(await account("TUNAI"));
+      // tunai ke akun kas pilihan ("Kode Akun" di iPOS); kosong = Setting Perkiraan
+      out.push(p.cashAccountId ? await checkAccount(tx, p.cashAccountId, "cash", branchId) : await account("TUNAI"));
     } else if (p.method === "POINT") {
       out.push(await account("POT")); // poin adalah potongan, bukan uang
     } else if (p.method === "EMONEY") {
@@ -230,16 +232,18 @@ export async function saleJournalLines(
   side: SaleSide,
   cart: PricedCart,
   goods: Issued,
+  chosen: { discountAccountId?: number | null; taxAccountId?: number | null } = {}, // akun pilihan faktur; kosong = Setting Perkiraan
 ): Promise<JournalLineInput[]> {
   const [discountKey, taxKey, roundKey] = [`${side}_POT`, `${side}_PAJAK`, `${side}_BULAT`];
   const map = await mappedAccounts(tx, branchId, [
-    ...(cart.discountAmount.isZero() ? [] : [discountKey]),
-    ...(cart.tax.isZero() ? [] : [taxKey]),
+    ...(cart.discountAmount.isZero() || chosen.discountAccountId ? [] : [discountKey]),
+    ...(cart.tax.isZero() || chosen.taxAccountId ? [] : [taxKey]),
     ...(cart.rounding.isZero() ? [] : [roundKey]),
   ]);
   const journal: JournalLineInput[] = [];
-  if (!cart.discountAmount.isZero()) journal.push({ accountId: map[discountKey], debit: cart.discountAmount });
-  if (!cart.tax.isZero()) journal.push({ accountId: map[taxKey], credit: cart.tax });
+  if (!cart.discountAmount.isZero())
+    journal.push({ accountId: chosen.discountAccountId ?? map[discountKey], debit: cart.discountAmount });
+  if (!cart.tax.isZero()) journal.push({ accountId: chosen.taxAccountId ?? map[taxKey], credit: cart.tax });
   if (!cart.rounding.isZero()) journal.push({ accountId: map[roundKey], credit: cart.rounding });
   // pajak termasuk harga: dikeluarkan dari pendapatan tiap baris secara proporsional
   const inside = allocate(

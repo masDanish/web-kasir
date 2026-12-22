@@ -93,7 +93,7 @@ export function parseSaleMoney(raw: unknown): SaleMoney[] {
     throw new SalesError(`Pembayaran tidak valid, paling banyak ${MAX_PAYMENTS} cara bayar.`);
   return raw.map((x: unknown): SaleMoney => {
     const r = (typeof x === "object" && x !== null ? x : {}) as Record<string, unknown>;
-    if (r.method !== "EMONEY") return parseMoneyInput(r, ["CASH", ...BANK_METHODS]);
+    if (r.method !== "EMONEY") return parseMoneyInput(r, ["CASH", ...BANK_METHODS], { cashAccount: true });
     const id = r.eMoneyId;
     if (typeof id !== "number" || !Number.isSafeInteger(id) || id < 1 || id > 2147483647)
       throw new SalesError("Pilih produk e-money.");
@@ -209,6 +209,7 @@ export async function postSalesInvoice(
         bankId: x.bankId,
         eMoneyId: x.eMoneyId,
         reference: x.reference,
+        cashAccountId: x.cashAccountId ?? null,
         customerId: doc.customerId,
         branchId: branch.id,
         userId,
@@ -221,14 +222,16 @@ export async function postSalesInvoice(
     (await mappedAccounts(tx, branch.id, [key]))[key];
   if (deposit.gt(0)) journal.push({ accountId: await account("SO_DP"), debit: deposit });
   if (debt.gt(0)) journal.push({ accountId: await account("JUAL_KREDIT"), debit: debt });
-  if (priced.otherCost.gt(0)) journal.push({ accountId: await account("JUAL_BIAYA"), credit: priced.otherCost });
+  // biaya lain dan biaya ditanggung toko memakai akun biaya pilihan faktur; kosong = JUAL_BIAYA
+  const costAccount = async () => doc.otherCostAccountId ?? (await account("JUAL_BIAYA"));
+  if (priced.otherCost.gt(0)) journal.push({ accountId: await costAccount(), credit: priced.otherCost });
   // biaya yang ditanggung toko: tidak masuk total, mengurangi pendapatan biaya dan diambil dari akun BIAYA_POTONG (seperti di iPOS)
   if (doc.storeCost.gt(0))
     journal.push(
-      { accountId: await account("JUAL_BIAYA"), debit: doc.storeCost },
-      { accountId: await account("BIAYA_POTONG"), credit: doc.storeCost },
+      { accountId: await costAccount(), debit: doc.storeCost },
+      { accountId: doc.otherCostFromId ?? (await account("BIAYA_POTONG")), credit: doc.storeCost },
     );
-  journal.push(...(await saleJournalLines(tx, branch.id, "JUAL", priced, goods)));
+  journal.push(...(await saleJournalLines(tx, branch.id, "JUAL", priced, goods, doc)));
   await postJournal(tx, {
     branch,
     date,
@@ -283,6 +286,7 @@ export async function voidSalesInvoice(tx: Tx, ctx: SalesCtx, id: number, reason
         bankId: x.bankId,
         eMoneyId: x.eMoneyId,
         reference: x.reference,
+        cashAccountId: x.cashAccountId,
         customerId: x.customerId,
         branchId: branch.id,
         userId,
