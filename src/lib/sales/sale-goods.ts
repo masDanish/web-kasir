@@ -1,6 +1,7 @@
 // Bagian yang sama antara nota kasir dan faktur penjualan: barang keluar (termasuk isi rakitan), akun penerima uang, dan jurnal penjualan.
 import { Prisma, type PayMethod } from "../../generated/prisma/client";
-import { explodeAssembly, type Parts } from "../catalog/assembly";
+import { explodeAssembly } from "../catalog/assembly";
+import { loadAssemblyParts } from "../catalog/assembly-parts";
 import { mappedAccounts, type BranchRef, type JournalLineInput } from "../accounting/journal";
 import { PosError, type PricedCart } from "../pos/pos-pricing";
 import { allocate } from "../catalog/pricing";
@@ -15,28 +16,9 @@ type Tx = Prisma.TransactionClient;
 
 export type Leaf = { line: number; itemId: number; qty: Dec; stocked: boolean; serials?: string[] };
 
-/** Susunan rakitan yang dibutuhkan, dimuat bertingkat. */
-async function loadParts(tx: Tx, rootIds: number[]): Promise<Parts> {
-  const parts: Parts = new Map();
-  let next = [...new Set(rootIds)];
-  while (next.length > 0) {
-    const rows = await tx.assemblyPart.findMany({
-      where: { assemblyId: { in: next } },
-      orderBy: { componentId: "asc" },
-    });
-    for (const id of next)
-      parts.set(
-        id,
-        rows.filter((r) => r.assemblyId === id).map((r) => ({ componentId: r.componentId, qty: r.qty.toString() })),
-      );
-    next = [...new Set(rows.map((r) => r.componentId))].filter((id) => !parts.has(id));
-  }
-  return parts;
-}
-
 /** Barang yang benar-benar keluar untuk tiap baris (rakitan diurai menjadi komponennya). */
 export async function stockNeeds(tx: Tx, cart: Pick<PricedCart, "lines">): Promise<Leaf[]> {
-  const parts = await loadParts(
+  const parts = await loadAssemblyParts(
     tx,
     cart.lines.filter((l) => l.type === "ASSEMBLY").map((l) => l.itemId),
   );

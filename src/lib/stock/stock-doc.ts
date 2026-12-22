@@ -7,6 +7,8 @@ import { advisoryLock } from "../core/lock";
 import { nextNumber } from "../core/numbering";
 import { localDate } from "../core/dates";
 import { documentDate, readMoney } from "../purchase/purchase";
+import { explodeAssembly } from "../catalog/assembly";
+import { loadAssemblyParts } from "../catalog/assembly-parts";
 import { readSerials } from "./serial";
 import { lockStock, postStockIn, postStockOut, StockError } from "./stock";
 import { itemAccounts } from "./stock-journal";
@@ -122,10 +124,23 @@ export function parseStockDraft(raw: unknown, type: FormType): StockDraftInput {
   };
 }
 
-export type StockLoaded = { itemId: number; code: string; conversion: Dec; baseQty: Dec; unitCost: Dec; value: Dec }; // unitCost per satuan dasar; value = nilai barang masuk
+// unitCost per satuan dasar; value = nilai barang masuk; assembly = barang rakitan (hanya item keluar)
+export type StockLoaded = {
+  itemId: number;
+  code: string;
+  conversion: Dec;
+  baseQty: Dec;
+  unitCost: Dec;
+  value: Dec;
+  assembly: boolean;
+};
 
 /** Muat item, tolak yang tidak bisa punya stok, dan ubah jumlah ke satuan dasar. Hasil searah dengan lines. */
-export async function loadStockLines(db: Tx, lines: StockLineInput[]): Promise<StockLoaded[]> {
+export async function loadStockLines(
+  db: Tx,
+  lines: StockLineInput[],
+  opts: { assembly?: boolean } = {},
+): Promise<StockLoaded[]> {
   const units = await db.itemUnit.findMany({
     where: { id: { in: [...new Set(lines.map((l) => l.itemUnitId))] } },
     include: { item: true },
@@ -134,7 +149,7 @@ export async function loadStockLines(db: Tx, lines: StockLineInput[]): Promise<S
   return lines.map((l, i) => {
     const u = byId.get(l.itemUnitId);
     if (!u) throw new StockError(`Baris ${i + 1}: satuan item tidak ditemukan.`);
-    checkStockItem(u.item);
+    checkStockItem(u.item, opts.assembly);
     if (!u.item.useSerial && l.serials?.length) throw new StockError(`Item ${u.item.code} tidak memakai nomor seri.`);
     const baseQty = new D(l.qty).mul(u.conversion);
     if (!baseQty.eq(baseQty.toDecimalPlaces(4)))
@@ -147,12 +162,15 @@ export async function loadStockLines(db: Tx, lines: StockLineInput[]): Promise<S
       baseQty,
       unitCost,
       value: round2(baseQty.mul(unitCost)),
+      assembly: u.item.type === "ASSEMBLY",
     };
   });
 }
 
-export function checkStockItem(item: { code: string; active: boolean; type: string }): void {
+/** Item yang boleh ada di dokumen stok. Rakitan hanya di item keluar (Data Rakitan iPOS): yang keluar komponennya. */
+export function checkStockItem(item: { code: string; active: boolean; type: string }, assembly = false): void {
   if (!item.active) throw new StockError(`Item ${item.code} nonaktif.`);
+  if (item.type === "ASSEMBLY" && assembly) return;
   if (item.type !== "GOODS") throw new StockError(`Item ${item.code} bukan barang, tidak memiliki stok.`);
 }
 
@@ -219,7 +237,7 @@ export async function saveStockDraft(
   if (type === "TRANSFER") await targetWarehouse(tx, input.warehouseId, input.toWarehouseId!);
   const counterAccountId = input.counterAccountId ?? null;
   if (counterAccountId !== null) await checkCounter(tx, ctx.branch.id, counterAccountId);
-  const loaded = await loadStockLines(tx, input.lines);
+  const loaded = await loadStockLines(tx, input.lines, { assembly: type === "ITEM_OUT" });
   const lines = input.lines.map((l, i) => ({
     itemId: loaded[i].itemId,
     itemUnitId: l.itemUnitId,
@@ -274,16 +292,28 @@ export async function settleStockDraft(
   ctx: StockCtx,
   doc: StockDoc,
   warehouseIds: number[],
+  opts: { assembly?: boolean } = {},
 ): Promise<{ date: Date; lines: (StockLoaded & { lineId: number; serials: string[] })[] }> {
   if (doc.lines.length === 0) throw new StockError("Dokumen belum punya barang.");
+  // rakitan: komponennya yang keluar, jadi komponen ikut dikunci
+  const parts = opts.assembly
+    ? await loadAssemblyParts(
+        tx,
+        doc.lines.map((l) => l.itemId),
+      )
+    : new Map();
+  const itemIds = [
+    ...new Set([...doc.lines.map((l) => l.itemId), ...[...parts.values()].flat().map((c) => c.componentId)]),
+  ];
   await lockStock(
     tx,
-    doc.lines.flatMap((l) => warehouseIds.map((warehouseId) => ({ itemId: l.itemId, warehouseId }))),
+    itemIds.flatMap((itemId) => warehouseIds.map((warehouseId) => ({ itemId, warehouseId }))),
   );
   const date = documentDate(localDate(doc.date, ctx.branch.timezone), ctx.branch.timezone);
   const loaded = await loadStockLines(
     tx,
     doc.lines.map((l) => ({ itemUnitId: l.itemUnitId, qty: l.qty.toString(), cost: l.cost.toFixed(2) })),
+    opts,
   );
   for (const [i, l] of doc.lines.entries()) {
     if (!l.conversion.eq(loaded[i].conversion))
@@ -352,10 +382,61 @@ export async function postItemIn(tx: Tx, ctx: StockCtx, id: number): Promise<{ n
 }
 
 /** Posting item keluar dengan biaya FIFO. Dr akun Item keluar, Kr Persediaan. Stok tidak boleh menjadi minus. */
+type IssueLine = { itemId: number; code: string; baseQty: Dec; lineId: number; serials: string[] };
+
+/**
+ * Barang yang benar-benar keluar: baris rakitan diurai menjadi komponennya (bertingkat), seperti penjualan rakitan.
+ * Komponen jasa dan non inventory tidak punya stok, jadi dilewati. Komponen bernomor seri ditolak: nomornya tidak bisa
+ * dipilih dari baris rakitan [perlu dicek di iPOS].
+ */
+export async function issueLines(
+  tx: Tx,
+  lines: (StockLoaded & { lineId: number; serials: string[] })[],
+): Promise<IssueLine[]> {
+  const roots = lines.filter((l) => l.assembly);
+  if (roots.length === 0) return lines;
+  const parts = await loadAssemblyParts(
+    tx,
+    roots.map((l) => l.itemId),
+  );
+  const raw = lines.flatMap((l): { itemId: number; qty: Dec; lineId: number; serials: string[]; root?: string }[] => {
+    if (!l.assembly) return [{ itemId: l.itemId, qty: l.baseQty, lineId: l.lineId, serials: l.serials }];
+    if ((parts.get(l.itemId) ?? []).length === 0) throw new StockError(`Rakitan ${l.code} belum punya komponen.`);
+    return [...explodeAssembly(parts, l.itemId, l.baseQty.toString())].map(([itemId, qty]) => ({
+      itemId,
+      qty,
+      lineId: l.lineId,
+      serials: [],
+      root: l.code,
+    }));
+  });
+  const items = new Map(
+    (
+      await tx.item.findMany({
+        where: { id: { in: [...new Set(raw.map((r) => r.itemId))] } },
+        select: { id: true, code: true, type: true, useSerial: true, active: true },
+      })
+    ).map((i) => [i.id, i]),
+  );
+  return raw.flatMap((r) => {
+    const item = items.get(r.itemId)!;
+    if (!r.root) return [{ itemId: r.itemId, code: item.code, baseQty: r.qty, lineId: r.lineId, serials: r.serials }];
+    if (item.type === "ASSEMBLY") throw new StockError(`Rakitan ${item.code} belum punya komponen.`);
+    if (item.type !== "GOODS") return [];
+    if (item.useSerial)
+      throw new StockError(
+        `Komponen ${item.code} di rakitan ${r.root} memakai nomor seri. Keluarkan komponennya sendiri.`,
+      );
+    const baseQty = r.qty.toDecimalPlaces(4, D.ROUND_HALF_UP);
+    return [{ itemId: r.itemId, code: item.code, baseQty, lineId: r.lineId, serials: [] }];
+  });
+}
+
 export async function postItemOut(tx: Tx, ctx: StockCtx, id: number): Promise<{ number: string }> {
   const doc = await lockStockDraft(tx, ctx, "ITEM_OUT", id);
   const { id: warehouseId } = await ownWarehouse(tx, ctx.branch.id, doc.fromWarehouseId!);
-  const { date, lines } = await settleStockDraft(tx, ctx, doc, [warehouseId]);
+  const { date, lines: docLines } = await settleStockDraft(tx, ctx, doc, [warehouseId], { assembly: true });
+  const lines = await issueLines(tx, docLines);
   await requireStock(tx, warehouseId, lines);
   const ref = { branch: ctx.branch, refType: "ITEM_OUT", refNo: doc.number, date };
   const r = await postStockOut(tx, {
@@ -404,9 +485,18 @@ export async function voidStockDoc(
     );
   await assertVoidable(tx, ctx.branch, doc.date);
   const warehouseId = (doc.toWarehouseId ?? doc.fromWarehouseId)!;
+  // item keluar rakitan menggerakkan komponennya, jadi yang dikunci adalah barang yang benar-benar bergerak
+  const moved = await tx.stockMovement.findMany({
+    where: { refType: type, refNo: doc.number },
+    select: { itemId: true },
+    distinct: ["itemId"],
+  });
   await lockStock(
     tx,
-    doc.lines.map((l) => ({ itemId: l.itemId, warehouseId })),
+    [...new Set([...doc.lines.map((l) => l.itemId), ...moved.map((m) => m.itemId)])].map((itemId) => ({
+      itemId,
+      warehouseId,
+    })),
   );
   const date = new Date(); // setelah kunci, lihat settleStockDraft
   const ref = { branch: ctx.branch, refType: type, refNo: doc.number, date };

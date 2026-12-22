@@ -218,6 +218,47 @@ async function ujiMasukKeluar({ A, B, barang }: Data) {
     "bukan barang",
   );
 
+  // item keluar barang rakitan (Data Rakitan iPOS): yang keluar komponennya, komponen jasa dilewati
+  const rakitan = await prisma.item.create({
+    data: {
+      code: `${P}-R`,
+      name: "Rakitan",
+      type: "ASSEMBLY",
+      units: {
+        create: { unitId: (await prisma.itemUnit.findUniqueOrThrow({ where: { id: a.pcs } })).unitId, conversion: "1" },
+      },
+    },
+    include: { units: true },
+  });
+  await prisma.assemblyPart.createMany({
+    data: [
+      { assemblyId: rakitan.id, componentId: a.id, qty: "2" },
+      { assemblyId: rakitan.id, componentId: jasa.id, qty: "1" },
+    ],
+  });
+  await tolak(
+    "rakitan tidak bisa masuk",
+    () => simpan(ctx, "ITEM_IN", g1, [[rakitan.units[0].id, "1", "1"]]),
+    "bukan barang",
+  );
+  const aSebelum = await stok(a.id, g1);
+  const kr = await simpan(ctx, "ITEM_OUT", g1, [[rakitan.units[0].id, "3"]]);
+  await tx((t) => postItemOut(t, ctx, kr.id));
+  cek("rakitan keluar: komponen berkurang 3 x 2", await stok(a.id, g1), String(Number(aSebelum) - 6));
+  cek("rakitan sendiri tidak punya stok", await stok(rakitan.id, g1), 0);
+  cek("persediaan = nilai stok setelah rakitan keluar", await saldo(cab, akun.ITEM_PERS), await nilaiStok(cab));
+  await tolak(
+    "rakitan melebihi stok komponen",
+    async () => {
+      const x = await simpan(ctx, "ITEM_OUT", g1, [[rakitan.units[0].id, "99999"]]);
+      await tx((t) => postItemOut(t, ctx, x.id));
+    },
+    "stok di gudang tidak cukup",
+  );
+  await tx((t) => voidStockDoc(t, ctx, "ITEM_OUT", kr.id, "uji rakitan"));
+  cek("batal rakitan: komponen kembali", await stok(a.id, g1), aSebelum);
+  cek("persediaan = nilai stok setelah batal rakitan", await saldo(cab, akun.ITEM_PERS), await nilaiStok(cab));
+
   // konversi berubah setelah draf disimpan: posting memakai yang berlaku, dokumen menyimpan salinannya
   const m3 = await simpan(ctx, "ITEM_IN", g2, [[barang[2].dus, "1", "7000"]]);
   await prisma.itemUnit.update({ where: { id: barang[2].dus }, data: { conversion: "10" } });

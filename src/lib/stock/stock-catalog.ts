@@ -3,6 +3,8 @@ import { createHash } from "node:crypto";
 import { Prisma } from "../../generated/prisma/client";
 import { searchItems } from "../catalog/item-search";
 import { prisma } from "../core/prisma";
+import { explodeAssembly } from "../catalog/assembly";
+import { loadAssemblyParts } from "../catalog/assembly-parts";
 import { loadStockLines, type FormType, type StockDoc, type StockLineInput } from "./stock-doc";
 
 const D = Prisma.Decimal;
@@ -23,7 +25,13 @@ export type StockItem = {
 };
 
 /** Item untuk formulir persediaan, urut sesuai itemIds. */
-export async function stockItems(db: Tx, itemIds: number[], warehouseId: number | null = null): Promise<StockItem[]> {
+/** `assembly`: barang rakitan boleh dipilih (item keluar mengeluarkan komponennya). */
+export async function stockItems(
+  db: Tx,
+  itemIds: number[],
+  warehouseId: number | null = null,
+  assembly = false,
+): Promise<StockItem[]> {
   const items = await db.item.findMany({
     where: { id: { in: itemIds } },
     include: {
@@ -39,15 +47,17 @@ export async function stockItems(db: Tx, itemIds: number[], warehouseId: number 
     const base = i.units.find((u) => u.conversion.eq(1)) ?? i.units[0];
     const blocked = !i.active
       ? "nonaktif"
-      : i.type !== "GOODS"
+      : i.type !== "GOODS" && !(assembly && i.type === "ASSEMBLY")
         ? "bukan barang, tidak punya stok"
         : !base
           ? "belum punya satuan"
           : null;
     const stock =
-      warehouseId === null
-        ? ""
-        : ` · stok ${Number(i.balances[0]?.qty ?? 0).toLocaleString("id-ID", { maximumFractionDigits: 4 })} ${base?.unit.name ?? ""}`;
+      i.type === "ASSEMBLY"
+        ? " · rakitan, yang keluar komponennya"
+        : warehouseId === null
+          ? ""
+          : ` · stok ${Number(i.balances[0]?.qty ?? 0).toLocaleString("id-ID", { maximumFractionDigits: 4 })} ${base?.unit.name ?? ""}`;
     return [
       {
         itemId: i.id,
@@ -71,7 +81,7 @@ export async function stockItems(db: Tx, itemIds: number[], warehouseId: number 
   });
 }
 
-export async function stockSearch(q: string, warehouseId: number | null): Promise<StockItem[]> {
+export async function stockSearch(q: string, warehouseId: number | null, assembly = false): Promise<StockItem[]> {
   const hits = await searchItems(q, { limit: 20 });
   const byId = new Map(hits.map((h) => [h.itemId, h]));
   return (
@@ -79,6 +89,7 @@ export async function stockSearch(q: string, warehouseId: number | null): Promis
       prisma,
       hits.map((h) => h.itemId),
       warehouseId,
+      assembly,
     )
   ).map((i) => {
     const h = byId.get(i.itemId)!;
@@ -98,19 +109,45 @@ export async function quoteStock(
   warehouseId: number,
   input: StockLineInput[],
 ): Promise<StockQuote> {
-  const lines = await loadStockLines(db, input);
+  const lines = await loadStockLines(db, input, { assembly: type === "ITEM_OUT" });
+  // rakitan: komponen per satu satuan dasar rakitan
+  const parts = await loadAssemblyParts(
+    db,
+    lines.filter((l) => l.assembly).map((l) => l.itemId),
+  );
+  const recipe = new Map(lines.filter((l) => l.assembly).map((l) => [l.itemId, explodeAssembly(parts, l.itemId, "1")]));
+  const ids = [...lines.map((l) => l.itemId), ...[...recipe.values()].flatMap((m) => [...m.keys()])];
   const have = new Map(
-    (await db.stockBalance.findMany({ where: { warehouseId, itemId: { in: lines.map((l) => l.itemId) } } })).map(
-      (b) => [b.itemId, b.qty],
-    ),
+    (await db.stockBalance.findMany({ where: { warehouseId, itemId: { in: ids } } })).map((b) => [b.itemId, b.qty]),
+  );
+  const stocked = new Set(
+    (await db.item.findMany({ where: { id: { in: ids }, type: "GOODS" }, select: { id: true } })).map((i) => i.id),
   );
   const used = new Map<number, Prisma.Decimal>();
+  const take = (itemId: number, qty: Prisma.Decimal) => {
+    const sum = (used.get(itemId) ?? new D(0)).add(qty);
+    used.set(itemId, sum);
+    return sum.gt(have.get(itemId) ?? new D(0));
+  };
   return {
     lines: lines.map((l) => {
-      const stock = have.get(l.itemId) ?? new D(0);
-      const sum = (used.get(l.itemId) ?? new D(0)).add(l.baseQty);
-      used.set(l.itemId, sum);
-      return { value: l.value.toFixed(2), stock: stock.toString(), short: type !== "ITEM_IN" && sum.gt(stock) };
+      if (!l.assembly) {
+        const short = take(l.itemId, l.baseQty);
+        return {
+          value: l.value.toFixed(2),
+          stock: (have.get(l.itemId) ?? new D(0)).toString(),
+          short: type !== "ITEM_IN" && short,
+        };
+      }
+      // stok rakitan = berapa yang bisa dibuat dari komponen yang ada
+      const per = [...recipe.get(l.itemId)!].filter(([id, q]) => stocked.has(id) && q.gt(0));
+      const can = per.reduce(
+        (min, [id, q]) => D.min(min, (have.get(id) ?? new D(0)).div(q).toDecimalPlaces(4, D.ROUND_DOWN)),
+        new D(per.length === 0 ? 0 : Number.MAX_SAFE_INTEGER),
+      );
+      let short = per.length === 0;
+      for (const [id, q] of per) short = take(id, q.mul(l.baseQty)) || short;
+      return { value: l.value.toFixed(2), stock: D.max(can, 0).toString(), short };
     }),
     total: lines.reduce((s, l) => s.add(l.value), new D(0)).toFixed(2),
   };

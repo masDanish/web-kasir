@@ -64,6 +64,7 @@ export async function bersihkan(P: string) {
   await prisma.stockBalance.deleteMany({ where: { item } });
   await prisma.itemPrice.deleteMany({ where: { itemUnit: { item } } });
   await prisma.itemUnit.deleteMany({ where: { item } });
+  await prisma.assemblyPart.deleteMany({ where: { OR: [{ assembly: item }, { component: item }] } });
   await prisma.item.deleteMany({ where: item });
   await prisma.unit.deleteMany({ where: { name: { startsWith: P } } });
   await prisma.category.deleteMany({ where: { name: { startsWith: P } } });

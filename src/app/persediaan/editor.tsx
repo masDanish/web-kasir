@@ -306,7 +306,7 @@ export function StockEditor({
       <section className="ipos-card">
         <div className="ipos-card-body flex flex-col gap-4">
           <ItemSearch<StockItem>
-            endpoint={`/api/persediaan/item?gudang=${doc.warehouseId}`}
+            endpoint={`/api/persediaan/item?gudang=${doc.warehouseId}${type === "ITEM_OUT" ? "&rakitan=1" : ""}`}
             inputRef={searchRef}
             onPick={add}
           />

@@ -546,7 +546,10 @@ export async function DocEdit({ type, params }: { type: FormType; params: Params
   if (d.status !== "DRAFT") redirect(`${KINDS[type].path}/${id}`);
   const warehouseId = (type === "ITEM_IN" ? d.toWarehouseId : d.fromWarehouseId) ?? 0;
   const items = new Map(
-    (await stockItems(prisma, [...new Set(d.lines.map((l) => l.itemId))])).map((i) => [i.itemId, i]),
+    (await stockItems(prisma, [...new Set(d.lines.map((l) => l.itemId))], null, type === "ITEM_OUT")).map((i) => [
+      i.itemId,
+      i,
+    ]),
   );
   return (
     <StockEditor
