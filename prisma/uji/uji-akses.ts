@@ -553,7 +553,18 @@ async function main() {
       await kirim("/gudang/tambah", { code: "UJIHG", name: "Gudang HTTP", fax: "021-1" });
       if ((await prisma.warehouse.findUnique({ where: { code: "UJIHG" } }))?.fax !== "021-1")
         salah.push("gudang: fax tidak tersimpan");
-      const umum = { appName: "Uji", pageSize: "20", dueDaysPurchase: "45", stockCheck: "BLOCK", remindDays: "3" };
+      // isian lengkap seperti formulir sungguhan, termasuk pajak bawaan pembelian dan penjualan
+      const umum = {
+        appName: "Uji",
+        pageSize: "20",
+        dueDaysPurchase: "45",
+        stockCheck: "BLOCK",
+        remindDays: "3",
+        purchaseTaxMode: "NONE",
+        purchaseTaxRate: "11",
+        salesTaxMode: "POS",
+        salesTaxRate: "11",
+      };
       const r2 = await kirim("/pengaturan/umum", { ...umum, dueDaysSale: "9999" }, "saveGeneral");
       if (!r2.isi.includes("Jatuh tempo bawaan 0 sampai")) salah.push("jatuh tempo 9999 tidak ditolak");
       await kirim("/pengaturan/umum", { ...umum, dueDaysSale: "21" }, "saveGeneral");

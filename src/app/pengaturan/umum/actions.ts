@@ -46,8 +46,9 @@ export async function saveGeneral(_prev: Result, form: FormData): Promise<Result
     .trim()
     .replace(",", ".");
   if (!isTaxRate(purchaseTaxRate)) return { ok: false, message: "Tarif pajak pembelian 0 sampai 100. Contoh: 11" };
-  const salesTaxMode =
-    form.get("salesTaxMode") === "POS" ? "POS" : TAX_MODES.find((m) => m.value === form.get("salesTaxMode"))?.value;
+  // isian penjualan (2026-12-22) yang tidak dikirim, misalnya dari formulir lama yang masih terbuka, memakai bawaannya
+  const rawSalesTax = form.get("salesTaxMode") ?? "POS";
+  const salesTaxMode = rawSalesTax === "POS" ? "POS" : TAX_MODES.find((m) => m.value === rawSalesTax)?.value;
   if (!salesTaxMode) return { ok: false, message: "Pilih pajak bawaan penjualan." };
   const salesTaxRate = String(form.get("salesTaxRate") || "11")
     .trim()
@@ -55,7 +56,7 @@ export async function saveGeneral(_prev: Result, form: FormData): Promise<Result
   if (!isTaxRate(salesTaxRate)) return { ok: false, message: "Tarif pajak penjualan 0 sampai 100. Contoh: 11" };
   const priceModes = {} as Record<PriceMenu, PriceMode>;
   for (const { value: menu, label } of PRICE_MENUS) {
-    const mode = PRICE_MODES.find((m) => m.value === form.get(`priceMode_${menu}`))?.value;
+    const mode = PRICE_MODES.find((m) => m.value === (form.get(`priceMode_${menu}`) ?? "BY_UNIT"))?.value;
     if (!mode) return { ok: false, message: `Pilih cara ${label.toLowerCase()}.` };
     priceModes[menu] = mode;
   }
