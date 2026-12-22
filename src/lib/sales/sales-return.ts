@@ -15,7 +15,16 @@ import {
 import { advisoryLock } from "../core/lock";
 import { nextNumber } from "../core/numbering";
 import { allocate, computeTotals, splitTotals, toBaseQty } from "../catalog/pricing";
-import { lockDocument, moneyAccount, readKey, type MoneyInput } from "../purchase/purchase";
+import {
+  checkDocAccounts,
+  lockDocument,
+  moneyAccount,
+  NO_ACCOUNTS,
+  readAccounts,
+  readKey,
+  type DocAccounts,
+  type MoneyInput,
+} from "../purchase/purchase";
 import { parseReturnLines, readOffsets, type Offset } from "../purchase/purchase-return";
 import {
   expiryOf,
@@ -95,6 +104,8 @@ export type SoldDoc = {
   customerId: number | null;
   warehouseId: number;
   taxRate: Dec;
+  taxAccountId: number | null; // akun pilihan faktur asal; retur membalik ke akun yang sama
+  discountAccountId: number | null;
   debt: Dec;
   returnedTax: Dec;
   returnedGoods: Dec;
@@ -152,6 +163,8 @@ export async function loadSold(db: Tx, branchId: number, id: number): Promise<So
     customerId: doc.customerId,
     warehouseId: doc.warehouseId!,
     taxRate: doc.taxRate,
+    taxAccountId: doc.taxAccountId,
+    discountAccountId: doc.discountAccountId,
     points: await loadSalePoints(db, id),
     debt,
     returnedTax: sum(prior.map((p) => p.tax)),
@@ -320,6 +333,9 @@ type Ready = {
   tax: Dec;
   taxRate: Dec;
   total: Dec;
+  otherCost: Dec; // hanya retur tanpa faktur; masuk total kecuali accounts.otherCostSeparate
+  accounts: DocAccounts; // akun pajak dan biaya lain pilihan; kosong = Setting Perkiraan
+  discountAccountId: number | null; // akun potongan nota faktur asal
   offsets: { documentId: number; amount: Dec }[];
   points: { value: Dec; back: number; revoked: number };
   commissions: Dec[]; // searah source.sales
@@ -453,6 +469,9 @@ export async function postSalesReturn(
       tax: q.tax,
       taxRate: sold.taxRate,
       total: q.total,
+      otherCost: zero,
+      accounts: { ...NO_ACCOUNTS, taxAccountId: sold.taxAccountId },
+      discountAccountId: sold.discountAccountId,
       offsets,
       points: { value: q.pointValue, back: q.pointsBack, revoked: q.pointsRevoked },
       commissions: q.commissions,
@@ -473,15 +492,26 @@ export async function postSalesReturn(
   );
 }
 
-export type FreeSalesReturnInput = { clientKey: string; draft: SalesDraftInput; offsets: Offset[] };
+export type FreeSalesReturnInput = {
+  clientKey: string;
+  draft: SalesDraftInput;
+  offsets: Offset[];
+  accounts: DocAccounts; // seperti retur beli tanpa faktur: akun pajak, biaya lain, dan kas pembayar biaya
+};
 export function parseFreeSalesReturn(raw: unknown): FreeSalesReturnInput {
   const r = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
-  const draft = parseSalesDraft(raw);
-  if (!new D(draft.otherCost).isZero()) throw new SalesError("Retur tidak memakai biaya lain.");
+  const draft = parseSalesDraft({ ...r, accounts: undefined });
+  const read = readAccounts(r.accounts);
+  // tanpa biaya lain, pilihan "dibayar terpisah" tidak berarti apa-apa
+  const accounts = new D(draft.otherCost).isZero()
+    ? { ...read, otherCostSeparate: false, otherCostFromId: null }
+    : read;
   return {
     clientKey: readKey(r.clientKey),
+    // retur tanpa faktur tidak memakai sales (keputusan pemilik 2026-12-22)
     draft: { ...draft, sales: [], lines: draft.lines.map((l) => ({ ...l, sourceLineId: null })) },
     offsets: readOffsets(r.offsets),
+    accounts,
   };
 }
 
@@ -512,7 +542,13 @@ export async function postFreeSalesReturn(
     select: { id: true },
   });
   if (!warehouse) throw new SalesError("Gudang tidak ditemukan atau bukan milik cabang ini.");
-  const priced = await priceSale(tx, draft, {
+  const { accounts } = input;
+  if (accounts.otherCostSeparate && accounts.otherCostFromId === null)
+    throw new SalesError("Pilih akun kas yang membayar biaya lain.");
+  await checkDocAccounts(tx, branch.id, accounts);
+  // biaya yang dibayar terpisah tidak masuk total retur, jadi dihitung tanpa biaya lain
+  const otherCost = new D(draft.otherCost);
+  const priced = await priceSale(tx, accounts.otherCostSeparate ? { ...draft, otherCost: "0" } : draft, {
     timezone: branch.timezone,
     at: new Date(),
     canPrice: ctx.canPrice,
@@ -536,6 +572,9 @@ export async function postFreeSalesReturn(
       tax: priced.tax,
       taxRate: new D(draft.taxRate),
       total: priced.total,
+      otherCost,
+      accounts,
+      discountAccountId: null,
       offsets: await checkOffsets(tx, ctx, draft.customerId, input.offsets),
       points: { value: zero, back: 0, revoked: 0 },
       commissions: [],
@@ -596,6 +635,12 @@ async function writeReturn(tx: Tx, ctx: Ctx, r: Ready, refund: MoneyInput | null
       subtotal: r.subtotal,
       tax: r.tax,
       total: r.total,
+      otherCost: r.otherCost,
+      otherCostSeparate: r.accounts.otherCostSeparate,
+      otherCostFromId: r.accounts.otherCostFromId,
+      otherCostAccountId: r.accounts.otherCostAccountId,
+      taxAccountId: r.accounts.taxAccountId,
+      discountAccountId: r.discountAccountId,
       taxMode: r.tax.isZero() ? "NONE" : "EXCLUDE",
       taxRate: r.tax.isZero() ? zero : r.taxRate,
       sales: {
@@ -662,6 +707,7 @@ async function writeReturn(tx: Tx, ctx: Ctx, r: Ready, refund: MoneyInput | null
         amount: given,
         bankId: refund.bankId,
         reference: refund.reference,
+        cashAccountId: refund.cashAccountId ?? null,
         customerId: r.customerId,
         branchId: branch.id,
         userId,
@@ -703,7 +749,12 @@ async function writeReturn(tx: Tx, ctx: Ctx, r: Ready, refund: MoneyInput | null
     journal.push({ accountId: receivable, credit: offset });
   }
   if (refund) journal.push({ accountId: await moneyAccount(tx, refund, () => account("RJ_TUNAI")), credit: given });
-  if (r.tax.gt(0)) journal.push({ accountId: await account("RJ_PAJAK"), debit: r.tax });
+  if (r.tax.gt(0)) journal.push({ accountId: r.accounts.taxAccountId ?? (await account("RJ_PAJAK")), debit: r.tax });
+  // biaya lain retur tanpa faktur: ditambahkan ke total = toko mengganti biaya pelanggan; dibayar terpisah = keluar dari kas
+  if (r.otherCost.gt(0)) {
+    journal.push({ accountId: r.accounts.otherCostAccountId ?? (await account("JUAL_BIAYA")), debit: r.otherCost });
+    if (r.accounts.otherCostSeparate) journal.push({ accountId: r.accounts.otherCostFromId!, credit: r.otherCost });
+  }
   const revenue = await revenueAccounts(
     tx,
     branch.id,
@@ -712,13 +763,16 @@ async function writeReturn(tx: Tx, ctx: Ctx, r: Ready, refund: MoneyInput | null
   r.lines.forEach((l, i) => {
     if (!l.revenue.isZero()) journal.push({ accountId: revenue[i], debit: l.revenue });
   });
-  // bagian diskon nota dan potongan poin yang ikut dibalik
-  const discount = sum(r.lines.map((l) => l.revenue.sub(l.goods))).add(r.points.value);
-  if (!discount.isZero())
-    journal.push({
-      accountId: await account("RJ_POT"),
-      ...(discount.gt(0) ? { credit: discount } : { debit: discount.neg() }),
-    });
+  // bagian diskon nota dan potongan poin yang ikut dibalik; diskon nota ke akun potongan pilihan faktur asal
+  const notaDiscount = sum(r.lines.map((l) => l.revenue.sub(l.goods)));
+  const pushDiscount = (accountId: number, v: Dec) => {
+    if (!v.isZero()) journal.push({ accountId, ...(v.gt(0) ? { credit: v } : { debit: v.neg() }) });
+  };
+  if (r.discountAccountId !== null) {
+    pushDiscount(r.discountAccountId, notaDiscount);
+    if (!r.points.value.isZero()) pushDiscount(await account("RJ_POT"), r.points.value);
+  } else if (!notaDiscount.add(r.points.value).isZero())
+    pushDiscount(await account("RJ_POT"), notaDiscount.add(r.points.value));
   const accounts = await goodsAccounts(
     tx,
     branch.id,
@@ -817,6 +871,7 @@ export async function voidSalesReturn(tx: Tx, ctx: Ctx, id: number, reason: stri
         amount: x.amount,
         bankId: x.bankId,
         reference: x.reference,
+        cashAccountId: x.cashAccountId,
         customerId: x.customerId,
         branchId: branch.id,
         userId,

@@ -6,7 +6,8 @@ import { Skeleton } from "@/components/skeleton";
 import { can, requirePermission } from "@/lib/core/auth";
 import { localDate } from "@/lib/core/dates";
 import { prisma } from "@/lib/core/prisma";
-import { readPosSettings } from "@/lib/pos/pos-settings";
+import { purchaseAccountOptions } from "@/lib/purchase/account-options";
+import { salesTaxDefault } from "@/lib/sales/sales-tax";
 import { editorWarehouses } from "../../../pembelian/editor-data";
 import { FreeSalesReturnForm } from "./form";
 
@@ -18,7 +19,7 @@ async function Isi() {
     select: { id: true, name: true },
     orderBy: { name: "asc" },
   });
-  const tax = await readPosSettings(prisma, branch.id); // usulan awal sama dengan pajak kasir cabang ini, masih bisa diubah
+  const tax = await salesTaxDefault(branch.id); // Pajak bawaan penjualan di Pengaturan Umum, masih bisa diubah
   return (
     <div className="flex flex-col gap-5">
       <Link href="/penjualan/retur/baru" className="ipos-back-link">
@@ -32,7 +33,8 @@ async function Isi() {
           banks={banks}
           today={localDate(new Date(), branch.timezone)}
           canPrice={can(user.role.permissions, "hargajual.update")}
-          tax={{ mode: tax.taxMode, rate: tax.taxMode === "NONE" ? "" : tax.taxRate }}
+          tax={{ mode: tax.taxMode, rate: tax.taxRate }}
+          accounts={await purchaseAccountOptions(branch.id)}
         />
       )}
     </div>

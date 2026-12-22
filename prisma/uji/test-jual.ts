@@ -1373,6 +1373,25 @@ async function main() {
   await post(fr.id);
   cek("faktur potongan Rp", teks((await dok(fr.id)).lines[0]), "null 500.00 13500.00");
 
+  // retur membalik pajak dan potongan nota ke akun pilihan faktur asalnya
+  const fk = await draf(dua, {
+    x: {
+      discount: "10",
+      taxMode: "EXCLUDE",
+      taxRate: "10",
+      accounts: { discountAccountId: POT2, taxAccountId: PAJAK2 },
+    },
+    c: bos,
+  });
+  await post(fk.id);
+  const rjAwal = `RJ_POT ${await saldo("RJ_POT")} RJ_PAJAK ${await saldo("RJ_PAJAK")}`;
+  const rk = await retur(fk.id, [{ sourceLineId: (await dok(fk.id)).lines[0].id, qty: "1" }]);
+  cek(
+    "retur 1 dari 2: potongan 500 dan pajak 450 kembali ke akun pilihan",
+    `${rk.total} | ${await pilihan()} | RJ_POT ${await saldo("RJ_POT")} RJ_PAJAK ${await saldo("RJ_PAJAK")}`,
+    `4950 | KAS2 0 POT2 500 PAJAK2 -450 BIAYA2 0 | ${rjAwal}`,
+  );
+
   await bersihkan();
   console.log(gagal === 0 ? "\nSEMUA LULUS" : `\n${gagal} GAGAL`);
   process.exitCode = gagal === 0 ? 0 : 1;

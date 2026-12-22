@@ -102,7 +102,16 @@ async function main() {
     () => bebas({ ctx: { ...ctx, canPrice: false }, refund: tunai("6000") }),
     "tidak punya hak mengubah",
   );
-  await tolak("biaya lain", () => bebas({ isi: { otherCost: "1" } }), "biaya lain");
+  await tolak(
+    "biaya terpisah tanpa akun kas",
+    () => bebas({ refund: tunai("6000"), isi: { otherCost: "500", accounts: { otherCostSeparate: true } } }),
+    "Pilih akun kas",
+  );
+  await tolak(
+    "akun biaya berupa kas",
+    () => bebas({ refund: tunai("6500"), isi: { otherCost: "500", accounts: { otherCostAccountId: d.rekening } } }),
+    "kas atau bank",
+  );
   await tolak(
     "gudang cabang lain",
     () => bebas({ refund: tunai("6000"), isi: { warehouseId: d.B.gudang[0] } }),
@@ -157,6 +166,64 @@ async function main() {
     ),
     "RJ_TUNAI -999, RJ_PAJAK 99, ITEM_JUAL 900, ITEM_PERS 700, ITEM_HPP -700",
   );
+
+  console.log("-- biaya lain dan akun pilihan (ikut iPOS 2026-12-22)");
+  const PILIH = { REKENING: d.rekening, BEBAN: d.beban, JUAL_BIAYA: c.akun.JUAL_BIAYA, RJ_TUNAI: c.akun.RJ_TUNAI };
+  const bedaPilih = async (fn: () => Promise<unknown>) => {
+    const baca = () => Promise.all(Object.values(PILIH).map((a) => saldo(c.ctx.branch.id, a)));
+    const awal = await baca();
+    await fn();
+    const akhir = await baca();
+    return Object.keys(PILIH)
+      .flatMap((k, i) => {
+        const v = new Prisma.Decimal(akhir[i]).sub(awal[i]);
+        return v.isZero() ? [] : `${k} ${v}`;
+      })
+      .join(", ");
+  };
+  let rt = 0;
+  cek(
+    "biaya ditambahkan ke total: 6.000 + 500 kembali ke rekening pilihan",
+    await bedaPilih(async () => {
+      rt = (
+        await bebas({
+          isi: { otherCost: "500" },
+          refund: { ...tunai("6500"), cashAccountId: d.rekening },
+        })
+      ).id;
+    }),
+    "REKENING -6500, JUAL_BIAYA 500",
+  );
+  const rtDok = await prisma.document.findUniqueOrThrow({
+    where: { id: rt },
+    include: { allocations: { include: { payment: true } } },
+  });
+  cek(
+    "total dan akun kas uang kembali",
+    `${rtDok.total} ${rtDok.otherCost} ${rtDok.allocations[0].payment.cashAccountId === d.rekening}`,
+    "6500 500 true",
+  );
+  cek(
+    "batal: rekening kembali",
+    await bedaPilih(() => tx((t) => voidSalesReturn(t, ctx, rt, "uji"))),
+    "REKENING 6500, JUAL_BIAYA -500",
+  );
+  cek(
+    "biaya dibayar terpisah: tidak ikut total, beban dari rekening",
+    await bedaPilih(async () => {
+      const x = await bebas({
+        isi: {
+          otherCost: "500",
+          accounts: { otherCostSeparate: true, otherCostFromId: d.rekening, otherCostAccountId: d.beban },
+        },
+        refund: tunai("6000"),
+      });
+      rt = x.id;
+      cek("total retur tanpa biaya terpisah", x.total.toString(), "6000");
+    }),
+    "REKENING -500, BEBAN 500, RJ_TUNAI -6000",
+  );
+  await tx((t) => voidSalesReturn(t, ctx, rt, "uji"));
 
   console.log("-- dari faktur, kelebihannya memotong faktur lain");
   await beli(d, c, "10000");

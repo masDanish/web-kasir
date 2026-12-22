@@ -19,7 +19,7 @@ const refresh = () => revalidatePath("/", "layout");
 
 const refundOf = (raw: unknown) => {
   const refund = (typeof raw === "object" && raw !== null ? (raw as Record<string, unknown>).refund : null) ?? null;
-  return refund === null ? null : parseMoneyInput(refund);
+  return refund === null ? null : parseMoneyInput(refund, undefined, { cashAccount: true });
 };
 
 export async function saveRetur(raw: unknown): Promise<SaveResult> {

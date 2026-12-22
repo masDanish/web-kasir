@@ -12,6 +12,7 @@ import { first, readParams } from "@/lib/core/paging";
 import { prisma } from "@/lib/core/prisma";
 import { loadSold } from "@/lib/sales/sales-return";
 import { pageId } from "../../../pembelian/editor-data";
+import { purchaseAccountOptions } from "@/lib/purchase/account-options";
 import { ReturnForm } from "../../../pembelian/retur/return-form";
 import { saveRetur } from "../actions";
 
@@ -175,6 +176,7 @@ async function Isi({ searchParams }: { searchParams: SP }) {
           warehouses={doc.warehouse ? [doc.warehouse] : []}
           warehouseId={sold.warehouseId}
           banks={banks}
+          cashAccounts={(await purchaseAccountOptions(branch.id)).cash}
           bills={bills
             .filter((b) => b.id !== id)
             .map((b) => ({

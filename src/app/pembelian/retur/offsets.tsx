@@ -119,7 +119,7 @@ export function RefundFields({
   banks: { id: number; name: string }[];
   value: RefundBy;
   onChange: (v: RefundBy) => void;
-  cashAccounts?: { id: number; name: string }[]; // retur beli: uang tunai boleh masuk ke akun kas pilihan
+  cashAccounts?: { id: number; name: string }[]; // uang tunai boleh lewat akun kas pilihan
 }) {
   return (
     <div className="ipos-form-grid">

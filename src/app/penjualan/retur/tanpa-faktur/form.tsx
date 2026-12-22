@@ -10,6 +10,8 @@ import type { PosItem, PosUnit } from "@/lib/pos/pos-catalog";
 import { isDiscount } from "../../../kasir/cart-store";
 import { senView, toSen } from "../../../kasir/money";
 import { Picker } from "../../../kasir/picker";
+import type { AccountOption } from "@/lib/purchase/account-options";
+import { AccountSelect } from "../../../pembelian/editor";
 import { readPrice, readQty, rupiah } from "../../../pembelian/input";
 import { ItemSearch } from "../../../pembelian/item-search";
 import {
@@ -51,12 +53,14 @@ export function FreeSalesReturnForm({
   today,
   canPrice,
   tax,
+  accounts,
 }: {
   warehouses: Option[];
   banks: Option[];
   today: string;
   canPrice: boolean; // hak hargajual.update; server memeriksanya lagi saat disimpan
   tax: { mode: TaxMode; rate: string };
+  accounts: { cash: AccountOption[]; other: AccountOption[] }; // pilihan akun pajak, biaya lain, dan kas
 }) {
   const uid = useId();
   const router = useRouter();
@@ -68,6 +72,11 @@ export function FreeSalesReturnForm({
     discount: "",
     taxMode: tax.mode,
     taxRate: tax.rate,
+    otherCost: "",
+    otherCostSeparate: false, // dibayar terpisah dari kas, tidak ikut total retur
+    otherCostFromId: null as number | null,
+    otherCostAccountId: null as number | null, // kosong = akun Biaya lain penjualan di Setting Perkiraan
+    taxAccountId: null as number | null,
   });
   const [rows, setRows] = useState<Row[]>([]);
   const [bills, setBills] = useState<{ customerId: number; rows: Bill[] } | null>(null);
@@ -147,6 +156,9 @@ export function FreeSalesReturnForm({
       if (!isDiscount(r.discount.replace(/\s/g, ""))) return `Baris ${i + 1}: diskon belum benar. Contoh: 10+5`;
     }
     if (!isDiscount(doc.discount.replace(/\s/g, ""))) return "Diskon nota belum benar. Contoh: 10+5";
+    if (readPrice(doc.otherCost) === null) return "Biaya lain belum benar. Contoh: 15000";
+    if (doc.otherCostSeparate && Number(readPrice(doc.otherCost) || 0) > 0 && doc.otherCostFromId === null)
+      return "Pilih akun kas yang membayar biaya lain.";
     if (doc.taxMode !== "NONE" && !/^\d{1,3}([.,]\d{1,2})?$/.test(doc.taxRate.trim()))
       return "Tarif pajak belum benar. Contoh: 11";
     return null;
@@ -164,7 +176,8 @@ export function FreeSalesReturnForm({
             discount: r.discount,
           })),
           discount: doc.discount,
-          otherCost: "0",
+          // biaya yang dibayar terpisah tidak ikut total retur
+          otherCost: doc.otherCostSeparate ? "0" : readPrice(doc.otherCost) || "0",
           taxMode: doc.taxMode,
           taxRate: doc.taxRate.trim().replace(",", "."),
         });
@@ -216,6 +229,13 @@ export function FreeSalesReturnForm({
         clientKey: clientKey.current,
         warehouseId: doc.warehouseId,
         note: doc.note,
+        otherCost: readPrice(doc.otherCost) || "0",
+        accounts: {
+          otherCostSeparate: doc.otherCostSeparate,
+          otherCostFromId: doc.otherCostSeparate ? doc.otherCostFromId : null,
+          otherCostAccountId: doc.otherCostAccountId,
+          taxAccountId: doc.taxMode === "NONE" ? null : doc.taxAccountId,
+        },
         offsets: cut.payload,
         refund: refundPayload(refund, refundBy),
       });
@@ -456,11 +476,57 @@ export function FreeSalesReturnForm({
                   />
                 </label>
               )}
+              {doc.taxMode !== "NONE" && (
+                <AccountSelect
+                  label="Akun pajak"
+                  empty="Bawaan (Setting Perkiraan)"
+                  options={accounts.other}
+                  value={doc.taxAccountId}
+                  onChange={(taxAccountId) => patch({ taxAccountId })}
+                />
+              )}
+              <label className="ipos-field">
+                <span>Biaya lain (Rp)</span>
+                <input
+                  value={doc.otherCost}
+                  inputMode="decimal"
+                  maxLength={18}
+                  placeholder="0"
+                  onChange={(e) => patch({ otherCost: e.target.value })}
+                />
+              </label>
+              <label className="ipos-field">
+                <span>Biaya lain</span>
+                <select
+                  value={doc.otherCostSeparate ? "pisah" : "total"}
+                  onChange={(e) => patch({ otherCostSeparate: e.target.value === "pisah" })}
+                >
+                  <option value="total">Ditambahkan ke total (diganti ke pelanggan)</option>
+                  <option value="pisah">Dibayar terpisah (biaya toko)</option>
+                </select>
+              </label>
+              {doc.otherCostSeparate && (
+                <AccountSelect
+                  label="Dibayar dari kas *"
+                  empty="Pilih akun kas"
+                  options={accounts.cash}
+                  value={doc.otherCostFromId}
+                  onChange={(otherCostFromId) => patch({ otherCostFromId })}
+                />
+              )}
+              <AccountSelect
+                label="Akun biaya lain"
+                empty="Bawaan (Setting Perkiraan)"
+                options={accounts.other}
+                value={doc.otherCostAccountId}
+                onChange={(otherCostAccountId) => patch({ otherCostAccountId })}
+              />
             </div>
             {refund > 0 && (
               <RefundFields
                 label={`Kembalikan Rp${senView(refund)} ke pelanggan lewat`}
                 banks={banks}
+                cashAccounts={accounts.cash}
                 value={refundBy}
                 onChange={setRefundBy}
               />
@@ -477,6 +543,12 @@ export function FreeSalesReturnForm({
               <dt>Pajak</dt>
               <dd>{rupiah(q?.tax)}</dd>
             </div>
+            {Number(readPrice(doc.otherCost) || 0) > 0 && (
+              <div>
+                <dt>{doc.otherCostSeparate ? "Biaya lain dibayar terpisah" : "Biaya lain"}</dt>
+                <dd>{rupiah(readPrice(doc.otherCost) ?? "0")}</dd>
+              </div>
+            )}
             <div className="ipos-buy-grand">
               <dt>Total retur</dt>
               <dd>{rupiah(q?.total)}</dd>
