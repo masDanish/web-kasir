@@ -89,8 +89,8 @@ export const NAVIGATION: NavSection[] = [
       { label: "Setting Perkiraan", href: "/perkiraan", icon: "accountSettings", permission: "perkiraan.view" },
       { label: "Kas Masuk", href: "/kas/masuk", icon: "cashIn", permission: "kasmasuk.view" },
       { label: "Kas Keluar", href: "/kas/keluar", icon: "cashOut", permission: "kaskeluar.view" },
-      { label: "Transfer Kas", href: "/kas/transfer", icon: "cashTransfer", permission: "kastransfer.view" },
-      { label: "Jurnal", href: "/jurnal", icon: "journal", permission: "jurnal.view" },
+      { label: "Kas Transfer", href: "/kas/transfer", icon: "cashTransfer", permission: "kastransfer.view" },
+      { label: "Daftar Jurnal", href: "/jurnal", icon: "journal", permission: "jurnal.view" },
       {
         label: "Saldo Awal Perkiraan",
         href: "/saldo-awal/perkiraan",

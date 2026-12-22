@@ -19,7 +19,7 @@ export type PrintSearch = Promise<{ kertas?: string | string[] }>;
 const CASH_TITLE: Record<CashType, string> = {
   IN: "Bukti Kas Masuk",
   OUT: "Bukti Kas Keluar",
-  TRANSFER: "Bukti Transfer Kas",
+  TRANSFER: "Bukti Kas Transfer",
 };
 const CASH_SIGN: Record<CashType, string[]> = {
   IN: ["Diterima oleh", "Disetor oleh", "Mengetahui"],
@@ -71,6 +71,7 @@ export async function CashPrint({
           <tr>
             <th style={{ width: 32 }}>No</th>
             <th>{k.other}</th>
+            {type !== "TRANSFER" && <th>Keterangan</th>}
             <th className="num">Jumlah (Rp)</th>
           </tr>
         </thead>
@@ -81,13 +82,14 @@ export async function CashPrint({
               <td>
                 {l.account.code} {l.account.name}
               </td>
+              {type !== "TRANSFER" && <td>{l.note ?? ""}</td>}
               <td className="num">{rp(l.amount)}</td>
             </tr>
           ))}
         </tbody>
         <tfoot>
           <tr>
-            <td colSpan={2} style={{ textAlign: "right" }}>
+            <td colSpan={type === "TRANSFER" ? 2 : 3} style={{ textAlign: "right" }}>
               <b>Total</b>
             </td>
             <td className="num">

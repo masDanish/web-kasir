@@ -6,6 +6,7 @@ import { AlertCircle, LoaderCircle, Plus, Trash2 } from "lucide-react";
 import type { CashType } from "@/generated/prisma/enums";
 import { senText, senView, toSen } from "../kasir/money";
 import { simpanKas } from "./cash-actions";
+import { Fact, Info } from "@/components/list-parts";
 import { CASH_PAGE } from "./cash-kinds";
 import { useSave } from "./use-save";
 
@@ -23,6 +24,13 @@ export const AccountOptions = ({ accounts, exclude }: { accounts: AccountOption[
 );
 const read = (t: string) => (t.trim() === "" ? 0 : toSen(t));
 
+export type CashInitial = {
+  date: string;
+  accountId: number;
+  note: string;
+  lines: { accountId: number; amount: string; note: string }[];
+};
+
 /** Kas masuk dan keluar: satu kas, banyak akun lawan. Transfer: kas asal dan satu kas tujuan. */
 export function CashForm({
   type,
@@ -30,18 +38,33 @@ export function CashForm({
   accounts,
   today,
   maxRows,
+  who,
+  initial,
+  revise,
 }: {
   type: CashType;
   cash: (AccountOption & { balance: string })[];
   accounts: AccountOption[]; // pilihan akun lawan; untuk transfer tidak dipakai
   today: string;
   maxRows: number;
+  /** Jam, User, dan Dept di formulir iPOS: hanya dibaca */
+  who: { user: string; branch: string };
+  /** isi transaksi yang diedit */
+  initial?: CashInitial;
+  revise?: { id: number; number: string };
 }) {
   const k = CASH_PAGE[type];
   const transfer = type === "TRANSFER";
-  const [doc, setDoc] = useState({ date: today, accountId: cash[0]?.id ?? 0, note: "" });
-  const [rows, setRows] = useState([{ key: 0, accountId: 0, amount: "" }]);
-  const nextKey = useRef(1);
+  const [doc, setDoc] = useState({
+    date: initial?.date ?? today,
+    accountId: initial?.accountId ?? cash[0]?.id ?? 0,
+    note: initial?.note ?? "",
+  });
+  const [rows, setRows] = useState(
+    initial?.lines.map((l, i) => ({ key: i, ...l })) ?? [{ key: 0, accountId: 0, amount: "", note: "" }],
+  );
+  const nextKey = useRef(rows.length);
+  const [clock] = useState(() => new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }));
   const { busy, error: failed, submit, fail, clear } = useSave(simpanKas, (id) => `${k.path}/${id}`);
   const patch = (key: number, p: Partial<(typeof rows)[number]>) => {
     clear();
@@ -59,7 +82,8 @@ export function CashForm({
     void submit({
       type,
       ...doc,
-      lines: rows.map((r) => ({ accountId: r.accountId, amount: senText(read(r.amount)!) })),
+      ...(revise && { revisedFromId: revise.id }),
+      lines: rows.map((r) => ({ accountId: r.accountId, amount: senText(read(r.amount)!), note: r.note })),
     });
   };
   const error = problem ?? failed;
@@ -68,13 +92,27 @@ export function CashForm({
   if (cash.length === 0)
     return (
       <section className="ipos-card ipos-card-body">
-        <p>Belum ada akun kas atau bank. Buka Daftar Akun, lalu centang Kas/Bank pada akunnya.</p>
+        <p>Belum ada akun kas atau bank. Buka Daftar Perkiraan, lalu centang Kas / Bank pada perkiraannya.</p>
       </section>
     );
   return (
     <div className="flex flex-col gap-5">
+      {revise && (
+        <div className="ipos-banner" role="status">
+          <AlertCircle size={17} />
+          <span>
+            Mengubah {revise.number}. Saat disimpan, {revise.number} dibatalkan (jurnalnya dibalik) dan diganti
+            transaksi baru bernomor baru.
+          </span>
+        </div>
+      )}
       <section className="ipos-card">
         <div className="ipos-card-body flex flex-col gap-4">
+          <Info>
+            <Fact label="Jam">{clock}</Fact>
+            <Fact label="User">{who.user}</Fact>
+            <Fact label="Cabang">{who.branch}</Fact>
+          </Info>
           <div className="ipos-form-grid">
             <label className="ipos-field">
               <span>Tanggal *</span>
@@ -102,7 +140,7 @@ export function CashForm({
               </select>
               {main && (
                 <small className="ipos-muted">
-                  Saldo sekarang Rp{Number(main.balance).toLocaleString("id-ID", { maximumFractionDigits: 2 })}
+                  Saldo Rp{Number(main.balance).toLocaleString("id-ID", { maximumFractionDigits: 2 })}
                 </small>
               )}
             </label>
@@ -125,6 +163,7 @@ export function CashForm({
               <thead>
                 <tr>
                   <th>{k.other}</th>
+                  {!transfer && <th>Keterangan</th>}
                   <th>Jumlah (Rp)</th>
                   {!transfer && <th>Aksi</th>}
                 </tr>
@@ -147,6 +186,19 @@ export function CashForm({
                         />
                       </select>
                     </td>
+                    {!transfer && (
+                      <td>
+                        <input
+                          className="ipos-input"
+                          style={{ minWidth: 180 }}
+                          maxLength={200}
+                          autoComplete="off"
+                          aria-label={`Keterangan baris ${i + 1}`}
+                          value={r.note}
+                          onChange={(e) => patch(r.key, { note: e.target.value })}
+                        />
+                      </td>
+                    )}
                     <td>
                       <input
                         className="ipos-input ipos-buy-price"
@@ -182,7 +234,7 @@ export function CashForm({
               </tbody>
               <tfoot>
                 <tr>
-                  <td>
+                  <td colSpan={transfer ? 1 : 2}>
                     <b>Total</b>
                   </td>
                   <td className="num">
@@ -198,7 +250,7 @@ export function CashForm({
               <button
                 type="button"
                 className="ipos-btn"
-                onClick={() => setRows((rs) => [...rs, { key: nextKey.current++, accountId: 0, amount: "" }])}
+                onClick={() => setRows((rs) => [...rs, { key: nextKey.current++, accountId: 0, amount: "", note: "" }])}
               >
                 <Plus size={14} /> Tambah baris
               </button>

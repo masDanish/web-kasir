@@ -33,6 +33,11 @@ export async function bersihkan(P: string) {
   await prisma.serialHistory.deleteMany({ where: { serial: { item } } });
   await prisma.itemSerial.deleteMany({ where: { item } });
   await prisma.cashTransactionLine.deleteMany({ where: { cashTransaction: { branch } } });
+  // hasil Edit menunjuk transaksi lama (ON DELETE RESTRICT): lepaskan dulu sebelum dihapus bersama
+  await prisma.cashTransaction.updateMany({
+    where: { branch, revisedFromId: { not: null } },
+    data: { revisedFromId: null },
+  });
   await prisma.cashTransaction.deleteMany({ where: { branch } });
   await prisma.depositUsage.deleteMany({ where: { invoiceDocument: { branch } } });
   await prisma.returnOffset.deleteMany({ where: { returnDocument: { branch } } });

@@ -2,7 +2,12 @@
 //   npx tsx prisma/uji/test-akuntansi-ipos.ts
 import "dotenv/config";
 import { prisma } from "../../src/lib/core/prisma";
+import { randomUUID } from "node:crypto";
 import { accountTree, AccountError, saveAccount } from "../../src/lib/accounting/account-form";
+import { parseCash, postCash, reviseCash, voidCash } from "../../src/lib/accounting/cash";
+import { localDate } from "../../src/lib/core/dates";
+import { siapkanKeuangan } from "./uji-keuangan-data";
+import { bersihkan, saldo, tx } from "./uji-stok-data";
 
 const P = "UJIAK";
 let gagal = 0;
@@ -97,8 +102,89 @@ async function ujiDaftarPerkiraan() {
   cek("tidak ada sisa data uji akun", await prisma.account.count({ where: { code: { contains: P } } }), 0);
 }
 
+async function ujiKas() {
+  console.log("== Kas Masuk / Keluar: keterangan per baris dan Edit ==");
+  const d = await siapkanKeuangan(P);
+  const c = d.A;
+  const A = c.ctx.branch.id;
+  const kas = c.akun.BELI_TUNAI;
+  const isi = (lines: [number, string, string][], note = "uji") => ({
+    clientKey: randomUUID(),
+    date: localDate(new Date(), c.ctx.branch.timezone),
+    accountId: kas,
+    note,
+    lines: lines.map(([accountId, amount, n]) => ({ accountId, amount, note: n })),
+  });
+  const keluar = await tx((t) =>
+    postCash(
+      t,
+      c.ctx,
+      "OUT",
+      parseCash(
+        isi([
+          [d.beban, "40000", "listrik Desember"],
+          [d.beban, "10000", ""],
+        ]),
+        "OUT",
+      ),
+    ),
+  );
+  const baris = await prisma.cashTransactionLine.findMany({
+    where: { cashTransactionId: keluar.id },
+    orderBy: { id: "asc" },
+  });
+  cek("keterangan per baris (kosong = tidak ada)", baris.map((b) => b.note ?? "-").join(" | "), "listrik Desember | -");
+  const ubah = isi([[d.beban, "45000", "listrik Desember (koreksi)"]], "uji diubah");
+  const hasil = await tx((t) => reviseCash(t, c.ctx, "OUT", keluar.id, parseCash(ubah, "OUT")));
+  const lama = await prisma.cashTransaction.findUniqueOrThrow({ where: { id: keluar.id } });
+  const baru = await prisma.cashTransaction.findUniqueOrThrow({ where: { id: hasil.id } });
+  cek("Edit: yang lama batal dengan alasan", `${lama.status} ${lama.voidReason}`, `VOID Diubah menjadi ${baru.number}`);
+  cek(
+    "Edit: yang baru menunjuk yang lama",
+    `${baru.status} ${baru.revisedFromId === lama.id} ${baru.total}`,
+    "POSTED true 45000",
+  );
+  cek("saldo beban sesudah Edit", await saldo(A, d.beban), "45000.00");
+  cek("saldo kas sesudah Edit", await saldo(A, kas), "-45000.00");
+  const ulang = await tx((t) => reviseCash(t, c.ctx, "OUT", keluar.id, parseCash(ubah, "OUT")));
+  cek("Edit dikirim ulang tidak mencatat dua kali", ulang.id, hasil.id);
+  await tolak(
+    "Edit transaksi yang sudah diedit",
+    () => tx((t) => reviseCash(t, c.ctx, "OUT", keluar.id, parseCash(isi([[d.beban, "1", ""]]), "OUT"))),
+    "sudah dibatalkan atau diubah",
+  );
+  await tolak(
+    "Edit lewat jenis lain",
+    () => tx((t) => reviseCash(t, c.ctx, "IN", hasil.id, parseCash(isi([[d.modal, "1", ""]]), "IN"))),
+    "tidak ditemukan",
+  );
+  await tolak(
+    "Edit ke cabang lain",
+    () => tx((t) => reviseCash(t, d.B.ctx, "OUT", hasil.id, parseCash(isi([[d.beban, "1", ""]]), "OUT"))),
+    "tidak ditemukan",
+  );
+  await tolak(
+    "isi Edit yang salah membatalkan semuanya",
+    () => tx((t) => reviseCash(t, c.ctx, "OUT", hasil.id, parseCash(isi([[kas, "1", ""]]), "OUT"))),
+    "sama dengan akun kasnya",
+  );
+  cek(
+    "yang baru tetap berlaku",
+    (await prisma.cashTransaction.findUniqueOrThrow({ where: { id: hasil.id } })).status,
+    "POSTED",
+  );
+  await tx((t) => voidCash(t, c.ctx, "OUT", hasil.id, "uji hapus"));
+  cek("Hapus = batalkan, saldo kembali nol", `${await saldo(A, kas)} ${await saldo(A, d.beban)}`, "0.00 0.00");
+}
+
 async function main() {
-  await ujiDaftarPerkiraan();
+  await bersihkan(P);
+  try {
+    await ujiDaftarPerkiraan();
+    await ujiKas();
+  } finally {
+    await bersihkan(P);
+  }
 }
 
 main()

@@ -63,7 +63,7 @@ async function main() {
     );
 
     await tolak("akun utama bukan kas", () => catat("IN", isi(d.modal, [[d.beban, "1"]])), "bukan akun kas");
-    await tolak("lawan kas lewat kas keluar", () => catat("OUT", isi(kas, [[bank, "1"]])), "Pakai Transfer Kas");
+    await tolak("lawan kas lewat kas keluar", () => catat("OUT", isi(kas, [[bank, "1"]])), "Pakai Kas Transfer");
     await tolak("transfer ke akun biasa", () => catat("TRANSFER", isi(kas, [[d.beban, "1"]])), "bukan akun kas");
     await tolak("transfer ke kas yang sama", () => catat("TRANSFER", isi(kas, [[kas, "1"]])), "harus berbeda");
     await tolak(

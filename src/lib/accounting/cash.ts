@@ -33,7 +33,7 @@ export type CashInput = {
   date: string;
   accountId: number;
   note: string | null;
-  lines: { accountId: number; amount: Dec }[];
+  lines: { accountId: number; amount: Dec; note: string | null }[];
 };
 
 export function parseCash(raw: unknown, type: CashType): CashInput {
@@ -50,7 +50,8 @@ export function parseCash(raw: unknown, type: CashType): CashInput {
       throw new FinanceError(type === "TRANSFER" ? "Pilih kas atau bank tujuan." : `${where}pilih akun.`);
     const amount = readAmount(l.amount, `${where}jumlah`);
     if (amount.isZero()) throw new FinanceError(`${where}jumlah harus lebih dari 0.`);
-    return { accountId: l.accountId, amount };
+    // keterangan per baris ("Dari Dana" / "Untuk Dana" di iPOS); transfer hanya satu baris tanpa keterangan
+    return { accountId: l.accountId, amount, note: type === "TRANSFER" ? null : readNote(l.note) };
   });
   const note = readNote(r.note);
   if (type !== "TRANSFER" && !note) throw new FinanceError("Isi keterangan, misalnya bayar listrik bulan Desember.");
@@ -63,13 +64,19 @@ export async function postCash(
   ctx: FinanceCtx,
   type: CashType,
   input: CashInput,
+  revisedFromId: number | null = null,
 ): Promise<{ id: number; number: string; total: Dec }> {
   const { branch, userId } = ctx;
   const kind = CASH[type];
   await advisoryLock(tx, `kas:${input.clientKey}`);
   const twin = await tx.cashTransaction.findUnique({ where: { clientKey: input.clientKey } });
   if (twin) {
-    if (twin.branchId !== branch.id || twin.userId !== userId || twin.type !== type)
+    if (
+      twin.branchId !== branch.id ||
+      twin.userId !== userId ||
+      twin.type !== type ||
+      twin.revisedFromId !== revisedFromId
+    )
       throw new FinanceError("Kunci transaksi sudah dipakai, muat ulang halaman.");
     if (twin.status === "VOID")
       throw new FinanceError("Transaksi ini sudah dibatalkan. Muat ulang halaman untuk transaksi baru.");
@@ -88,7 +95,7 @@ export async function postCash(
       );
     if (type === "TRANSFER" && !a.isCashBank) throw new FinanceError(`Akun ${name} bukan akun kas atau bank.`);
     if (type !== "TRANSFER" && a.isCashBank)
-      throw new FinanceError(`Akun ${name} adalah kas atau bank. Pakai Transfer Kas.`);
+      throw new FinanceError(`Akun ${name} adalah kas atau bank. Pakai Kas Transfer.`);
     if (control.has(a.id))
       throw new FinanceError(
         `Akun ${name} adalah akun ${control.get(a.id)}; saldonya hanya berubah lewat transaksinya sendiri, bukan lewat kas.`,
@@ -107,6 +114,7 @@ export async function postCash(
       branchId: branch.id,
       userId,
       clientKey: input.clientKey,
+      revisedFromId,
       lines: { create: input.lines },
     },
     select: { id: true },
@@ -153,6 +161,28 @@ export async function voidCash(
     note: `Batal ${doc.number}: ${reason}`,
   });
   return { number: doc.number };
+}
+
+/**
+ * Edit seperti iPOS: transaksi lama dibatalkan (jurnal dibalik) dan transaksi baru bernomor baru dicatat dengan isi
+ * yang sudah diubah, dalam satu transaksi database. Transaksi baru menunjuk transaksi lama lewat `revisedFromId`.
+ */
+export async function reviseCash(
+  tx: Tx,
+  ctx: FinanceCtx,
+  type: CashType,
+  fromId: number,
+  input: CashInput,
+): Promise<{ id: number; number: string; old: string }> {
+  const twin = await tx.cashTransaction.findUnique({ where: { clientKey: input.clientKey } });
+  const old = await tx.cashTransaction.findFirst({ where: { id: fromId, type, branchId: ctx.branch.id } });
+  if (!old) throw new FinanceError(`${CASH[type].label} yang diubah tidak ditemukan.`);
+  if (twin?.revisedFromId === fromId) return { id: twin.id, number: twin.number, old: old.number }; // dikirim ulang
+  if (old.status !== "POSTED")
+    throw new FinanceError(`${CASH[type].label} ${old.number} sudah dibatalkan atau diubah.`);
+  const made = await postCash(tx, ctx, type, input, fromId);
+  await voidCash(tx, ctx, type, fromId, `Diubah menjadi ${made.number}`);
+  return { id: made.id, number: made.number, old: old.number };
 }
 
 /** Saldo semua akun kas dan bank di satu cabang menurut buku besar. */
