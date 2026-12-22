@@ -17,9 +17,13 @@ export const SORTS = {
 } as const;
 export type Sort = keyof typeof SORTS;
 
-/** Saringan bersama daftar dokumen: hari terakhir (menurut zona waktu cabang), gudang, dan urutan. Nilai asing diabaikan. */
-export function readDocList(sp: DocListSP, timezone: string, now = new Date()) {
-  const days = DAY_OPTIONS.find((d) => String(d) === first(sp.hari)) ?? null;
+/**
+ * Saringan bersama daftar dokumen: hari terakhir (menurut zona waktu cabang), gudang, dan urutan. Nilai asing diabaikan.
+ * `defaultDays` dipakai bila hari tidak dikirim (daftar persediaan iPOS bawaannya 7 hari); "semua" = semua tanggal.
+ */
+export function readDocList(sp: DocListSP, timezone: string, now = new Date(), defaultDays: number | null = null) {
+  const rawDays = first(sp.hari);
+  const days = sp.hari === undefined ? defaultDays : (DAY_OPTIONS.find((d) => String(d) === rawDays) ?? null);
   const rawWarehouse = first(sp.gudang);
   const warehouseId = /^[1-9]\d{0,8}$/.test(rawWarehouse) ? Number(rawWarehouse) : null;
   const rawSort = first(sp.urut);
@@ -32,9 +36,9 @@ export function readDocList(sp: DocListSP, timezone: string, now = new Date()) {
     warehouseId,
     sort,
     since,
-    active: days !== null || warehouseId !== null || sort !== "baru",
+    active: days !== defaultDays || warehouseId !== null || sort !== "baru",
     params: {
-      ...(days && { hari: String(days) }),
+      ...(days ? { hari: String(days) } : defaultDays !== null && { hari: "semua" }),
       ...(warehouseId && { gudang: String(warehouseId) }),
       ...(sort !== "baru" && { urut: sort }),
     } as Record<string, string>,
@@ -74,6 +78,22 @@ export function paymentOrder(sort: Sort, party: "supplier" | "customer"): Prisma
       return [{ [party]: { name: "asc" } }, { id: "desc" }];
     case "besar":
       return [{ amount: "desc" }, { id: "desc" }];
+    default:
+      return [{ id: "desc" }];
+  }
+}
+
+/** Urutan yang berlaku untuk dokumen persediaan (tanpa pihak dan nilai). */
+export const STOCK_SORTS: Sort[] = ["baru", "tanggal", "tanggal-lama", "nomor"];
+
+export function stockDocOrder(sort: Sort): Prisma.StockDocumentOrderByWithRelationInput[] {
+  switch (sort) {
+    case "tanggal":
+      return [{ date: "desc" }, { id: "desc" }];
+    case "tanggal-lama":
+      return [{ date: "asc" }, { id: "asc" }];
+    case "nomor":
+      return [{ number: "asc" }, { id: "asc" }];
     default:
       return [{ id: "desc" }];
   }

@@ -8,22 +8,25 @@ export function DocFilters({
   value,
   warehouses = [],
   party = "Supplier",
+  sorts,
 }: {
   value: { days: number | null; warehouseId: number | null; sort: Sort };
   warehouses?: { id: number; name: string }[];
   party?: string;
+  /** urutan yang ditawarkan; bawaan semuanya */
+  sorts?: Sort[];
 }) {
   return (
     <>
       <select
         key={`h${value.days}`}
         name="hari"
-        defaultValue={value.days ?? ""}
+        defaultValue={value.days ?? "semua"}
         aria-label="Rentang hari"
         className={inputClass}
         style={auto}
       >
-        <option value="">Semua tanggal</option>
+        <option value="semua">Semua tanggal</option>
         {DAY_OPTIONS.map((d) => (
           <option key={d} value={d}>
             {d} hari terakhir
@@ -55,11 +58,13 @@ export function DocFilters({
         className={inputClass}
         style={auto}
       >
-        {Object.entries(SORTS).map(([k, label]) => (
-          <option key={k} value={k}>
-            {label.replace("Supplier", party)}
-          </option>
-        ))}
+        {Object.entries(SORTS)
+          .filter(([k]) => !sorts || sorts.includes(k as Sort))
+          .map(([k, label]) => (
+            <option key={k} value={k}>
+              {label.replace("Supplier", party)}
+            </option>
+          ))}
       </select>
     </>
   );

@@ -2,6 +2,8 @@
 import Link from "next/link";
 import { DetailLink, EmptyRow, Fact, Info, SearchForm, Serials } from "@/components/list-parts";
 import { Pager } from "@/components/pager";
+import { DocFilters } from "@/components/doc-filters";
+import { readDocList, STOCK_SORTS, stockDocOrder, type DocListSP } from "@/lib/core/doc-list";
 import { rp, tanggal, waktu } from "@/lib/core/format";
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft, NotebookPen, Pencil, Printer } from "lucide-react";
@@ -51,7 +53,7 @@ export async function DocList({
   searchParams,
 }: {
   type: FormType | "OPNAME";
-  searchParams: Promise<Awaited<SP> & { menunggu?: string | string[] }>;
+  searchParams: Promise<Awaited<SP> & DocListSP & { menunggu?: string | string[] }>;
 }) {
   const kind = type === "OPNAME" ? OPNAME : KINDS[type];
   const { user, branch } = await requirePermission(`${kind.menu}.view`);
@@ -66,11 +68,20 @@ export async function DocList({
     toWarehouse: { branchId: branch.id },
   };
   const onlyWaiting = transfer && sp.menunggu === "1";
+  // seperti Daftar Item Masuk iPOS: bawaannya 7 hari terakhir; kiriman yang menunggu selalu tampil semua
+  const list = readDocList(sp, branch.timezone, new Date(), onlyWaiting ? null : 7);
+  const warehouses = await prisma.warehouse.findMany({
+    where: { branchId: branch.id, isTransit: false },
+    select: { id: true, name: true },
+    orderBy: { id: "asc" },
+  });
   const like = { contains: q, mode: "insensitive" as const };
   const where: Prisma.StockDocumentWhereInput = {
     AND: [
       visibleTo(branch.id, type),
       onlyWaiting ? waiting : {},
+      list.since ? { date: { gte: list.since } } : {},
+      list.warehouseId ? { OR: [{ fromWarehouseId: list.warehouseId }, { toWarehouseId: list.warehouseId }] } : {},
       q
         ? {
             OR: [
@@ -88,7 +99,7 @@ export async function DocList({
   const info = await pageInfo(total, page);
   const rows = await prisma.stockDocument.findMany({
     where,
-    orderBy: { id: "desc" },
+    orderBy: stockDocOrder(list.sort),
     skip: info.skip,
     take: info.take,
     include: {
@@ -101,7 +112,7 @@ export async function DocList({
   });
   const incoming = transfer ? await prisma.stockDocument.count({ where: waiting }) : 0;
   const link = (p: number) =>
-    `${kind.path}?${new URLSearchParams({ ...(q && { q }), ...(onlyWaiting && { menunggu: "1" }), page: String(p) })}`;
+    `${kind.path}?${new URLSearchParams({ ...(q && { q }), ...list.params, ...(onlyWaiting && { menunggu: "1" }), page: String(p) })}`;
   const place = (w: { name: string; branch: { name: string } } | null, show: boolean) =>
     w ? (
       <>
@@ -139,8 +150,9 @@ export async function DocList({
           q={q}
           placeholder="Nomor, gudang, keterangan, atau barang"
           label={`Cari ${kind.noun}`}
-          resetHref={q ? kind.path : undefined}
+          resetHref={q || list.active ? kind.path : undefined}
         >
+          <DocFilters value={list} warehouses={warehouses} sorts={STOCK_SORTS} />
           {onlyWaiting && <input type="hidden" name="menunggu" value="1" />}
         </SearchForm>
         <div className="ipos-table-toolbar-end">
