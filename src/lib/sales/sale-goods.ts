@@ -53,7 +53,7 @@ export async function paymentAccounts(
 ): Promise<number[]> {
   const banks = await tx.bank.findMany({ where: { id: { in: payments.flatMap((p) => p.bankId ?? []) } } });
   const wallets = await tx.eMoneyProduct.findMany({ where: { id: { in: payments.flatMap((p) => p.eMoneyId ?? []) } } });
-  const account = async (name: "TUNAI" | "KK" | "DEBIT" | "POT") =>
+  const account = async (name: "TUNAI" | "KK" | "DEBIT" | "POT" | "EMONEY") =>
     (await mappedAccounts(tx, branchId, [`${side}_${name}`]))[`${side}_${name}`];
   const out: number[] = [];
   for (const p of payments) {
@@ -65,8 +65,8 @@ export async function paymentAccounts(
     } else if (p.method === "EMONEY") {
       const w = wallets.find((x) => x.id === p.eMoneyId);
       if (!w || !w.active) throw new PosError("Produk e-money tidak ditemukan atau nonaktif.");
-      if (w.accountId === null) throw new PosError(`E-Money ${w.name} belum punya akun.`);
-      out.push(w.accountId);
+      // produk tanpa akun memakai "Pembayaran E-Money" di Setting Perkiraan, seperti bank memakai akun kartu
+      out.push(w.accountId ?? (await account("EMONEY")));
     } else {
       const b = banks.find((x) => x.id === p.bankId);
       if (!b || !b.active) throw new PosError("Bank tidak ditemukan atau nonaktif.");

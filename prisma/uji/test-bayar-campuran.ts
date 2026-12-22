@@ -93,6 +93,23 @@ async function main() {
   await post(g.id, []);
   cek("tanpa pembayaran = semuanya piutang", (await receivableOf(prisma, g.id)).balance.toString(), "100000");
 
+  // produk e-money tanpa akun memakai "Pembayaran E-Money" (JUAL_EMONEY) di Setting Perkiraan
+  const tanpaAkun = await prisma.eMoneyProduct.create({ data: { name: `${P} Tanpa Akun` } });
+  const e = await draf();
+  const viaSetting = [{ method: "EMONEY", eMoneyId: tanpaAkun.id, bankId: null, amount: "40000" }];
+  await tolak("JUAL_EMONEY belum diatur", () => post(e.id, viaSetting), "JUAL_EMONEY");
+  await prisma.accountMapping.create({
+    data: { branchId: c.ctx.branch.id, key: "JUAL_EMONEY", accountId: d.rekening },
+  });
+  const rek = await saldo(c.ctx.branch.id, d.rekening);
+  await post(e.id, viaSetting);
+  cek(
+    "e-money tanpa akun masuk ke akun Setting Perkiraan",
+    new Prisma.Decimal(await saldo(c.ctx.branch.id, d.rekening)).sub(rek).toString(),
+    "40000",
+  );
+  await tx((t) => voidSalesInvoice(t, ctx, e.id, "uji"));
+
   // biaya yang ditanggung toko: total dan piutang tetap, dijurnal dari JUAL_BIAYA ke BIAYA_POTONG
   await tolak("biaya toko minus", () => draf("-1"), "tidak valid");
   const h = await draf("7500.50");

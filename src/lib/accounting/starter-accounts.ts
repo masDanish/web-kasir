@@ -22,7 +22,7 @@ export const STARTER_ACCOUNTS: readonly {
   { code: "1101", name: "Kas Kasir", type: "ASSET", cash: true, keys: ["KSR_TUNAI"] },
   { code: "1102", name: "Bank", type: "ASSET", cash: true, keys: ["KSR_DEBIT", "JUAL_DEBIT"] },
   { code: "1103", name: "Piutang Kartu Kredit", type: "ASSET", keys: ["KSR_KK", "JUAL_KK"] },
-  { code: "1104", name: "Saldo E-Money", type: "ASSET", keys: [] },
+  { code: "1104", name: "Saldo E-Money", type: "ASSET", keys: ["KSR_EMONEY", "JUAL_EMONEY"] },
   { code: "1105", name: "Uang Muka Pembelian", type: "ASSET", keys: ["PO_DP"] },
   { code: "1106", name: "Pajak Masukan", type: "ASSET", keys: ["BELI_PAJAK", "RB_PAJAK"] },
   // retur harus memakai akun piutang dan hutang yang sama dengan fakturnya

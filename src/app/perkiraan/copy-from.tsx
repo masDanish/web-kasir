@@ -3,19 +3,20 @@ import { requirePermission } from "@/lib/core/auth";
 import { prisma } from "@/lib/core/prisma";
 import { copyFrom } from "./actions";
 
-/** Salin Setting Perkiraan dari cabang lain yang boleh dibuka pengguna ini. */
-export async function CopyFrom() {
-  const { user, branch } = await requirePermission("perkiraan.update");
+/** Copy Setting (iPOS): salin Setting Perkiraan dari cabang lain yang boleh dibuka pengguna ini. */
+export async function CopyFrom({ branchId }: { branchId: number }) {
+  const { user } = await requirePermission("perkiraan.update");
   const links = await prisma.userBranch.findMany({
-    where: { userId: user.id, branchId: { not: branch.id } },
+    where: { userId: user.id, branchId: { not: branchId } },
     include: { branch: { select: { id: true, name: true } } },
     orderBy: { branch: { name: "asc" } },
   });
   if (links.length === 0) return null;
   return (
-    <section className="ipos-card ipos-card-body mb-5">
-      <ActionForm action={copyFrom} label="Salin pengaturan">
-        <h2 className="ipos-section-title">Salin dari cabang lain</h2>
+    <section className="ipos-card ipos-card-body">
+      <ActionForm action={copyFrom} label="Copy Setting">
+        <input type="hidden" name="branchId" value={branchId} />
+        <h2 className="ipos-section-title">Copy Setting dari cabang lain</h2>
         <div className="ipos-form-grid w-full">
           <label className="ipos-field">
             Cabang asal

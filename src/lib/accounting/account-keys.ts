@@ -1,82 +1,108 @@
-export type AccountKey = { key: string; label: string; group: string };
+// Kunci Setting Perkiraan. Susunan tab, bingkai, dan label mengikuti layar "Setting Akun" iPOS 4.0.9.0
+// (dilihat 2026-12-22). `group` = judul bingkai, `tab` = tab tempatnya.
+export const ACCOUNT_TABS = ["Data Item", "Pembelian", "Penjualan", "Hutang Piutang", "Lain-lain"] as const;
+export type AccountTab = (typeof ACCOUNT_TABS)[number];
+export type AccountKey = { key: string; label: string; group: string; tab: AccountTab };
 
-const k = (group: string, key: string, label: string): AccountKey => ({ group, key, label });
+const keys = (tab: AccountTab, group: string, rows: [string, string][]): AccountKey[] =>
+  rows.map(([key, label]) => ({ tab, group, key, label }));
 
-// Sumber: daftar kunci pada tabel pengaturan akun iPOS. Label adalah tafsiran, cocokkan dengan layar iPOS.
 export const ACCOUNT_KEYS: AccountKey[] = [
-  k("Pembelian", "BELI_TUNAI", "Tunai"),
-  k("Pembelian", "BELI_KREDIT", "Kredit (hutang)"),
-  k("Pembelian", "BELI_POT", "Potongan"),
-  k("Pembelian", "BELI_PAJAK", "Pajak"),
-  k("Pembelian", "BELI_BIAYA", "Biaya lain"),
+  ...keys("Data Item", "Data Akun Perkiraan", [
+    ["ITEM_HPP", "Harga Pokok Penjualan"],
+    ["ITEM_JUAL", "Pendapatan Jual"],
+    ["ITEM_JASA", "Pendapatan Jasa"],
+    ["ITEM_PERS", "Persediaan"],
+    ["ITEM_NONINVENTORY", "Non Inventory"],
+  ]),
+  ...keys("Data Item", "Data Akun Saldo Awal, Item Masuk & Keluar", [
+    ["IM_HPP", "Item Masuk"],
+    ["IK_HPP", "Item Keluar"],
+    ["OP_HPP", "Item Opname"],
+    ["SA_HPP", "Saldo Awal Item"],
+  ]),
+  // buatan aplikasi ini, tidak ada di iPOS: lawan akun persediaan saat barang pindah cabang
+  ...keys("Data Item", "Tambahan aplikasi ini", [["TR_ANTAR", "Transfer Antar Cabang (akun sama di semua cabang)"]]),
 
-  k("Penjualan", "JUAL_TUNAI", "Tunai"),
-  k("Penjualan", "JUAL_KREDIT", "Kredit (piutang)"),
-  k("Penjualan", "JUAL_DEBIT", "Kartu debit"),
-  k("Penjualan", "JUAL_KK", "Kartu kredit"),
-  k("Penjualan", "JUAL_POT", "Potongan"),
-  k("Penjualan", "JUAL_PAJAK", "Pajak"),
-  k("Penjualan", "JUAL_BIAYA", "Biaya lain"),
-  k("Penjualan", "BIAYA_POTONG", "Biaya ditanggung toko, diambil dari"),
-  k("Penjualan", "JUAL_KOMISI", "Komisi"),
-  k("Penjualan", "JUAL_BULAT", "Pembulatan total"),
+  ...keys("Pembelian", "Data Akun Pembelian", [
+    ["BELI_POT", "Potongan Pembelian"],
+    ["BELI_PAJAK", "Pajak Pembelian"],
+    ["BELI_BIAYA", "Biaya Lain - Lain"],
+    ["BELI_TUNAI", "Pembayaran Tunai / DP"],
+    ["BELI_KREDIT", "Pembayaran Kredit"],
+    ["BLPO_DP", "Uang Muka pd Pesanan"],
+  ]),
+  ...keys("Pembelian", "Data Akun Pesanan Pembelian / PO", [
+    ["PO_DP", "Titip Uang Muka Pesanan"],
+    ["PO_KAS", "Kas Uang Muka Pesanan"],
+  ]),
+  ...keys("Pembelian", "Data Akun Retur Pembelian", [
+    ["RB_POT", "Potongan"],
+    ["RB_PAJAK", "Pajak"],
+    ["RB_BIAYA", "Biaya Lain - Lain"],
+    ["RB_TUNAI", "Pembayaran Tunai / DP"],
+    ["RB_KREDIT", "Pembayaran Kredit"],
+  ]),
 
-  k("Kasir", "KSR_TUNAI", "Tunai"),
-  k("Kasir", "KSR_KREDIT", "Kredit (piutang)"),
-  k("Kasir", "KSR_DEBIT", "Kartu debit"),
-  k("Kasir", "KSR_KK", "Kartu kredit"),
-  k("Kasir", "KSR_POT", "Potongan"),
-  k("Kasir", "KSR_PAJAK", "Pajak"),
-  k("Kasir", "KSR_BIAYA", "Biaya lain"),
-  k("Kasir", "KSR_KOMISI", "Komisi"),
-  k("Kasir", "KSR_BULAT", "Pembulatan total"),
+  ...keys("Penjualan", "Data Akun Penjualan", [
+    ["JUAL_POT", "Potongan Penjualan"],
+    ["JUAL_PAJAK", "Pajak Penjualan"],
+    ["JUAL_BIAYA", "Biaya Lain - Lain"],
+    ["JUAL_TUNAI", "Pembayaran Tunai / DP"],
+    ["JUAL_DEBIT", "Pembayaran Debit"],
+    ["JUAL_KK", "Pembayaran Kartu Kredit"],
+    ["JUAL_EMONEY", "Pembayaran E-Money"],
+    ["JUAL_KREDIT", "Pembayaran Kredit"],
+    ["JUAL_KOMISI", "Komisi Sales"],
+    ["JLSO_DP", "Uang Muka pd Pesanan"],
+    ["JUAL_BULAT", "Pembulatan"],
+  ]),
+  ...keys("Penjualan", "Data Akun Kasir", [
+    ["KSR_POT", "Potongan Penjualan"],
+    ["KSR_PAJAK", "Pajak Penjualan"],
+    ["KSR_BIAYA", "Biaya Lain - Lain"],
+    ["KSR_TUNAI", "Pembayaran Tunai"],
+    ["KSR_DEBIT", "Pembayaran Debit"],
+    ["KSR_KK", "Pembayaran Kartu Kredit"],
+    ["KSR_EMONEY", "Pembayaran E-Money"],
+    ["KSR_KREDIT", "Pembayaran Kredit"],
+    ["KSR_KOMISI", "Komisi Sales"],
+    ["KSR_BULAT", "Pembulatan"],
+  ]),
+  ...keys("Penjualan", "Data Akun Retur Penjualan", [
+    ["RJ_POT", "Potongan"],
+    ["RJ_PAJAK", "Pajak"],
+    ["RJ_BIAYA", "Biaya Lain - Lain"],
+    ["RJ_TUNAI", "Pembayaran Tunai / DP"],
+    ["RJ_KREDIT", "Pembayaran Kredit"],
+    ["RJ_KOMISI", "Komisi Sales"],
+  ]),
+  ...keys("Penjualan", "Data Akun Pesanan Penjualan / SO", [
+    ["SO_DP", "Titip Uang Muka Pesanan"],
+    ["SO_KAS", "Kas Uang Muka Pesanan"],
+  ]),
 
-  k("Retur beli", "RB_TUNAI", "Tunai"),
-  k("Retur beli", "RB_KREDIT", "Kredit (hutang)"),
-  k("Retur beli", "RB_POT", "Potongan"),
-  k("Retur beli", "RB_PAJAK", "Pajak"),
-  k("Retur beli", "RB_BIAYA", "Biaya lain"),
+  ...keys("Hutang Piutang", "Data Akun Hutang Piutang", [
+    ["HU_POT", "Potongan Hutang"],
+    ["PI_POT", "Potongan Piutang"],
+    ["HUPI_LBKURS", "Laba Selisih Kurs"],
+    ["HUPI_RGKURS", "Rugi Selisih Kurs"],
+  ]),
 
-  k("Retur jual", "RJ_TUNAI", "Tunai"),
-  k("Retur jual", "RJ_KREDIT", "Kredit (piutang)"),
-  k("Retur jual", "RJ_POT", "Potongan"),
-  k("Retur jual", "RJ_PAJAK", "Pajak"),
-  k("Retur jual", "RJ_BIAYA", "Biaya lain"),
-  k("Retur jual", "RJ_KOMISI", "Komisi"),
-
-  k("Pesanan beli dan jual", "PO_KAS", "Kas pesanan beli"),
-  k("Pesanan beli dan jual", "PO_DP", "Uang muka pesanan beli"),
-  k("Pesanan beli dan jual", "BLPO_DP", "Uang muka pesanan di pembelian (belum dipakai)"),
-  k("Pesanan beli dan jual", "SO_KAS", "Kas pesanan jual"),
-  k("Pesanan beli dan jual", "SO_DP", "Uang muka pesanan jual"),
-  k("Pesanan beli dan jual", "JLSO_DP", "Uang muka pesanan di penjualan (belum dipakai)"),
-
-  k("Item dan stok", "ITEM_PERS", "Persediaan (bawaan item baru)"),
-  k("Item dan stok", "ITEM_HPP", "HPP (bawaan item baru)"),
-  k("Item dan stok", "ITEM_JUAL", "Penjualan (bawaan item baru)"),
-  k("Item dan stok", "ITEM_JASA", "Pendapatan jasa (bawaan item jasa)"),
-  k("Item dan stok", "ITEM_NONINVENTORY", "Non inventori (bawaan item)"),
-  k("Item dan stok", "IM_HPP", "Item masuk"),
-  k("Item dan stok", "IK_HPP", "Item keluar"),
-  k("Item dan stok", "OP_HPP", "Stok opname (selisih)"),
-  k("Item dan stok", "SA_HPP", "Saldo awal stok"),
-  // TR_ANTAR buatan aplikasi ini, tidak ada di daftar iPOS: lawan akun persediaan saat barang berpindah cabang
-  k("Item dan stok", "TR_ANTAR", "Transfer antar cabang (akun yang sama di semua cabang)"),
-
-  k("Hutang dan piutang", "HU_POT", "Potongan bayar hutang"),
-  k("Hutang dan piutang", "PI_POT", "Potongan bayar piutang"),
-  k("Hutang dan piutang", "HUPI_LBKURS", "Laba selisih kurs"),
-  k("Hutang dan piutang", "HUPI_RGKURS", "Rugi selisih kurs"),
-
-  k("Ekuitas", "HISTORICAL", "Historical balancing"),
-  k("Ekuitas", "LABAJALAN", "Laba berjalan"),
-  k("Ekuitas", "LABATAHAN", "Laba ditahan"),
-  k("Ekuitas", "PRIVE", "Prive"),
-
-  k("Belum jelas (cocokkan dengan iPOS)", "KI_KREDIT", "KI_KREDIT"),
-  k("Belum jelas (cocokkan dengan iPOS)", "KI_PAJAK", "KI_PAJAK"),
-  k("Belum jelas (cocokkan dengan iPOS)", "KI_BIAYA", "KI_BIAYA"),
-  k("Belum jelas (cocokkan dengan iPOS)", "RKI_KREDIT", "RKI_KREDIT"),
-  k("Belum jelas (cocokkan dengan iPOS)", "RKI_PAJAK", "RKI_PAJAK"),
-  k("Belum jelas (cocokkan dengan iPOS)", "RKI_BIAYA", "RKI_BIAYA"),
+  ...keys("Lain-lain", "Modal dan Laba", [
+    ["PRIVE", "Prive"],
+    ["LABATAHAN", "Laba Ditahan"],
+    ["LABAJALAN", "Laba Tahun Berjalan"],
+    ["HISTORICAL", "Penyeimbang / Historical Balancing"],
+    ["BIAYA_POTONG", "Biaya Lain diambil dari"],
+  ]),
+  // ada di tabel pengaturan iPOS tetapi tidak tampil di layar Setting Akun-nya; artinya belum diketahui
+  ...keys("Lain-lain", "Tidak tampil di layar iPOS", [
+    ["KI_KREDIT", "KI_KREDIT"],
+    ["KI_PAJAK", "KI_PAJAK"],
+    ["KI_BIAYA", "KI_BIAYA"],
+    ["RKI_KREDIT", "RKI_KREDIT"],
+    ["RKI_PAJAK", "RKI_PAJAK"],
+    ["RKI_BIAYA", "RKI_BIAYA"],
+  ]),
 ];

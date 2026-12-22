@@ -1,18 +1,17 @@
 import { Skeleton } from "@/components/skeleton";
 import { Suspense } from "react";
 import { AppShell } from "@/components/app-shell";
-import { CopyFrom } from "../copy-from";
-import { Isi } from "../page";
-export default function Page() {
+import { SettingEditor, type SettingSP } from "../page";
+
+export default function Page({ searchParams }: { searchParams: SettingSP }) {
   return (
     <AppShell
       active="/perkiraan"
       title="Ubah Setting Perkiraan"
-      description="Atur akun yang digunakan untuk setiap jenis transaksi."
+      description="Isi kode perkiraan detail untuk tiap pengaturan. Hanya tab yang sedang dibuka yang disimpan."
     >
       <Suspense fallback={<Skeleton />}>
-        <CopyFrom />
-        <Isi formOnly />
+        <SettingEditor searchParams={searchParams} />
       </Suspense>
     </AppShell>
   );

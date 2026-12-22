@@ -62,7 +62,7 @@ export async function Isi({ searchParams, formOnly = false }: { searchParams: SP
               </Field>
               <Field label="Akun">
                 <select name="accountId" defaultValue={editing?.accountId ?? ""} className={inputClass}>
-                  <option value="">(Belum diatur)</option>
+                  <option value="">(Pembayaran E-Money di Setting Perkiraan)</option>
                   {accounts.map((a) => (
                     <option key={a.id} value={a.id}>
                       {a.code} {a.name}
@@ -86,7 +86,7 @@ export async function Isi({ searchParams, formOnly = false }: { searchParams: SP
           action={canCreate ? <AddLink href="/emoney/tambah" label="Tambah E-Money" /> : null}
           columns={[
             { header: "Nama", cell: (r) => r.name },
-            { header: "Akun", cell: (r) => (r.account ? `${r.account.code} ${r.account.name}` : "-") },
+            { header: "Akun", cell: (r) => (r.account ? `${r.account.code} ${r.account.name}` : "Setting Perkiraan") },
             {
               header: "Status",
               className: "ipos-status-column",
