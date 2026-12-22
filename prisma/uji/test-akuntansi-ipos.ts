@@ -5,6 +5,7 @@ import { prisma } from "../../src/lib/core/prisma";
 import { randomUUID } from "node:crypto";
 import { accountTree, AccountError, saveAccount } from "../../src/lib/accounting/account-form";
 import { parseCash, postCash, reviseCash, voidCash } from "../../src/lib/accounting/cash";
+import { deleteManual, parseManual, postManual, reviseManual } from "../../src/lib/accounting/manual-journal";
 import { localDate } from "../../src/lib/core/dates";
 import { siapkanKeuangan } from "./uji-keuangan-data";
 import { bersihkan, saldo, tx } from "./uji-stok-data";
@@ -177,13 +178,61 @@ async function ujiKas() {
   cek("Hapus = batalkan, saldo kembali nol", `${await saldo(A, kas)} ${await saldo(A, d.beban)}`, "0.00 0.00");
 }
 
+async function ujiJurnal() {
+  console.log("== Jurnal Tambah / Edit / Hapus ==");
+  const d = await siapkanKeuangan(`${P}J`);
+  const c = d.A;
+  const A = c.ctx.branch.id;
+  const isi = (debit: string, jenis = "Jurnal") => ({
+    clientKey: randomUUID(),
+    date: localDate(new Date(), c.ctx.branch.timezone),
+    note: "uji jurnal",
+    jenis,
+    lines: [
+      { accountId: d.beban, debit, credit: "0" },
+      { accountId: d.modal, debit: "0", credit: debit },
+    ],
+  });
+  const j = await tx((t) => postManual(t, c.ctx, parseManual(isi("5000", "Penyesuaian"))));
+  cek("Jenis Penyesuaian", (await prisma.journal.findUniqueOrThrow({ where: { id: j.id } })).isAdjustment, true);
+  const ubah = isi("7000");
+  const e = await tx((t) => reviseManual(t, c.ctx, j.id, parseManual(ubah)));
+  const lama = await prisma.journal.findUniqueOrThrow({ where: { id: j.id }, include: { reversedBy: true } });
+  cek("Edit: jurnal lama dibalik", lama.reversedBy?.note, `Diubah menjadi ${e.number}`);
+  cek("Edit: jenis baru Jurnal", (await prisma.journal.findUniqueOrThrow({ where: { id: e.id } })).isAdjustment, false);
+  cek("saldo beban sesudah Edit", await saldo(A, d.beban), "7000.00");
+  cek("Edit dikirim ulang", (await tx((t) => reviseManual(t, c.ctx, j.id, parseManual(ubah)))).id, e.id);
+  await tolak(
+    "Edit jurnal yang sudah diedit",
+    () => tx((t) => reviseManual(t, c.ctx, j.id, parseManual(isi("1")))),
+    "sudah dihapus atau diubah",
+  );
+  await tolak(
+    "Edit jurnal pembalik",
+    () => tx((t) => reviseManual(t, c.ctx, lama.reversedBy!.id, parseManual(isi("1")))),
+    "dari dokumen",
+  );
+  await tolak(
+    "Edit di cabang lain",
+    () => tx((t) => reviseManual(t, d.B.ctx, e.id, parseManual(isi("1")))),
+    "tidak ditemukan",
+  );
+  const dok = await prisma.journal.findFirstOrThrow({ where: { branchId: A, refType: { not: "MANUAL" } } });
+  await tolak("Hapus jurnal dokumen", () => tx((t) => deleteManual(t, c.ctx, dok.id)), "batalkan dokumen asalnya");
+  const h = await tx((t) => deleteManual(t, c.ctx, e.id));
+  cek("Hapus = jurnal pembalik", `${h.created} ${await saldo(A, d.beban)}`, "true 0.00");
+  cek("Hapus dua kali tidak membuat pembalik lagi", (await tx((t) => deleteManual(t, c.ctx, e.id))).created, false);
+}
+
 async function main() {
   await bersihkan(P);
   try {
     await ujiDaftarPerkiraan();
     await ujiKas();
+    await ujiJurnal();
   } finally {
     await bersihkan(P);
+    await bersihkan(`${P}J`);
   }
 }
 

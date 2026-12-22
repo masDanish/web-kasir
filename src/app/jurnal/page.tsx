@@ -2,10 +2,10 @@ import Link from "next/link";
 import { RotateCcw, Search } from "lucide-react";
 import { AddLink } from "@/components/page-intro";
 import { rp, tanggal } from "@/lib/core/format";
-import { DetailLink, EmptyRow } from "@/components/list-parts";
+import { EmptyRow } from "@/components/list-parts";
 import { Pager } from "@/components/pager";
 import { Skeleton } from "@/components/skeleton";
-import { Suspense } from "react";
+import { Fragment, Suspense } from "react";
 import { AppShell } from "@/components/app-shell";
 import { can, requirePermission } from "@/lib/core/auth";
 import { journalLabel } from "@/lib/accounting/journal-view";
@@ -40,14 +40,26 @@ async function Isi({ searchParams }: { searchParams: SP }) {
     branchId: branch.id,
     ...(fromDate && toDate ? { date: { gte: fromDate, lt: toDate } } : {}),
     ...(jenis ? { refType: jenis } : {}),
-    ...(q ? { OR: [{ number: like(q) }, { refNo: like(q) }, { note: like(q) }] } : {}),
+    ...(q
+      ? {
+          OR: [
+            { number: like(q) },
+            { refNo: like(q) },
+            { note: like(q) },
+            { lines: { some: { account: { OR: [{ code: like(q) }, { name: like(q) }] } } } },
+          ],
+        }
+      : {}),
   };
   const total = await prisma.journal.count({ where });
   const info = await pageInfo(total, page);
   const rows = await prisma.journal.findMany({
     where,
-    include: { lines: { select: { debit: true } } },
-    orderBy: [{ date: "desc" }, { id: "desc" }],
+    // seperti Daftar Jurnal iPOS: dikelompokkan per tanggal lalu per nomor transaksi, baris per akun
+    include: {
+      lines: { include: { account: { select: { code: true, name: true } } }, orderBy: { id: "asc" } },
+    },
+    orderBy: [{ date: "asc" }, { id: "asc" }],
     skip: info.skip,
     take: info.take,
   });
@@ -66,11 +78,11 @@ async function Isi({ searchParams }: { searchParams: SP }) {
         >
           <div className="ipos-form-grid">
             <label className="ipos-field">
-              Dari tanggal
+              Periode
               <input name="from" type="date" defaultValue={from} />
             </label>
             <label className="ipos-field">
-              Sampai tanggal
+              s/d
               <input name="to" type="date" defaultValue={to} />
             </label>
             <label className="ipos-field">
@@ -85,8 +97,8 @@ async function Isi({ searchParams }: { searchParams: SP }) {
               </select>
             </label>
             <label className="ipos-field">
-              Cari nomor, referensi, atau keterangan
-              <input name="q" defaultValue={q} />
+              Kata Kunci
+              <input name="q" defaultValue={q} placeholder="Nomor, akun, atau keterangan" />
             </label>
           </div>
           <div className="flex flex-wrap items-center gap-3">
@@ -100,35 +112,56 @@ async function Isi({ searchParams }: { searchParams: SP }) {
           </div>
         </form>
         <div className="ipos-table-wrap ipos-table-scroll">
-          <table className="ipos-table" aria-label="Jurnal">
+          <table className="ipos-table" aria-label="Daftar jurnal">
             <thead>
               <tr>
-                <th>Nomor</th>
-                <th>Tanggal</th>
-                <th>Jenis</th>
-                <th>Referensi</th>
+                <th>Kode Acc</th>
+                <th>Nama Acc</th>
                 <th>Keterangan</th>
-                <th className="text-right">Total (Rp)</th>
-                <th>Aksi</th>
+                <th className="text-right">Debet (Rp)</th>
+                <th className="text-right">Kredit (Rp)</th>
               </tr>
             </thead>
             <tbody>
               {rows.length === 0 ? (
-                <EmptyRow span={7}>Tidak ada jurnal pada pencarian ini.</EmptyRow>
+                <EmptyRow span={5}>Tidak ada jurnal pada periode dan kata kunci ini.</EmptyRow>
               ) : (
-                rows.map((r) => (
-                  <tr key={r.id}>
-                    <td>{r.number}</td>
-                    <td>{tanggal(r.date, branch.timezone)}</td>
-                    <td>{journalLabel(r.refType)}</td>
-                    <td>{r.refNo ?? "-"}</td>
-                    <td>{r.note ?? ""}</td>
-                    <td className="num">{rp(r.lines.reduce((s, l) => s + Number(l.debit), 0))}</td>
-                    <td>
-                      <DetailLink href={`/jurnal/${r.id}`} name={r.number} />
-                    </td>
-                  </tr>
-                ))
+                rows.map((r, i) => {
+                  const day = tanggal(r.date, branch.timezone);
+                  const newDay = i === 0 || tanggal(rows[i - 1].date, branch.timezone) !== day;
+                  return (
+                    <Fragment key={r.id}>
+                      {newDay && (
+                        <tr className="ipos-group-row">
+                          <td colSpan={5}>
+                            <b>Tanggal: {day}</b>
+                          </td>
+                        </tr>
+                      )}
+                      <tr className="ipos-group-row">
+                        <td colSpan={5}>
+                          No Transaksi:{" "}
+                          <Link href={`/jurnal/${r.id}`} className="ipos-link">
+                            <b>{r.number}</b>
+                          </Link>{" "}
+                          <span className="ipos-muted">
+                            {r.isAdjustment ? "Penyesuaian" : journalLabel(r.refType)}
+                            {r.refNo ? `, ${r.refNo}` : ""}
+                          </span>
+                        </td>
+                      </tr>
+                      {r.lines.map((l) => (
+                        <tr key={l.id}>
+                          <td>{l.account.code}</td>
+                          <td>{l.account.name}</td>
+                          <td>{r.note ?? ""}</td>
+                          <td className="num">{l.debit.isZero() ? "" : rp(l.debit)}</td>
+                          <td className="num">{l.credit.isZero() ? "" : rp(l.credit)}</td>
+                        </tr>
+                      ))}
+                    </Fragment>
+                  );
+                })
               )}
             </tbody>
           </table>
@@ -142,15 +175,15 @@ async function Isi({ searchParams }: { searchParams: SP }) {
 async function NewButton() {
   const { user } = await requirePermission("jurnal.view");
   if (!can(user.role.permissions, "jurnal.create")) return null;
-  return <AddLink href="/jurnal/baru" label="Jurnal manual baru" />;
+  return <AddLink href="/jurnal/baru" label="Tambah" />;
 }
 
 export default function Page({ searchParams }: { searchParams: SP }) {
   return (
     <AppShell
       active="/jurnal"
-      title="Jurnal"
-      description="Semua jurnal cabang ini, otomatis dari transaksi maupun manual. Jurnal tidak diubah; koreksi dengan jurnal pembalik."
+      title="Daftar Jurnal"
+      description="Semua jurnal cabang ini, dari transaksi maupun manual. Jurnal manual bisa diedit dan dihapus dari rinciannya; jurnal dokumen lewat dokumennya."
       actions={
         <Suspense fallback={null}>
           <NewButton />

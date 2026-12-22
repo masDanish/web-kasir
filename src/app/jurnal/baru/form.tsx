@@ -12,18 +12,34 @@ const read = (t: string) => (t.trim() === "" ? 0 : toSen(t));
 const empty = (key: number) => ({ key, accountId: 0, debit: "", credit: "" });
 
 /** Jurnal manual. Baris yang seluruhnya kosong diabaikan; keseimbangan diperiksa lagi di server. */
+export type JournalInitial = {
+  date: string;
+  note: string;
+  isAdjustment: boolean;
+  lines: { accountId: number; debit: string; credit: string }[];
+};
+
 export function JournalForm({
   accounts,
   today,
   maxRows,
+  initial,
+  revise,
 }: {
   accounts: AccountOption[];
   today: string;
   maxRows: number;
+  /** isi jurnal yang diedit */
+  initial?: JournalInitial;
+  revise?: { id: number; number: string };
 }) {
-  const [doc, setDoc] = useState({ date: today, note: "", isAdjustment: false });
-  const [rows, setRows] = useState([empty(0), empty(1)]);
-  const nextKey = useRef(2);
+  const [doc, setDoc] = useState({
+    date: initial?.date ?? today,
+    note: initial?.note ?? "",
+    isAdjustment: initial?.isAdjustment ?? false,
+  });
+  const [rows, setRows] = useState(initial?.lines.map((l, i) => ({ key: i, ...l })) ?? [empty(0), empty(1)]);
+  const nextKey = useRef(rows.length);
   const { busy, error: failed, submit, fail, clear } = useSave(simpanJurnal, (id) => `/jurnal/${id}`);
   const patch = (key: number, p: Partial<(typeof rows)[number]>) => {
     clear();
@@ -40,6 +56,7 @@ export function JournalForm({
     if (debit !== credit) return fail(`Jurnal belum seimbang: debit ${senView(debit)}, kredit ${senView(credit)}.`);
     void submit({
       ...doc,
+      ...(revise && { revisedFromId: revise.id }),
       lines: used.map((r) => ({
         accountId: r.accountId,
         debit: senText(read(r.debit)!),
@@ -66,6 +83,15 @@ export function JournalForm({
   );
   return (
     <div className="flex flex-col gap-5">
+      {revise && (
+        <div className="ipos-banner" role="status">
+          <AlertCircle size={17} />
+          <span>
+            Mengubah jurnal {revise.number}. Saat disimpan, jurnal baru bernomor baru dicatat dan {revise.number}{" "}
+            dibalik dengan jurnal pembalik bertanggal hari ini.
+          </span>
+        </div>
+      )}
       <section className="ipos-card">
         <div className="ipos-card-body flex flex-col gap-4">
           <div className="ipos-form-grid">
@@ -90,21 +116,25 @@ export function JournalForm({
                 onChange={(e) => setDoc({ ...doc, note: e.target.value })}
               />
             </label>
+            <label className="ipos-field">
+              <span>Jenis</span>
+              <select
+                aria-label="Jenis jurnal"
+                value={doc.isAdjustment ? "Penyesuaian" : "Jurnal"}
+                onChange={(e) => setDoc({ ...doc, isAdjustment: e.target.value === "Penyesuaian" })}
+              >
+                <option value="Jurnal">Jurnal</option>
+                <option value="Penyesuaian">Penyesuaian</option>
+              </select>
+              <small className="ipos-muted">Penyesuaian tampil di kolom Penyesuaian pada Neraca Lajur.</small>
+            </label>
           </div>
-          <label className="flex items-center gap-2">
-            <input
-              type="checkbox"
-              checked={doc.isAdjustment}
-              onChange={(e) => setDoc({ ...doc, isAdjustment: e.target.checked })}
-            />
-            <span>Jurnal penyesuaian (tampil di kolom Penyesuaian pada Neraca Lajur)</span>
-          </label>
           <div className="ipos-table-wrap ipos-table-scroll">
             <table className="ipos-table ipos-buy-table" aria-label="Baris jurnal">
               <thead>
                 <tr>
-                  <th>Akun</th>
-                  <th>Debit (Rp)</th>
+                  <th>Kode Akun</th>
+                  <th>Debet (Rp)</th>
                   <th>Kredit (Rp)</th>
                   <th>Aksi</th>
                 </tr>
@@ -124,13 +154,14 @@ export function JournalForm({
                         <AccountOptions accounts={accounts} />
                       </select>
                     </td>
-                    {cell(r, i, "debit", "Debit")}
+                    {cell(r, i, "debit", "Debet")}
                     {cell(r, i, "credit", "Kredit")}
                     <td>
                       <button
                         type="button"
                         className="ipos-btn"
-                        aria-label={`Hapus baris ${i + 1}`}
+                        aria-label={`Hapus Detail baris ${i + 1}`}
+                        title="Hapus Detail"
                         disabled={rows.length <= 2}
                         onClick={() => {
                           clear();

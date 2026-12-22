@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Pencil, Printer } from "lucide-react";
 import { rp, tanggal } from "@/lib/core/format";
 import { Fact, Info } from "@/components/list-parts";
 import { Skeleton } from "@/components/skeleton";
@@ -31,7 +31,9 @@ async function Isi({ params }: { params: Promise<{ id: string }> }) {
 
   const debit = j.lines.reduce((s, l) => s + Number(l.debit), 0);
   const credit = j.lines.reduce((s, l) => s + Number(l.credit), 0);
-  const canReverse = j.refType === "MANUAL" && !j.reversedBy && can(user.role.permissions, "jurnal.delete");
+  const allow = (x: string) => can(user.role.permissions, x);
+  const canReverse = j.refType === "MANUAL" && !j.reversedBy && allow("jurnal.delete");
+  const canEdit = canReverse && allow("jurnal.create");
 
   return (
     <div className="flex flex-col gap-5">
@@ -63,13 +65,27 @@ async function Isi({ params }: { params: Promise<{ id: string }> }) {
             {j.isAdjustment && <Fact label="Penyesuaian">Ya</Fact>}
             {j.note && <Fact label="Keterangan">{j.note}</Fact>}
           </Info>
-          {canReverse && (
-            <div className="ipos-doc-actions">
-              <ActionForm action={balikJurnal} label="Buat jurnal pembalik">
+          <div className="ipos-doc-actions">
+            {canEdit && (
+              <Link href={`/jurnal/baru?dari=${j.id}`} className="ipos-btn ipos-btn-primary">
+                <Pencil size={14} /> Edit
+              </Link>
+            )}
+            <Link href={`/jurnal/${j.id}/cetak`} className="ipos-btn">
+              <Printer size={14} /> Cetak
+            </Link>
+            {canReverse && (
+              <ActionForm
+                action={balikJurnal}
+                label="Hapus"
+                itemKind="Jurnal"
+                itemName={j.number}
+                confirmMessage="Jurnal manual dihapus dengan jurnal pembalik bertanggal hari ini; keduanya tetap terlihat di Daftar Jurnal."
+              >
                 <input type="hidden" name="id" value={j.id} />
               </ActionForm>
-            </div>
-          )}
+            )}
+          </div>
           {j.refType !== "MANUAL" && !j.reverses && (
             <p className="ipos-muted">
               Jurnal ini dibuat dari dokumen; untuk membatalkannya, batalkan (void) dokumen asalnya.
@@ -84,9 +100,9 @@ async function Isi({ params }: { params: Promise<{ id: string }> }) {
             <table className="ipos-table" aria-label="Baris jurnal">
               <thead>
                 <tr>
-                  <th>Kode akun</th>
-                  <th>Nama akun</th>
-                  <th className="text-right">Debit (Rp)</th>
+                  <th>Kode Acc</th>
+                  <th>Nama Acc</th>
+                  <th className="text-right">Debet (Rp)</th>
                   <th className="text-right">Kredit (Rp)</th>
                 </tr>
               </thead>
