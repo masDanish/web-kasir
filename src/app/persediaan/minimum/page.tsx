@@ -19,7 +19,7 @@ const COLUMNS = [
 
 async function Isi({ searchParams }: { searchParams: ReportSP }) {
   const { user, branch } = await requirePermission("stokminimum.view");
-  const read = await readFilter(branch.id, await searchParams, false);
+  const read = await readFilter(branch.id, await searchParams, false, ["nama", "kode", "kurang"]);
   const total = await countLowStock(prisma, read.filter);
   const pages = await pageOf(total, read);
   const rows = await listLowStock(prisma, read.filter, pages);

@@ -28,7 +28,7 @@ const COLUMNS = [
 async function Isi({ searchParams }: { searchParams: ReportSP }) {
   const { user, branch } = await requirePermission("mutasi.view");
   const sp = await searchParams;
-  const read = await readFilter(branch.id, sp, true);
+  const read = await readFilter(branch.id, sp, true, ["nama", "kode", "nilai"]);
   const today = localDate(new Date(), branch.timezone);
   const start = (v: string) => startOfLocalDay(v, branch.timezone);
   const next = (v: string) => start(addDays(v, 1) ?? "");

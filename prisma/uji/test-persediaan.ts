@@ -6,7 +6,13 @@ import { localDate } from "../../src/lib/core/dates";
 import { prisma } from "../../src/lib/core/prisma";
 import { parseSale, postSale } from "../../src/lib/pos/pos-sale";
 import { openShift } from "../../src/lib/pos/shift";
-import { countLowStock, listLowStock, listMutation, totalMutation } from "../../src/lib/stock/stock-report";
+import {
+  countLowStock,
+  listLowStock,
+  listMutation,
+  totalMutation,
+  type StockFilter,
+} from "../../src/lib/stock/stock-report";
 import {
   addOpnameItem,
   countOpnameLine,
@@ -571,6 +577,18 @@ async function ujiLaporan(d: Data) {
   cek("minimum: tanpa batas tidak masuk", await rendah(punya.mul(0)), "0 -");
   cek("minimum: kurang 1,5", await rendah(punya.add("1.5")), "1 1.5000");
   cek("pencarian % dan _ apa adanya", await rendah(punya.add(1), "%_"), "0 -");
+  // saringan supplier dan urutan, seperti Stok Minimum iPOS
+  const [bb] = d.barang.slice(1);
+  await prisma.item.update({ where: { id: bb.id }, data: { minStock: "1000000" } });
+  const sup = await prisma.supplier.create({ data: { code: `${P}-SUP`, name: `${P} Supplier` } });
+  await prisma.item.update({ where: { id: a.id }, data: { supplierId: sup.id } });
+  const kode = async (f: Partial<StockFilter>) =>
+    (await listLowStock(prisma, { ...semua, q: P, ...f }, hal)).map((r) => r.code).join(" ");
+  cek("minimum: saringan supplier", await kode({ supplierId: sup.id }), a.code);
+  cek("minimum: urut kekurangan terbesar", (await kode({ sort: "kurang" })).split(" ")[0], bb.code);
+  await prisma.item.update({ where: { id: a.id }, data: { supplierId: null } });
+  await prisma.item.update({ where: { id: bb.id }, data: { minStock: 0 } });
+  await prisma.supplier.delete({ where: { id: sup.id } });
 }
 async function ujiTransfer(d: Data) {
   console.log("\n== Transfer ==");

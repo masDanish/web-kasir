@@ -9,7 +9,22 @@ export type StockFilter = {
   categoryId: number | null;
   supplierId?: number | null;
   q: string;
+  sort?: StockSort;
 };
+/** Urutan laporan persediaan: nama (bawaan), kode, kekurangan terbesar (stok minimum), nilai akhir terbesar (mutasi). */
+export const STOCK_SORTS = {
+  nama: "Nama barang",
+  kode: "Kode barang",
+  kurang: "Kekurangan terbesar",
+  nilai: "Nilai akhir terbesar",
+};
+export type StockSort = keyof typeof STOCK_SORTS;
+const orderBy = (f: StockFilter, own: Prisma.Sql | null) =>
+  f.sort === "kode"
+    ? sql`i."code", i."id"`
+    : own && (f.sort === "kurang" || f.sort === "nilai")
+      ? sql`${own}, i."name", i."id"`
+      : sql`i."name", i."id"`;
 type Page = { skip: number; take: number };
 
 /** Saring item menurut kode, nama, dan jenis. Tanda % dan _ dari pengguna dicari apa adanya. */
@@ -55,7 +70,7 @@ export function listLowStock(db: Db, f: StockFilter, p: Page): Promise<LowStockR
     SELECT i."id", i."code", i."name", c."name" AS "category", s."name" AS "supplier", i."rack", ${BASE_UNIT} AS "unit",
       i."stock"::text AS "stock", i."minStock"::text AS "minimum", (i."minStock" - i."stock")::text AS "short"
     FROM (${lowStockSql(f)}) i LEFT JOIN "Category" c ON c."id" = i."categoryId" LEFT JOIN "Supplier" s ON s."id" = i."supplierId"
-    ORDER BY i."name", i."id" LIMIT ${p.take} OFFSET ${p.skip}`;
+    ORDER BY ${orderBy(f, f.sort === "kurang" ? sql`(i."minStock" - i."stock") DESC` : null)} LIMIT ${p.take} OFFSET ${p.skip}`;
 }
 
 type Amounts = {
@@ -106,5 +121,5 @@ export function listMutation(db: Db, f: StockFilter, p: Period, page: Page): Pro
   return db.$queryRaw<MutationRow[]>`
     SELECT i."id", i."code", i."name", ${BASE_UNIT} AS "unit", i."openQty"::text AS "openQty", i."openValue"::text AS "openValue", i."inQty"::text AS "inQty", i."inValue"::text AS "inValue",
       i."outQty"::text AS "outQty", i."outValue"::text AS "outValue", i."endQty"::text AS "endQty", i."endValue"::text AS "endValue"
-    FROM (${mutationSql(f, p)}) i ORDER BY i."name", i."id" LIMIT ${page.take} OFFSET ${page.skip}`;
+    FROM (${mutationSql(f, p)}) i ORDER BY ${orderBy(f, f.sort === "nilai" ? sql`i."endValue" DESC` : null)} LIMIT ${page.take} OFFSET ${page.skip}`;
 }

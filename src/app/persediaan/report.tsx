@@ -9,13 +9,15 @@ import { reportCss } from "@/components/report";
 import { first, pageInfo, readParams } from "@/lib/core/paging";
 import { prisma } from "@/lib/core/prisma";
 import { readCompany } from "@/lib/pos/receipt";
-import type { StockFilter } from "@/lib/stock/stock-report";
+import { STOCK_SORTS, type StockFilter, type StockSort } from "@/lib/stock/stock-report";
 
 type Raw = string | string[] | undefined;
 export type ReportSP = Promise<{
   q?: Raw;
   gudang?: Raw;
   jenis?: Raw;
+  supplier?: Raw;
+  urut?: Raw;
   dari?: Raw;
   sampai?: Raw;
   page?: Raw;
@@ -25,33 +27,55 @@ export const PRINT_LIMIT = 5000;
 export const jumlah = (v: string) => Number(v).toLocaleString("id-ID", { maximumFractionDigits: 4 });
 export const uang = (v: string) => Number(v).toLocaleString("id-ID", { maximumFractionDigits: 2 });
 
-/** Saringan dari alamat halaman. Gudang cabang lain dan jenis yang tidak ada dianggap tidak dipilih. transit: gudang barang dalam perjalanan ikut. */
-export async function readFilter(branchId: number, sp: Awaited<ReportSP>, transit: boolean) {
-  const [warehouses, categories] = await Promise.all([
+/**
+ * Saringan dari alamat halaman. Gudang cabang lain, jenis, supplier, dan urutan yang tidak ada dianggap tidak dipilih.
+ * transit: gudang barang dalam perjalanan ikut. sorts: urutan yang boleh dipilih di laporan itu.
+ */
+export async function readFilter(
+  branchId: number,
+  sp: Awaited<ReportSP>,
+  transit: boolean,
+  sorts: StockSort[] = ["nama", "kode"],
+) {
+  const [warehouses, categories, suppliers] = await Promise.all([
     prisma.warehouse.findMany({
       where: { branchId, ...(transit ? {} : { isTransit: false }) },
       select: { id: true, name: true },
       orderBy: [{ isTransit: "asc" }, { id: "asc" }],
     }),
     prisma.category.findMany({ select: { id: true, name: true }, orderBy: { name: "asc" } }),
+    prisma.supplier.findMany({ where: { active: true }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
   ]);
   const { q, page } = readParams(sp);
   const warehouse = warehouses.find((w) => String(w.id) === first(sp.gudang));
   const category = categories.find((c) => String(c.id) === first(sp.jenis));
-  const filter: StockFilter = { branchId, q, warehouseId: warehouse?.id ?? null, categoryId: category?.id ?? null };
+  const supplier = suppliers.find((s) => String(s.id) === first(sp.supplier));
+  const sort = sorts.find((s) => s === first(sp.urut)) ?? "nama";
+  const filter: StockFilter = {
+    branchId,
+    q,
+    warehouseId: warehouse?.id ?? null,
+    categoryId: category?.id ?? null,
+    supplierId: supplier?.id ?? null,
+    sort,
+  };
   const query: Record<string, string> = {
     ...(q && { q }),
     ...(warehouse && { gudang: String(warehouse.id) }),
     ...(category && { jenis: String(category.id) }),
+    ...(supplier && { supplier: String(supplier.id) }),
+    ...(sort !== "nama" && { urut: sort }),
   };
   const label = [
     `Gudang: ${warehouse?.name ?? "semua"}`,
     category && `Jenis: ${category.name}`,
+    supplier && `Supplier: ${supplier.name}`,
+    sort !== "nama" && `Urut: ${STOCK_SORTS[sort]}`,
     q && `Pencarian: "${q}"`,
   ]
     .filter(Boolean)
     .join(" · ");
-  return { filter, query, label, page, print: first(sp.cetak) === "1", warehouses, categories };
+  return { filter, query, label, page, print: first(sp.cetak) === "1", warehouses, categories, suppliers, sorts };
 }
 type Read = Awaited<ReturnType<typeof readFilter>>;
 
@@ -202,7 +226,28 @@ export async function ReportView({
               ))}
             </select>
           </label>
+          <label className="ipos-field">
+            <span>Supplier</span>
+            <select name="supplier" defaultValue={read.filter.supplierId ?? ""}>
+              <option value="">Semua supplier</option>
+              {read.suppliers.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+          </label>
           {children}
+          <label className="ipos-field">
+            <span>Urutkan</span>
+            <select name="urut" defaultValue={read.filter.sort ?? "nama"}>
+              {read.sorts.map((s) => (
+                <option key={s} value={s}>
+                  {STOCK_SORTS[s]}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <button type="submit" className="ipos-btn ipos-btn-primary">
