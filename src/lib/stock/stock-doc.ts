@@ -239,7 +239,7 @@ export async function saveStockDraft(
     await tx.stockDocumentLine.deleteMany({ where: { stockDocumentId: p.id } });
     return tx.stockDocument.update({
       where: { id: p.id },
-      data: { ...head, lines: { create: lines } },
+      data: { ...head, updatedById: ctx.userId, lines: { create: lines } },
       select: { id: true, number: true },
     });
   }

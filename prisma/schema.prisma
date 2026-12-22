@@ -163,6 +163,7 @@ model User {
   // --- Modul 8 ---
   stockDocs         StockDocument[]
   voidedStockDocs   StockDocument[] @relation("StockDocVoidedBy")
+  stockDocsUpdated StockDocument[] @relation("StockDocUpdatedBy")
   receivedStockDocs StockDocument[] @relation("StockDocReceivedBy")
 
   // --- Modul 9 ---
@@ -869,6 +870,10 @@ model StockDocument {
   // akun lawan persediaan pilihan pengguna (item masuk, item keluar, opname); kosong = Setting Perkiraan
   counterAccountId Int?
   counterAccount   Account? @relation("StockDocCounter", fields: [counterAccountId], references: [id], onDelete: Restrict)
+
+  // pengguna yang terakhir mengubah draf (User Ubah di iPOS); kosong = belum pernah diubah
+  updatedById Int?
+  updatedBy   User? @relation("StockDocUpdatedBy", fields: [updatedById], references: [id], onDelete: Restrict)
 
   @@index([branchId, type, date])
   @@index([toWarehouseId])

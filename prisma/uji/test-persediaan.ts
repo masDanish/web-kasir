@@ -125,6 +125,20 @@ async function ujiMasukKeluar({ A, B, barang }: Data) {
   cek("batal item masuk utuh", await stok(b.id, g2), 0);
   cek("persediaan = nilai stok setelah batal", await saldo(cab, akun.ITEM_PERS), await nilaiStok(cab));
 
+  // User Ubah seperti iPOS: draf baru belum punya pengubah, menyimpan ulang mencatatnya
+  const ub = await simpan(ctx, "ITEM_IN", g1, [[a.pcs, "1", "100"]]);
+  const sebelumUbah = (await prisma.stockDocument.findUniqueOrThrow({ where: { id: ub.id } })).updatedById;
+  await tx((t) =>
+    saveStockDraft(t, ctx, "ITEM_IN", {
+      id: ub.id,
+      clientKey: randomUUID(),
+      input: isian("ITEM_IN", g1, [[a.pcs, "2", "100"]]),
+    }),
+  );
+  const ubah = (await prisma.stockDocument.findUniqueOrThrow({ where: { id: ub.id } })).updatedById;
+  cek("pengubah draf tercatat", `${sebelumUbah} ${ubah === ctx.userId}`, "null true");
+  await tx((t) => deleteStockDraft(t, ctx, "ITEM_IN", ub.id));
+
   // aturan dan batas cabang
   await tolak(
     "gudang cabang lain",

@@ -95,6 +95,7 @@ export async function DocList({
       fromWarehouse: { select: { name: true, branch: { select: { name: true } } } },
       toWarehouse: { select: { name: true, branchId: true, branch: { select: { name: true } } } },
       user: { select: { username: true } },
+      updatedBy: { select: { username: true } },
       _count: { select: { lines: true } },
     },
   });
@@ -192,7 +193,10 @@ export async function DocList({
                     )}
                     <td className="num">{d._count.lines}</td>
                     <td>{d.note ?? "-"}</td>
-                    <td>{d.user?.username ?? "-"}</td>
+                    <td>
+                      {d.user?.username ?? "-"}
+                      {d.updatedBy && <small className="ipos-muted block">diubah {d.updatedBy.username}</small>}
+                    </td>
                     <td>
                       <StockBadge doc={d} />
                     </td>
@@ -236,6 +240,7 @@ export async function DocDetail({
     where: { AND: [{ id }, visibleTo(branch.id, type)] },
     include: {
       user: who,
+      updatedBy: who,
       voidedBy: who,
       receivedBy: who,
       counterAccount: { select: { code: true, name: true } },
@@ -318,6 +323,7 @@ export async function DocDetail({
               {draft ? tanggal(d.date, branch.timezone) : waktu(d.date, branch.timezone)}
             </Fact>
             <Fact label="Dibuat oleh">{d.user?.username ?? "-"}</Fact>
+            {d.updatedBy && <Fact label="Diubah oleh">{d.updatedBy.username}</Fact>}
             {cross && d.receivedAt && (
               <Fact label="Diterima">
                 {waktu(d.receivedAt, branch.timezone)} oleh {d.receivedBy?.username ?? "-"}
