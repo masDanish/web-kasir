@@ -10,12 +10,18 @@ import { can, requirePermission } from "@/lib/core/auth";
 import { STATUS_LABEL } from "@/lib/core/dates";
 import { pageInfo, readParams } from "@/lib/core/paging";
 import { prisma } from "@/lib/core/prisma";
+import { ActionForm } from "@/components/action-form";
+import { Field, inputClass } from "@/components/field";
+import { hapusSaldoAwal } from "./actions";
 
 type Raw = string | string[] | undefined;
 type SP = Promise<{ q?: Raw; page?: Raw }>;
 
 async function Isi({ searchParams }: { searchParams: SP }) {
-  const { branch } = await requirePermission("saldoawal.view");
+  const { user, branch } = await requirePermission("saldoawal.view");
+  const active = can(user.role.permissions, "saldoawal.delete")
+    ? await prisma.stockDocument.count({ where: { type: "OPENING", branchId: branch.id, status: { not: "VOID" } } })
+    : 0;
   const { q, page } = readParams(await searchParams);
   const where = {
     type: "OPENING" as const,
@@ -96,6 +102,34 @@ async function Isi({ searchParams }: { searchParams: SP }) {
           total={total}
           link={(p) => `/saldo-awal?${new URLSearchParams({ ...(q ? { q } : {}), page: String(p) })}`}
         />
+        {active > 0 && (
+          <details className="ipos-card">
+            <summary className="ipos-card-title cursor-pointer">Hapus saldo awal</summary>
+            <div className="ipos-card-body flex flex-col gap-3">
+              <p>
+                Semua saldo awal item cabang ini ({active} dokumen) dihapus seperti tombol Hapus Saldo Awal di iPOS:
+                draf dihapus, yang sudah diposting dibatalkan dan jurnalnya dibalik. Ditolak bila ada barang saldo awal
+                yang sudah terpakai.
+              </p>
+              <ActionForm action={hapusSaldoAwal} label="Hapus saldo awal">
+                <Field label="Alasan *">
+                  <input
+                    name="reason"
+                    required
+                    minLength={3}
+                    maxLength={200}
+                    autoComplete="off"
+                    className={inputClass}
+                  />
+                </Field>
+                <label className="flex items-center gap-2">
+                  <input type="checkbox" required />
+                  <span>Saya mengerti semua saldo awal item cabang ini akan dihapus.</span>
+                </label>
+              </ActionForm>
+            </div>
+          </details>
+        )}
       </div>
     </section>
   );

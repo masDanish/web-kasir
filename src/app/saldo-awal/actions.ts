@@ -6,15 +6,18 @@ import type { Result } from "@/components/action-form";
 import { Prisma } from "@/generated/prisma/client";
 import { requirePermission } from "@/lib/core/auth";
 import { idOrNull } from "@/lib/catalog/item";
-import { assertVoidable, JournalError, mappedAccounts, postJournal, reverseJournal } from "@/lib/accounting/journal";
+import { assertVoidable, JournalError, reverseJournal } from "@/lib/accounting/journal";
 import { advisoryLock } from "@/lib/core/lock";
 import { nextNumber } from "@/lib/core/numbering";
 import { startOfLocalDay } from "@/lib/core/dates";
 import { prisma } from "@/lib/core/prisma";
 import { readSerials } from "@/lib/stock/serial";
-import { postStockIn, StockError, StockInLine } from "@/lib/stock/stock";
-import { itemAccounts } from "@/lib/stock/stock-journal";
+import { StockError } from "@/lib/stock/stock";
 import { voidStock } from "@/lib/stock/stock-return";
+import { clearOpening, postOpening } from "@/lib/stock/stock-opening";
+import { readVoidReason } from "@/lib/purchase/purchase";
+import { toResult } from "../pembelian/run";
+import { runStock } from "../persediaan/run";
 
 const D = Prisma.Decimal;
 const fail = (message: string): Result => ({ ok: false, message });
@@ -180,52 +183,8 @@ export async function submit(_prev: Result, form: FormData): Promise<Result> {
   // ---------- posting ----------
   if (intent === "post") {
     if (doc.status !== "DRAFT") return fail("Dokumen ini sudah diposting atau dibatalkan.");
-    if (!doc.toWarehouseId) return fail("Gudang belum diisi.");
-    if (doc.lines.length === 0) return fail("Dokumen belum punya baris.");
-    const warehouseId = doc.toWarehouseId;
-
-    const lines: StockInLine[] = [];
-    for (const l of doc.lines) {
-      const conversion = new D(l.conversion);
-      const baseQty = new D(l.qty).mul(conversion);
-      if (!baseQty.eq(baseQty.toDecimalPlaces(4)))
-        return fail(`Item ${l.item.code}: jumlah dalam satuan dasar harus maksimal 4 desimal.`);
-      lines.push({
-        itemId: l.itemId,
-        warehouseId,
-        qty: baseQty,
-        unitCost: new D(l.cost).div(conversion).toDecimalPlaces(6, D.ROUND_HALF_UP),
-        stockLineId: l.id,
-        serials: l.serialNos,
-      });
-    }
-
     try {
-      await prisma.$transaction(async (tx) => {
-        await advisoryLock(tx, `stockdoc:${doc.id}`);
-        const fresh = await tx.stockDocument.findUnique({ where: { id: doc.id }, select: { status: true } });
-        if (fresh?.status !== "DRAFT") throw new StockError("Dokumen ini sudah diposting atau dibatalkan.");
-
-        const r = await postStockIn(tx, { branch: cab, refType: "OPENING", refNo: doc.number, date: doc.date, lines });
-        if (!r.alreadyPosted) {
-          const acc = await itemAccounts(
-            tx,
-            branch.id,
-            lines.map((l) => l.itemId),
-          );
-          const { SA_HPP } = await mappedAccounts(tx, branch.id, ["SA_HPP"] as const);
-          const journalLines = r.done.map((d) => ({ accountId: acc.get(d.itemId)!.inventory, debit: d.value }));
-          await postJournal(tx, {
-            branch: cab,
-            date: doc.date,
-            refType: "OPENING",
-            refNo: doc.number,
-            note: `Saldo awal item ${doc.number}`,
-            lines: [...journalLines, { accountId: SA_HPP, credit: r.totalValue }],
-          });
-        }
-        await tx.stockDocument.update({ where: { id: doc.id }, data: { status: "POSTED" } });
-      }, TX);
+      await prisma.$transaction((tx) => postOpening(tx, { branch: cab, userId: user.id }, doc.id), TX);
     } catch (e) {
       if (e instanceof StockError || e instanceof JournalError) return fail(e.message);
       throw e;
@@ -262,4 +221,14 @@ export async function submit(_prev: Result, form: FormData): Promise<Result> {
   }
 
   return fail("Perintah tidak dikenal.");
+}
+
+/** Hapus Saldo Awal (iPOS): semua saldo awal item cabang ini; draf dihapus, yang terposting dibatalkan. */
+export async function hapusSaldoAwal(_prev: Result, form: FormData): Promise<Result> {
+  const res = await runStock("saldoawal.delete", async (tx, ctx) => {
+    const r = await clearOpening(tx, ctx, readVoidReason(form.get("reason")));
+    return { message: `Saldo awal item dihapus: ${r.voided} dibatalkan, ${r.deleted} draf dihapus.` };
+  });
+  if (res.ok) revalidatePath("/", "layout");
+  return toResult(res);
 }

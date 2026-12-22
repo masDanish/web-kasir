@@ -30,6 +30,7 @@ import {
 } from "../../src/lib/stock/stock-doc";
 import { postTransfer, receiveTransfer, rejectTransfer, voidTransfer } from "../../src/lib/stock/stock-send";
 import { reviseStockDoc } from "../../src/lib/stock/stock-revise";
+import { clearOpening, postOpening } from "../../src/lib/stock/stock-opening";
 import { bersihkan, cek, hitung, nilaiStok, saldo, siapkan, stok, tolak, tx } from "./uji-stok-data";
 
 const P = "UJI9S";
@@ -140,6 +141,33 @@ async function ujiMasukKeluar({ A, B, barang }: Data) {
   const ubah = (await prisma.stockDocument.findUniqueOrThrow({ where: { id: ub.id } })).updatedById;
   cek("pengubah draf tercatat", `${sebelumUbah} ${ubah === ctx.userId}`, "null true");
   await tx((t) => deleteStockDraft(t, ctx, "ITEM_IN", ub.id));
+
+  // Hapus Saldo Awal seperti iPOS: draf dihapus, yang terposting dibatalkan, semuanya sekaligus
+  const saAkun = await prisma.account.create({ data: { code: `${P}-SA_HPP`, name: "SA_HPP", type: "EQUITY" } });
+  await prisma.accountMapping.create({ data: { branchId: cab, key: "SA_HPP", accountId: saAkun.id } });
+  const saAwal = await stok(a.id, g1);
+  const saDok = async (n: string, qty: string) =>
+    prisma.stockDocument.create({
+      data: {
+        number: `${P}-${n}`,
+        type: "OPENING",
+        date: new Date(),
+        toWarehouseId: g1,
+        branchId: cab,
+        userId: ctx.userId,
+        lines: { create: { itemId: a.id, itemUnitId: a.pcs, qty, cost: "900", conversion: "1" } },
+      },
+    });
+  const sa1 = await saDok("SA1", "5");
+  await tx((t) => postOpening(t, ctx, sa1.id));
+  await saDok("SA2", "7");
+  cek("saldo awal masuk", await stok(a.id, g1), String(Number(saAwal) + 5));
+  cek("persediaan = nilai stok setelah saldo awal", await saldo(cab, akun.ITEM_PERS), await nilaiStok(cab));
+  const sa = await tx((t) => clearOpening(t, ctx, "salah input"));
+  cek("hapus saldo awal: 1 dibatalkan, 1 draf dihapus", `${sa.voided} ${sa.deleted}`, "1 1");
+  cek("hapus saldo awal: stok kembali", await stok(a.id, g1), saAwal);
+  cek("persediaan = nilai stok setelah hapus saldo awal", await saldo(cab, akun.ITEM_PERS), await nilaiStok(cab));
+  await tolak("hapus saldo awal lagi", () => tx((t) => clearOpening(t, ctx, "lagi")), "Tidak ada saldo awal");
 
   // Opname pindai seperti iPOS: satu barang dihitung dan langsung diposting
   const opAwal = await stok(a.id, g1);
