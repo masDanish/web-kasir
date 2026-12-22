@@ -28,6 +28,7 @@ import {
   type StockCtx,
 } from "../../src/lib/stock/stock-doc";
 import { postTransfer, receiveTransfer, rejectTransfer, voidTransfer } from "../../src/lib/stock/stock-send";
+import { reviseStockDoc } from "../../src/lib/stock/stock-revise";
 import { bersihkan, cek, hitung, nilaiStok, saldo, siapkan, stok, tolak, tx } from "./uji-stok-data";
 
 const P = "UJI9S";
@@ -138,6 +139,37 @@ async function ujiMasukKeluar({ A, B, barang }: Data) {
   const ubah = (await prisma.stockDocument.findUniqueOrThrow({ where: { id: ub.id } })).updatedById;
   cek("pengubah draf tercatat", `${sebelumUbah} ${ubah === ctx.userId}`, "null true");
   await tx((t) => deleteStockDraft(t, ctx, "ITEM_IN", ub.id));
+
+  // Edit dokumen tersimpan seperti iPOS = batalkan + draf baru berisi data yang sama
+  const isiDok = async (id: number) => {
+    const d = await prisma.stockDocument.findUniqueOrThrow({
+      where: { id },
+      include: { lines: { orderBy: { id: "asc" } } },
+    });
+    return `${d.toWarehouseId}/${d.fromWarehouseId} ${d.note} ${d.lines.map((l) => `${l.itemUnitId}:${l.qty}@${l.cost}`).join(",")}`;
+  };
+  const stokAwal = await stok(a.id, g1);
+  const rm = await simpan(ctx, "ITEM_IN", g1, [[a.pcs, "3", "1500"]]);
+  await tx((t) => postItemIn(t, ctx, rm.id));
+  const rmBaru = await tx((t) => reviseStockDoc(t, ctx, "ITEM_IN", rm.id, "salah harga"));
+  const rmLama = await prisma.stockDocument.findUniqueOrThrow({ where: { id: rm.id } });
+  cek("ubah item masuk: lama batal", `${rmLama.status} ${rmLama.voidReason}`, "VOID Batal untuk diubah: salah harga");
+  cek("ubah item masuk: draf baru sama", await isiDok(rmBaru.id), await isiDok(rm.id));
+  cek("ubah item masuk: stok kembali", await stok(a.id, g1), stokAwal);
+  await tx((t) => postItemIn(t, ctx, rmBaru.id));
+  const rk = await simpan(ctx, "ITEM_OUT", g1, [[a.pcs, "1"]]);
+  await tx((t) => postItemOut(t, ctx, rk.id));
+
+  const rkBaru = await tx((t) => reviseStockDoc(t, ctx, "ITEM_OUT", rk.id, "salah jumlah"));
+  cek("ubah item keluar: draf baru sama", await isiDok(rkBaru.id), await isiDok(rk.id));
+  await tx((t) => deleteStockDraft(t, ctx, "ITEM_OUT", rkBaru.id));
+  const rt = await simpan(ctx, "TRANSFER", g1, [[a.pcs, "1"]], g2);
+  await tx((t) => postTransfer(t, ctx, rt.id));
+  const rtBaru = await tx((t) => reviseStockDoc(t, ctx, "TRANSFER", rt.id, "salah gudang"));
+  cek("ubah transfer: draf baru sama", await isiDok(rtBaru.id), await isiDok(rt.id));
+  await tx((t) => deleteStockDraft(t, ctx, "TRANSFER", rtBaru.id));
+  await tx((t) => voidStockDoc(t, ctx, "ITEM_IN", rmBaru.id, "uji selesai"));
+  cek("persediaan = nilai stok setelah ubah", await saldo(cab, akun.ITEM_PERS), await nilaiStok(cab));
 
   // aturan dan batas cabang
   await tolak(

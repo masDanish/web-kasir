@@ -1,6 +1,9 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { apiContext } from "@/lib/core/auth";
+import { reviseStockDoc } from "@/lib/stock/stock-revise";
 import type { Result } from "@/components/action-form";
 import { readKey, readVoidReason } from "@/lib/purchase/purchase";
 import { StockError } from "@/lib/stock/stock";
@@ -109,4 +112,20 @@ export async function tolakKiriman(_prev: Result, form: FormData): Promise<Resul
   });
   if (res.ok) refresh();
   return toResult(res);
+}
+
+/** Ubah dokumen terposting seperti Edit di iPOS: dibatalkan, lalu draf baru bernomor baru berisi data yang sama dibuka. */
+export async function ubahDokumen(_prev: Result, form: FormData): Promise<Result> {
+  const type = readType(form.get("type"));
+  if (!type) return UNKNOWN;
+  const { menu, noun, path } = KINDS[type];
+  if (!(await apiContext(`${menu}.create`)))
+    return { ok: false, message: `Mengubah ${noun} terposting butuh hak membuat ${noun} juga.` };
+  const res = await runStock(`${menu}.delete`, async (tx, ctx) => {
+    const d = await reviseStockDoc(tx, ctx, type, readId(form.get("id")), readVoidReason(form.get("reason")));
+    return { id: d.id, message: `${STOCK_DOC[type].label} ${d.old} dibatalkan, draf ${d.number} dibuka untuk diubah.` };
+  });
+  if (!res.ok) return toResult(res);
+  refresh();
+  redirect(`${path}/${res.id}/ubah`);
 }

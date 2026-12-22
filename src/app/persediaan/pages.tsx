@@ -21,7 +21,7 @@ import { draftStamp, stockItems } from "@/lib/stock/stock-catalog";
 import { counterAccounts, type FormType, type StockDocType } from "@/lib/stock/stock-doc";
 import { editorWarehouses, pageId } from "../pembelian/editor-data";
 import { editable } from "../pembelian/input";
-import { batalDokumen, hapusDokumen, postingDokumen } from "./actions";
+import { batalDokumen, hapusDokumen, postingDokumen, ubahDokumen } from "./actions";
 import { StockEditor, type Target } from "./editor";
 import { KINDS, OPNAME } from "./kinds";
 
@@ -463,6 +463,25 @@ export async function DocDetail({
                 <input name="reason" required minLength={3} maxLength={200} autoComplete="off" className={inputClass} />
               </Field>
             </ActionForm>
+            {allow(`${kind.menu}.create`) && (
+              <ActionForm action={ubahDokumen} label="Batalkan dan ubah">
+                {hidden}
+                <p>
+                  <b>Ubah {kind.noun}:</b> dokumen ini dibatalkan seperti di atas, lalu draf baru bernomor baru berisi
+                  data yang sama dibuka untuk diubah dan diposting lagi.
+                </p>
+                <Field label="Alasan perubahan *">
+                  <input
+                    name="reason"
+                    required
+                    minLength={3}
+                    maxLength={170}
+                    autoComplete="off"
+                    className={inputClass}
+                  />
+                </Field>
+              </ActionForm>
+            )}
           </div>
         </section>
       )}
