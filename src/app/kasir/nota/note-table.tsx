@@ -1,4 +1,5 @@
 import { StatusBadge } from "@/components/status-badge";
+import Link from "next/link";
 import { DetailLink, EmptyRow } from "@/components/list-parts";
 import { rp, waktu } from "@/lib/core/format";
 import type { Prisma } from "@/generated/prisma/client";
@@ -11,6 +12,7 @@ export type NoteRow = {
   status: string;
   customer: { name: string } | null;
   user: { username: string };
+  note?: string | null; // nota tertahan: catatan saat ditahan
 };
 export const noteInclude = { customer: { select: { name: true } }, user: { select: { username: true } } } as const;
 
@@ -36,16 +38,36 @@ export function NoteTable({ rows, timezone }: { rows: NoteRow[]; timezone: strin
           ) : (
             rows.map((n) => (
               <tr key={n.id}>
-                <td>{n.number}</td>
+                <td>
+                  {n.status === "DRAFT" ? (
+                    <>
+                      Ditahan
+                      {n.note && <small className="ipos-muted block">{n.note}</small>}
+                    </>
+                  ) : (
+                    n.number
+                  )}
+                </td>
                 <td>{waktu(n.date, timezone)}</td>
                 <td>{n.user.username}</td>
                 <td>{n.customer?.name ?? "Umum"}</td>
                 <td className="text-right">{rp(n.total)}</td>
                 <td>
-                  <StatusBadge active={n.status !== "VOID"} activeLabel="Selesai" inactiveLabel="Dibatalkan" />
+                  {n.status === "DRAFT" ? (
+                    <StatusBadge active={false} inactiveLabel="Pending" tone="pending" />
+                  ) : (
+                    <StatusBadge active={n.status !== "VOID"} activeLabel="Selesai" inactiveLabel="Dibatalkan" />
+                  )}
                 </td>
                 <td>
-                  <DetailLink href={`/kasir/nota/${n.id}`} />
+                  {n.status === "DRAFT" ? (
+                    // nota tertahan dilanjutkan oleh kasirnya dari layar kasir
+                    <Link href="/kasir" className="ipos-link">
+                      Buka kasir
+                    </Link>
+                  ) : (
+                    <DetailLink href={`/kasir/nota/${n.id}`} />
+                  )}
                 </td>
               </tr>
             ))
