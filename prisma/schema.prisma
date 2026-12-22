@@ -130,16 +130,18 @@ enum AccountType {
   REVENUE
   COGS
   EXPENSE
+  OTHER_INCOME // Pendapatan Lain (kelompok 7 di iPOS)
+  OTHER_EXPENSE // Biaya Lain (kelompok 8 di iPOS)
 }
 
 // ---------- PENGGUNA & PENGATURAN ----------
 
 model Role {
-  id          Int      @id @default(autoincrement())
-  name        String   @unique
-  permissions String[] // contoh: "sale.create", "report.view"
-  ledgerAccounts Int[] @default([]) // akun yang boleh dibuka di Buku Besar; kosong = semua
-  users       User[]
+  id             Int      @id @default(autoincrement())
+  name           String   @unique
+  permissions    String[] // contoh: "sale.create", "report.view"
+  ledgerAccounts Int[]    @default([]) // akun yang boleh dibuka di Buku Besar; kosong = semua
+  users          User[]
 }
 
 model User {
@@ -163,7 +165,7 @@ model User {
   // --- Modul 8 ---
   stockDocs         StockDocument[]
   voidedStockDocs   StockDocument[] @relation("StockDocVoidedBy")
-  stockDocsUpdated StockDocument[] @relation("StockDocUpdatedBy")
+  stockDocsUpdated  StockDocument[] @relation("StockDocUpdatedBy")
   receivedStockDocs StockDocument[] @relation("StockDocReceivedBy")
 
   // --- Modul 9 ---
@@ -1003,6 +1005,11 @@ model CashTransaction {
   user       User      @relation("CashUser", fields: [userId], references: [id])
   voidedBy   User?     @relation("CashVoidedBy", fields: [voidedById], references: [id], onDelete: Restrict)
 
+  // --- Paket akuntansi ikut iPOS: Edit = batalkan lalu dokumen baru; dokumen baru menunjuk dokumen yang diubahnya ---
+  revisedFromId Int?             @unique
+  revisedFrom   CashTransaction? @relation("CashRevision", fields: [revisedFromId], references: [id], onDelete: Restrict)
+  revisedBy     CashTransaction? @relation("CashRevision")
+
   @@index([branchId, type, date])
 }
 
@@ -1013,6 +1020,7 @@ model CashTransactionLine {
   amount            Decimal         @db.Decimal(18, 2)
   cashTransaction   CashTransaction @relation(fields: [cashTransactionId], references: [id])
   account           Account         @relation("CashCounter", fields: [accountId], references: [id])
+  note              String? // keterangan per baris (Dari Dana / Untuk Dana di iPOS)
 
   @@index([cashTransactionId])
 }
