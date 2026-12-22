@@ -528,7 +528,7 @@ export async function bukuTidakCocok(ctx: ReportCtx, db: Db = prisma): Promise<s
       if (!awal.isZero() || !akhir.isZero()) beda.push(`${a.code} hilang dari neraca saldo atau buku besar`);
       continue;
     }
-    const tanda = ["ASSET", "COGS", "EXPENSE"].includes(a.type) ? 1 : -1;
+    const tanda = ["ASSET", "COGS", "EXPENSE", "OTHER_EXPENSE"].includes(a.type) ? 1 : -1;
     for (const [nama, isi, harus] of [
       ["neraca saldo awal", new D(n["Awal debit"]!).sub(n["Awal kredit"]!), awal],
       ["neraca saldo akhir", new D(n["Akhir debit"]!).sub(n["Akhir kredit"]!), akhir],
@@ -549,7 +549,7 @@ export async function labaNeracaTidakCocok(ctx: ReportCtx, db: Db = prisma): Pro
   const sama = (nama: string, a: Dec, b: Dec) => {
     if (!a.eq(b)) beda.push(`${nama}: ${a}, seharusnya ${b}`);
   };
-  const LABA = ["REVENUE", "COGS", "EXPENSE"] as const;
+  const LABA = ["REVENUE", "COGS", "EXPENSE", "OTHER_INCOME", "OTHER_EXPENSE"] as const;
   const TUTUP = { refType: { in: ["TUTUP_TAHUN", "TUTUP_TAHUN_VOID"] } };
   const nol = new D(0);
   let [labaPeriode, labaSemua, aset] = [nol, nol, nol];
@@ -572,9 +572,19 @@ export async function labaNeracaTidakCocok(ctx: ReportCtx, db: Db = prisma): Pro
     r.rows.filter((x) => x.level === 1).reduce((s, x) => s.add(x.cells[2]!), nol);
   const rugi = await lapor("akuntansi", "laba-rugi", ctx, db);
   sama("laba rugi: laba bersih", baris(rugi, "Laba (rugi) bersih"), labaPeriode);
-  const bagian = ["Jumlah pendapatan", "Jumlah HPP", "Jumlah beban"].map((n) => baris(rugi, n));
-  sama("laba rugi: pendapatan - HPP - beban", bagian[0].sub(bagian[1]).sub(bagian[2]), labaPeriode);
-  sama("laba rugi: rincian = jumlah", jumlahRincian(rugi), bagian[0].add(bagian[1]).add(bagian[2]));
+  const bagian = ["Jumlah pendapatan", "Jumlah HPP", "Jumlah biaya", "Jumlah pendapatan lain", "Jumlah biaya lain"].map(
+    (n) => baris(rugi, n),
+  );
+  sama(
+    "laba rugi: pendapatan - HPP - biaya + pendapatan lain - biaya lain",
+    bagian[0].sub(bagian[1]).sub(bagian[2]).add(bagian[3]).sub(bagian[4]),
+    labaPeriode,
+  );
+  sama(
+    "laba rugi: rincian = jumlah",
+    jumlahRincian(rugi),
+    bagian.reduce((s, x) => s.add(x), nol),
+  );
   // laba rugi sejak awal tahun dibanding laba rugi biasa untuk rentang yang sama
   const ytd = await lapor("akuntansi", "laba-rugi-ytd", ctx, db);
   const rentang = async (hari: string) => {
@@ -586,8 +596,8 @@ export async function labaNeracaTidakCocok(ctx: ReportCtx, db: Db = prisma): Pro
   sama("laba rugi YTD: setahun", new D(bersih["Sejak 1 Januari"]!), await rentang(`${ctx.to.slice(0, 4)}-01-01`));
   if ((await lapor("akuntansi", "jurnal-tidak-seimbang", ctx, db)).n) beda.push("ada jurnal yang tidak seimbang");
   const neraca = await lapor("akuntansi", "neraca", ctx, db);
-  sama("neraca: aset", baris(neraca, "Jumlah aset"), aset);
-  sama("neraca: kewajiban dan ekuitas", baris(neraca, "Jumlah kewajiban dan ekuitas"), aset);
+  sama("neraca: aset", baris(neraca, "Jumlah aktiva"), aset);
+  sama("neraca: kewajiban dan modal", baris(neraca, "Jumlah kewajiban dan modal"), aset);
   sama("neraca: rincian = jumlah", jumlahRincian(neraca), aset.mul(2));
   for (const r of [rugi, neraca])
     if (new Set(r.rows.map((x) => x.id)).size !== r.rows.length) beda.push("ada baris dengan pengenal kembar");

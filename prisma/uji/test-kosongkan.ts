@@ -93,7 +93,7 @@ async function main() {
     /** Keadaan yang harus bertahan. Laba rugi dan akun penyeimbang disatukan ke laba ditahan. */
     const keadaan = async () => {
       const akun = await prisma.$queryRaw<{ b: number; code: string; v: string }[]>`
-        SELECT j."branchId" AS b, CASE WHEN a."type" IN ('REVENUE', 'COGS', 'EXPENSE') THEN '3202' ELSE a."code" END AS code,
+        SELECT j."branchId" AS b, CASE WHEN a."type" IN ('REVENUE', 'COGS', 'EXPENSE', 'OTHER_INCOME', 'OTHER_EXPENSE') THEN '3202' ELSE a."code" END AS code,
           SUM(l."debit" - l."credit")::numeric(18,2)::text AS v
         FROM "JournalLine" l JOIN "Journal" j ON j."id" = l."journalId" JOIN "Account" a ON a."id" = l."accountId"
         GROUP BY 1, 2 HAVING SUM(l."debit" - l."credit") <> 0 ORDER BY 1, 2`;
@@ -200,7 +200,9 @@ async function main() {
     cek("hanya dokumen saldo awal", jenis.map((j) => j.type).sort(), ["OPENING_PAYABLE", "OPENING_RECEIVABLE"]);
     cek(
       "laba rugi mulai dari nol",
-      await prisma.journalLine.count({ where: { account: { type: { in: ["REVENUE", "COGS", "EXPENSE"] } } } }),
+      await prisma.journalLine.count({
+        where: { account: { type: { in: ["REVENUE", "COGS", "EXPENSE", "OTHER_INCOME", "OTHER_EXPENSE"] } } },
+      }),
       0,
     );
     cek(

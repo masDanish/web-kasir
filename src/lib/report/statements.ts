@@ -10,7 +10,18 @@ import type { ReportCtx, ReportDef, Row } from "./types";
 const sql = Prisma.sql;
 type Sql = Prisma.Sql;
 
-const PROFIT = sql`('REVENUE', 'COGS', 'EXPENSE')`;
+const PROFIT = sql`('REVENUE', 'COGS', 'EXPENSE', 'OTHER_INCOME', 'OTHER_EXPENSE')`;
+/** Kelompok laba rugi seperti iPOS. Pendapatan dan pendapatan lain menambah laba, sisanya mengurangi. */
+const PROFIT_GROUPS: [key: string, title: string][] = [
+  ["REVENUE", "Pendapatan"],
+  ["COGS", "HPP"],
+  ["EXPENSE", "Biaya"],
+  ["OTHER_INCOME", "Pendapatan Lain"],
+  ["OTHER_EXPENSE", "Biaya Lain"],
+];
+const OPERATING = sql`('REVENUE', 'COGS', 'EXPENSE')`;
+const signed = (amount: Sql) =>
+  sql`CASE WHEN s."section" IN ('REVENUE', 'OTHER_INCOME') THEN ${amount} ELSE -${amount} END`;
 const yearStart = (ctx: Pick<ReportCtx, "to">) => `${ctx.to.slice(0, 4)}-01-01`;
 
 /** Judul kelompok, satu baris per perkiraan, dan jumlahnya. `s` = "code", "account", "section", "amount". */
@@ -41,7 +52,7 @@ const SECTION_ORDER = sql`t."ord", t."sub", t."code", t."id"`;
 const profitLoss = sqlReport({
   slug: "laba-rugi",
   title: "Laba Rugi",
-  description: "Pendapatan, HPP, beban, dan laba bersih untuk satu periode.",
+  description: "Pendapatan, HPP, biaya, pendapatan lain, biaya lain, dan laba bersih untuk satu periode.",
   time: "period",
   branch: true,
   filters: [],
@@ -52,18 +63,15 @@ const profitLoss = sqlReport({
   row: sectionRow((ctx) => ctx.from),
   query: (ctx) => {
     const sum = (types: Sql) =>
-      sql`COALESCE((SELECT SUM(CASE s."section" WHEN 'REVENUE' THEN s."amount" ELSE -s."amount" END) FROM s WHERE s."section" IN ${types}), 0)`;
+      sql`COALESCE((SELECT SUM(${signed(sql`s."amount"`)}) FROM s WHERE s."section" IN ${types}), 0)`;
     return sql`
       WITH s AS (
         SELECT a."code", a."name" AS "account", a."type"::text AS "section", ${normalSign(sql`a."type"`)} * (x."debit" - x."credit") AS "amount"
         FROM (${accountSums(ctx, true)}) x JOIN "Account" a ON a."id" = x."accountId" WHERE a."type" IN ${PROFIT}
       )
-      ${sections([
-        ["REVENUE", "Pendapatan"],
-        ["COGS", "HPP"],
-        ["EXPENSE", "Beban"],
-      ])}
+      ${sections(PROFIT_GROUPS)}
       UNION ALL SELECT 25, 3, 'KOTOR', NULL, 'Laba (rugi) kotor', ${sum(sql`('REVENUE', 'COGS')`)}
+      UNION ALL SELECT 35, 3, 'USAHA', NULL, 'Laba (rugi) usaha', ${sum(OPERATING)}
       UNION ALL SELECT 99, 3, 'BERSIH', NULL, 'Laba (rugi) bersih', ${sum(PROFIT)}`;
   },
 });
@@ -92,10 +100,10 @@ const yearToDate = sqlReport({
     });
     const sums = (day: string) => accountSums(since(day), true);
     const total = (column: Sql, types: Sql) =>
-      sql`COALESCE((SELECT SUM(CASE s."section" WHEN 'REVENUE' THEN ${column} ELSE -${column} END) FROM s WHERE s."section" IN ${types}), 0)`;
+      sql`COALESCE((SELECT SUM(${signed(column)}) FROM s WHERE s."section" IN ${types}), 0)`;
     const line = (ord: number, id: string, title: string, types: Sql) =>
       sql`UNION ALL SELECT ${ord}::int, 3, ${id}::text, NULL, ${title}::text, ${total(sql`s."month"`, types)}, ${total(sql`s."amount"`, types)}`;
-    const groups = sql`(VALUES ('REVENUE', 'Pendapatan', 10), ('COGS', 'HPP', 20), ('EXPENSE', 'Beban', 30)) AS v("key", "title", "ord")`;
+    const groups = sql`(VALUES ${Prisma.join(PROFIT_GROUPS.map(([k, t], i) => sql`(${k}::text, ${t}::text, ${(i + 1) * 10}::int)`))}) AS v("key", "title", "ord")`;
     return sql`
       WITH s AS (
         SELECT a."code", a."name" AS "account", a."type"::text AS "section", ${normalSign(sql`a."type"`)} * (y."debit" - y."credit") AS "amount",
@@ -108,6 +116,7 @@ const yearToDate = sqlReport({
       UNION ALL SELECT v."ord", 2, v."key" || '2', NULL, 'Jumlah ' || CASE v."key" WHEN 'COGS' THEN 'HPP' ELSE lower(v."title") END,
         COALESCE((SELECT SUM(s."month") FROM s WHERE s."section" = v."key"), 0), COALESCE((SELECT SUM(s."amount") FROM s WHERE s."section" = v."key"), 0) FROM ${groups}
       ${line(25, "KOTOR", "Laba (rugi) kotor", sql`('REVENUE', 'COGS')`)}
+      ${line(35, "USAHA", "Laba (rugi) usaha", OPERATING)}
       ${line(99, "BERSIH", "Laba (rugi) bersih", PROFIT)}`;
   },
 });
@@ -115,12 +124,12 @@ const yearToDate = sqlReport({
 const balanceSheet = sqlReport({
   slug: "neraca",
   title: "Neraca",
-  description: "Aset, kewajiban, dan ekuitas perusahaan pada satu tanggal.",
+  description: "Aktiva, kewajiban, dan modal perusahaan pada satu tanggal.",
   time: "date",
   branch: true,
   filters: [],
   columns: AMOUNTS,
-  note: "Laba tahun berjalan dihitung sejak 1 Januari dan belum dipindahkan ke laba ditahan. Sesudah tutup tahun angkanya sudah masuk laba ditahan. Jumlah aset harus sama dengan jumlah kewajiban dan ekuitas.",
+  note: "Laba tahun berjalan dihitung sejak 1 Januari dan belum dipindahkan ke laba ditahan. Sesudah tutup tahun angkanya sudah masuk laba ditahan. Jumlah aktiva harus sama dengan jumlah kewajiban dan modal.",
   extra: ["sub"],
   order: SECTION_ORDER,
   row: sectionRow(yearStart),
@@ -138,11 +147,11 @@ const balanceSheet = sqlReport({
         UNION ALL SELECT NULL, 'Laba (rugi) tahun berjalan', 'EQUITY', COALESCE(SUM(x."credit" - x."debit"), 0) FROM x WHERE x."type" IN ${PROFIT}
       )
       ${sections([
-        ["ASSET", "Aset"],
+        ["ASSET", "Aktiva"],
         ["LIABILITY", "Kewajiban"],
-        ["EQUITY", "Ekuitas"],
+        ["EQUITY", "Modal"],
       ])}
-      UNION ALL SELECT 90, 3, 'PASIVA', NULL, 'Jumlah kewajiban dan ekuitas', ${total(other)}
+      UNION ALL SELECT 90, 3, 'PASIVA', NULL, 'Jumlah kewajiban dan modal', ${total(other)}
       UNION ALL SELECT 99, 3, 'SELISIH', NULL, 'Selisih (neraca tidak seimbang)', ${total(sql`('ASSET')`)} - ${total(other)} WHERE ${total(sql`('ASSET')`)} <> ${total(other)}`;
   },
 });

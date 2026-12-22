@@ -403,7 +403,11 @@ export async function quickOpname(
     counterAccountId: number | null;
   },
 ): Promise<{ id: number; number: string; code: string; systemQty: string; diff: string }> {
-  const doc = await createOpname(tx, ctx, { clientKey: p.clientKey, warehouseId: p.warehouseId, note: "Opname pindai" });
+  const doc = await createOpname(tx, ctx, {
+    clientKey: p.clientKey,
+    warehouseId: p.warehouseId,
+    note: "Opname pindai",
+  });
   const done = await tx.stockDocument.findUniqueOrThrow({
     where: { id: doc.id },
     select: { status: true, lines: { include: { item: { select: { code: true } } } } },

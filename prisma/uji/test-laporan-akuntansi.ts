@@ -212,7 +212,7 @@ async function main() {
   cek(
     "tipe dan kas/bank",
     await isi("perkiraan", ini, ini, ["Kode", "Tipe", "Jenis", "Kas/bank", "Status"], { akun: `${P}-B` }),
-    "-BANK/Aset/Detail/Ya/Aktif, -BEBAN/Beban/Detail/Tidak/Aktif",
+    "-BANK/Aktiva/Detail/Ya/Aktif, -BEBAN/Biaya/Detail/Tidak/Aktif",
   );
   const pasif = await prisma.account.update({ where: { id: d.beban }, data: { active: false } });
   cek(
@@ -228,12 +228,12 @@ async function main() {
   cek(
     "laba rugi: 150.000,5 - 20.000 - 40.000",
     await isi("laba-rugi", h(5), ini, LR),
-    "Pendapatan/-, Pendapatan lain/100000.5, ITEM_JUAL/50000, Jumlah pendapatan/150000.5, HPP/-, ITEM_HPP/20000, Jumlah HPP/20000, Laba (rugi) kotor/130000.5, Beban/-, Beban listrik/40000, Jumlah beban/40000, Laba (rugi) bersih/90000.5",
+    "Pendapatan/-, Pendapatan lain/100000.5, ITEM_JUAL/50000, Jumlah pendapatan/150000.5, HPP/-, ITEM_HPP/20000, Jumlah HPP/20000, Laba (rugi) kotor/130000.5, Biaya/-, Beban listrik/40000, Jumlah biaya/40000, Laba (rugi) usaha/90000.5, Pendapatan Lain/-, Jumlah pendapatan lain/0, Biaya Lain/-, Jumlah biaya lain/0, Laba (rugi) bersih/90000.5",
   );
   cek(
     "neraca hari ini: 1.010.000,5 di kedua sisi",
     await isi("neraca", ini, ini, LR),
-    "Aset/-, Rekening/460000, BELI_TUNAI/500000.5, JUAL_TUNAI/50000, Jumlah aset/1010000.5, Kewajiban/-, BELI_KREDIT/20000, Jumlah kewajiban/20000, Ekuitas/-, Modal/900000, Laba (rugi) tahun berjalan/90000.5, Jumlah ekuitas/990000.5, Jumlah kewajiban dan ekuitas/1010000.5",
+    "Aktiva/-, Rekening/460000, BELI_TUNAI/500000.5, JUAL_TUNAI/50000, Jumlah aktiva/1010000.5, Kewajiban/-, BELI_KREDIT/20000, Jumlah kewajiban/20000, Modal/-, Modal/900000, Laba (rugi) tahun berjalan/90000.5, Jumlah modal/990000.5, Jumlah kewajiban dan modal/1010000.5",
   );
   const pasangan = (...k: string[]) => k.flatMap((x) => [`${x} debit`, `${x} kredit`]);
   const lajur = (

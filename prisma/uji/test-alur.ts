@@ -67,17 +67,18 @@ async function main() {
       return nama.map((n) => Number(r.baris.find((b) => b.Perkiraan === n)?.Jumlah ?? NaN)).join(" ");
     };
     const LABA = ["Laba (rugi) kotor", "Laba (rugi) bersih"];
-    cek("laba rugi cabang utama", await baris("laba-rugi", [idA], LABA), "135000 4200");
+    // kas masuk 50.000 ke 4201 Pendapatan Lain-lain: kelompok Pendapatan Lain, jadi di luar laba kotor
+    cek("laba rugi cabang utama", await baris("laba-rugi", [idA], LABA), "85000 4200");
     cek("laba rugi cabang kedua", await baris("laba-rugi", [idB], LABA), "28000 28000");
-    cek("laba rugi dua cabang", await baris("laba-rugi", [idA, idB], LABA), "163000 32200");
+    cek("laba rugi dua cabang", await baris("laba-rugi", [idA, idB], LABA), "113000 32200");
     for (const [nama, ids, aset] of [
       ["cabang utama", [idA], 11_081_000],
       ["cabang kedua", [idB], 2_054_000],
       ["dua cabang", [idA, idB], 13_135_000],
     ] as const) {
       const r = await L.lapor("akuntansi", "neraca", await ctx([...ids]));
-      const pasiva = r.baris.find((b) => b.Perkiraan === "Jumlah kewajiban dan ekuitas")?.Jumlah;
-      const asetBaris = r.baris.find((b) => b.Perkiraan === "Jumlah Aset" || b.Perkiraan === "Jumlah aset")?.Jumlah;
+      const pasiva = r.baris.find((b) => b.Perkiraan === "Jumlah kewajiban dan modal")?.Jumlah;
+      const asetBaris = r.baris.find((b) => b.Perkiraan === "Jumlah aktiva")?.Jumlah;
       const selisih = r.baris.some((b) => b.Perkiraan?.startsWith("Selisih"));
       cek(`neraca ${nama}`, `${Number(asetBaris)} ${Number(pasiva)} ${selisih}`, `${aset} ${aset} false`);
     }

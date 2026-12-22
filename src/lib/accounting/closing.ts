@@ -14,13 +14,13 @@ import {
 } from "./journal";
 import { advisoryLock } from "../core/lock";
 import { startOfLocalDay } from "../core/dates";
+import { PROFIT_TYPES } from "./account-types";
 
 const D = Prisma.Decimal;
 const sql = Prisma.sql;
 type Dec = Prisma.Decimal;
 type Tx = Prisma.TransactionClient;
 const REF = "TUTUP_TAHUN";
-const PROFIT_TYPES = ["REVENUE", "COGS", "EXPENSE"] as const;
 const PERIOD = /^(20\d{2})-(0[1-9]|1[0-2])$/;
 
 export const nextPeriod = (p: string) => {

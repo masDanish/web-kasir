@@ -13,7 +13,8 @@ const none = Prisma.empty;
 type Sql = Prisma.Sql;
 
 /** Aset, HPP, dan beban bertambah di debit; yang lain di kredit. Dipakai supaya saldo yang wajar selalu positif. */
-export const normalSign = (type: Sql) => sql`CASE WHEN ${type} IN ('ASSET', 'COGS', 'EXPENSE') THEN 1 ELSE -1 END`;
+export const normalSign = (type: Sql) =>
+  sql`CASE WHEN ${type} IN ('ASSET', 'COGS', 'EXPENSE', 'OTHER_EXPENSE') THEN 1 ELSE -1 END`;
 
 /**
  * Jumlah tiap akun dari jurnal cabang terpilih: "open" saldo sebelum periode (debit - kredit), "debit" dan "credit" di dalam periode.

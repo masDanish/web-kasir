@@ -222,7 +222,7 @@ async function readBalances(db: Tx, branch: BranchRef): Promise<Balances> {
   }
 
   const accounts = await db.$queryRaw<{ accountId: number; amount: Dec; profit: boolean }[]>`
-    SELECT l."accountId", SUM(l."debit" - l."credit") AS "amount", a."type" IN ('REVENUE', 'COGS', 'EXPENSE') AS "profit"
+    SELECT l."accountId", SUM(l."debit" - l."credit") AS "amount", a."type" IN ('REVENUE', 'COGS', 'EXPENSE', 'OTHER_INCOME', 'OTHER_EXPENSE') AS "profit"
     FROM "JournalLine" l JOIN "Journal" j ON j."id" = l."journalId" JOIN "Account" a ON a."id" = l."accountId"
     WHERE j."branchId" = ${branch.id} GROUP BY l."accountId", a."type" ORDER BY l."accountId"`;
   return { branch, stock, debts, accounts };

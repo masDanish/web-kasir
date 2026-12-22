@@ -42,7 +42,8 @@ async function main() {
     await beli(d, d.B, "7000", null, `${Y}-11-15`);
     const beban = await tx((t) => postCash(t, c.ctx, "OUT", parseCash(isi(`${Y}-12-31`, d.beban, "4000"), "OUT")));
     await tx((t) => postCash(t, c.ctx, "OUT", parseCash(isi(`${Y + 1}-01-01`, d.beban, "900"), "OUT"))); // tahun berikutnya, tidak ikut
-    await prisma.account.update({ where: { id: d.beban }, data: { active: false } });
+    // Biaya Lain (kelompok 8 iPOS) juga akun laba rugi: ikut ditutup ke laba ditahan
+    await prisma.account.update({ where: { id: d.beban }, data: { active: false, type: "OTHER_EXPENSE" } });
 
     await prisma
       .$transaction(
@@ -151,7 +152,7 @@ async function main() {
           cek(
             "laba rugi tetap terbaca sesudah tutup tahun",
             await isiNeraca(`${Y}-01-01`, `${Y}-12-31`, "laba-rugi", /rugi/),
-            "Laba (rugi) kotor 30000, Laba (rugi) bersih 26000",
+            "Laba (rugi) kotor 30000, Laba (rugi) usaha 30000, Laba (rugi) bersih 26000",
           );
           cek(
             "neraca 30 Desember: laba berjalan; 31 Desember: laba ditahan; tahun berikutnya: keduanya",

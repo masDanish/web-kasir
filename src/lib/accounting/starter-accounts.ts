@@ -42,7 +42,7 @@ export const STARTER_ACCOUNTS: readonly {
   // retur beli tanpa faktur: biaya yang diganti supplier masuk ke sini, biaya yang dibayar terpisah menguranginya
   { code: "4104", name: "Pendapatan Biaya Lain", type: "REVENUE", keys: ["JUAL_BIAYA", "RB_BIAYA"] },
   { code: "4105", name: "Potongan Pelunasan Hutang", type: "REVENUE", keys: ["HU_POT"] },
-  { code: "4201", name: "Pendapatan Lain-lain", type: "REVENUE", keys: ["KSR_BULAT", "JUAL_BULAT"] },
+  { code: "4201", name: "Pendapatan Lain-lain", type: "OTHER_INCOME", keys: ["KSR_BULAT", "JUAL_BULAT"] },
   { code: "5101", name: "Harga Pokok Penjualan", type: "COGS", keys: ["ITEM_HPP"] },
   {
     code: "5201",
