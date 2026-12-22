@@ -34,6 +34,7 @@ async function Isi({ params }: { params: Params }) {
     where: { id, branchId: branch.id, type: "SALES_ORDER" },
     include: {
       user: { select: { username: true } },
+      updatedBy: { select: { username: true } },
       customer: { select: { name: true } },
       warehouse: { select: { name: true } },
       voidedBy: { select: { username: true } },
@@ -95,6 +96,7 @@ async function Isi({ params }: { params: Params }) {
             <Fact label="Gudang">{d.warehouse?.name ?? "-"}</Fact>
             <Fact label="Sales">{d.sales.map((s) => s.salesperson.name).join(", ") || "-"}</Fact>
             <Fact label="Dibuat oleh">{d.user.username}</Fact>
+            {d.updatedBy && <Fact label="Diubah oleh">{d.updatedBy.username}</Fact>}
             {d.note && <Fact label="Catatan">{d.note}</Fact>}
           </Info>
           <div className="ipos-table-wrap ipos-table-scroll">

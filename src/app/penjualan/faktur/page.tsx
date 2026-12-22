@@ -57,6 +57,7 @@ async function Isi({ searchParams }: { searchParams: SP }) {
       dueDate: true,
       note: true,
       user: { select: { username: true } },
+      updatedBy: { select: { username: true } },
       customer: { select: { name: true } },
     },
   });
@@ -124,7 +125,10 @@ async function Isi({ searchParams }: { searchParams: SP }) {
                   <tr key={d.id}>
                     <td>
                       {d.number}
-                      <small className="ipos-muted block">oleh {d.user.username}</small>
+                      <small className="ipos-muted block">
+                        oleh {d.user.username}
+                        {d.updatedBy && `, diubah ${d.updatedBy.username}`}
+                      </small>
                     </td>
                     <td>{tanggal(d.date, branch.timezone)}</td>
                     <td>

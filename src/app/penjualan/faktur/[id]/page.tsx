@@ -35,6 +35,7 @@ async function Isi({ params }: { params: Params }) {
     where: { id, branchId: branch.id, type: "SALE" },
     include: {
       user: { select: { username: true } },
+      updatedBy: { select: { username: true } },
       points: true,
       customer: { select: { name: true, creditLimit: true, maxDebtDays: true } },
       warehouse: { select: { name: true } },
@@ -136,6 +137,7 @@ async function Isi({ params }: { params: Params }) {
             <Fact label="Jatuh tempo">{d.dueDate ? tanggal(d.dueDate, branch.timezone) : "-"}</Fact>
             <Fact label="Gudang">{d.warehouse?.name ?? "-"}</Fact>
             <Fact label="Dibuat oleh">{d.user.username}</Fact>
+            {d.updatedBy && <Fact label="Diubah oleh">{d.updatedBy.username}</Fact>}
             {d.source && (
               <Fact label="Pesanan">
                 {allow("pesananjual.view") ? (
