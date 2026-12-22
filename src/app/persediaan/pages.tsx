@@ -277,7 +277,13 @@ export async function DocDetail({
     ? []
     : await prisma.stockMovement.findMany({
         where: { refType: type, refNo: d.number, qty: type === "ITEM_IN" ? { gt: 0 } : { lt: 0 } },
-        select: { stockLineId: true, value: true },
+        select: {
+          stockLineId: true,
+          value: true,
+          itemId: true,
+          qty: true,
+          item: { select: { code: true, name: true } },
+        },
       });
   const valueOf = (lineId: number, i: number) =>
     draft
@@ -373,6 +379,14 @@ export async function DocDetail({
                           {l.item.name}
                           <small className="ipos-muted block">{l.item.code}</small>
                           <Serials list={l.serialNos} />
+                          {/* rakitan di item keluar: komponen yang benar-benar keluar (Data Rakitan di iPOS) */}
+                          {moves
+                            .filter((m) => m.stockLineId === l.id && m.itemId !== l.itemId)
+                            .map((m) => (
+                              <small key={`${m.itemId}`} className="ipos-muted block">
+                                komponen {m.item.code} {m.item.name}: {angka(m.qty.abs())}
+                              </small>
+                            ))}
                         </div>
                       </div>
                     </td>
@@ -385,18 +399,22 @@ export async function DocDetail({
                   </tr>
                 ))}
               </tbody>
-              {values.every((v) => v !== null) && (
-                <tfoot>
-                  <tr>
-                    <td colSpan={3}>
-                      <b>Total nilai</b>
-                    </td>
-                    <td className="num">
+              <tfoot>
+                <tr>
+                  <td>
+                    <b>Jumlah barang</b> {d.lines.length} baris
+                  </td>
+                  <td className="num">
+                    <b>{angka(d.lines.reduce<Prisma.Decimal>((s, l) => s.add(l.qty), new D(0)))}</b>
+                  </td>
+                  <td className="text-right">{values.every((v) => v !== null) && <b>Total nilai</b>}</td>
+                  <td className="num">
+                    {values.every((v) => v !== null) && (
                       <b>{rp(values.reduce<Prisma.Decimal>((s, v) => s.add(v!), new D(0)))}</b>
-                    </td>
-                  </tr>
-                </tfoot>
-              )}
+                    )}
+                  </td>
+                </tr>
+              </tfoot>
             </table>
           </div>
           <div className="ipos-doc-actions">

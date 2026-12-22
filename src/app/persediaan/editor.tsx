@@ -75,6 +75,7 @@ export function StockEditor({
   const nextKey = useRef(initial.lines.length);
   const searchRef = useRef<HTMLInputElement>(null);
   const incoming = type === "ITEM_IN";
+  const transfer = type === "TRANSFER";
 
   const touch = () => {
     setDirty(true);
@@ -324,6 +325,7 @@ export function StockEditor({
                       <th className="text-right">Nilai (Rp)</th>
                     </>
                   )}
+                  {transfer && <th className="text-right">Harga pokok (Rp)</th>}
                   <th>
                     <span className="sr-only">Hapus</span>
                   </th>
@@ -422,6 +424,10 @@ export function StockEditor({
                           <td className="num">{rupiah(line?.value)}</td>
                         </>
                       )}
+                      {transfer && (
+                        // seperti kolom Harga di transfer iPOS: harga pokok master satuan ini; nilai yang pindah tetap FIFO
+                        <td className="num">{rupiah(unit?.cost)}</td>
+                      )}
                       <td>
                         <button
                           type="button"
@@ -437,15 +443,28 @@ export function StockEditor({
                   );
                 })}
               </tbody>
-              {incoming && rows.length > 0 && (
+              {rows.length > 0 && (
                 <tfoot>
                   <tr>
-                    <td colSpan={5}>
-                      <b>Total nilai</b>
+                    <td colSpan={2}>
+                      {/* seperti Sub Total jumlah di iPOS: jumlah semua baris dalam satuan masing-masing */}
+                      <b>Jumlah barang</b> {rows.length} baris
                     </td>
                     <td className="num">
-                      <b>{rupiah(q?.total)}</b>
+                      <b>{angka(String(rows.reduce((t, r) => t + Number(readQty(r.qty) ?? 0), 0)))}</b>
                     </td>
+                    <td />
+                    {incoming && (
+                      <>
+                        <td>
+                          <b>Total nilai</b>
+                        </td>
+                        <td className="num">
+                          <b>{rupiah(q?.total)}</b>
+                        </td>
+                      </>
+                    )}
+                    {transfer && <td />}
                     <td />
                   </tr>
                 </tfoot>
