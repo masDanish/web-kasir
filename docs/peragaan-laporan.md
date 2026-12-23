@@ -26,7 +26,7 @@ Angka di bawah dihitung dari data contoh (`CTH...`) pada database yang belum pun
 
 ## 2. Penjualan
 
-Semua laporan ada di menu **Laporan**. Untuk laporan berperiode, isi kedua tanggal dengan hari ini.
+Semua laporan ada di menu **Laporan**. Laporan yang disebut di naskah ini ada di bagian **Laporan tambahan** tiap kelompok; menu di atasnya adalah susunan iPOS (`banding-ipos-laporan.md`) dan jumlahnya sama. Untuk laporan berperiode, isi kedua tanggal dengan hari ini.
 
 1. **Laporan Penjualan**: total **283.000**. Nota yang batal tampil dua kali, 5.000 dan -5.000, jadi nilainya nol.
 2. **Laporan Retur Penjualan**: 18.000, seluruhnya memotong piutang.
@@ -65,6 +65,6 @@ Semua laporan ada di menu **Laporan**. Untuk laporan berperiode, isi kedua tangg
 - Dokumen yang dibatalkan tetap ada di tanggal aslinya dan muncul lagi sebagai baris minus di tanggal pembatalan, sama dengan jurnalnya.
 - Pendapatan di Laba Rugi bisa berbeda dari Laporan Penjualan karena retur, pajak, potongan nota, dan biaya lain dicatat terpisah.
 - HPP di Laba Rugi bisa berbeda dari Penjualan per Item bila pernah ada stok minus atau retur beli, karena penyesuaiannya dijurnal tanpa baris penjualan.
-- Ekspor berbentuk CSV, bukan `.xlsx`, dengan desimal koma. Excel dengan pengaturan wilayah Inggris bisa salah membaca pecahannya.
+- Ekspor Excel (`.xlsx`) menyimpan angka sebagai angka. Ekspor CSV memakai desimal koma; Excel dengan pengaturan wilayah Inggris bisa salah membaca pecahannya.
 - Cetakan dibatasi 5.000 baris dan ekspor 50.000 baris; totalnya tetap untuk semua baris.
 - Pemegang hak Laporan Penjualan ikut melihat HPP dan laba kotor.

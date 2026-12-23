@@ -30,7 +30,7 @@ Kerjakan berurutan:
 | Mengirim barang antar gudang atau cabang | Transfer Gudang; cabang tujuan menekan **Terima kiriman** |
 | Menghitung stok fisik | Stok Opname |
 | Mencatat biaya | Kas Keluar |
-| Melihat hasil | Laporan, bisa dicetak dan diekspor ke CSV |
+| Melihat hasil | Laporan: pilih menu, lalu **Jenis Laporan** dan saringannya. Bisa dicetak dan diekspor ke Excel atau CSV. Nomor transaksinya membuka dokumennya |
 | Mencetak dokumen | Buka rincian dokumen, tekan **Cetak** (pilih kertas A4 atau ½ A4). Opname draf mencetak lembar hitung kosong |
 
 Tombol di layar kasir: `F2` cari, `F3` pelanggan, `F4` jumlah, `F6` satuan, `F7` sales, `F8` nomor seri, `F10` bayar, `Ctrl+S` tahan nota, `Ctrl+O` buka nota yang ditahan. Ketik `3*kode` untuk tiga buah.
