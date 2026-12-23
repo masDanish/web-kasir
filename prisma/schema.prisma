@@ -141,6 +141,7 @@ model Role {
   name           String   @unique
   permissions    String[] // contoh: "sale.create", "report.view"
   ledgerAccounts Int[]    @default([]) // akun yang boleh dibuka di Buku Besar; kosong = semua
+  limits         String[] @default([]) // batasan tambahan, kuncinya di lib/core/limits.ts; kosong = tanpa batasan
   users          User[]
 }
 
@@ -182,6 +183,11 @@ model User {
 
   // --- BG dan cek (2026-12-16) ---
   clearedPayments Payment[] @relation("PaymentClearedBy")
+
+  // --- Pengaturan ikut iPOS (2026-12-23) ---
+  fullName     String? // Nama User; kosong = username yang ditampilkan
+  shiftLogin   Boolean @default(false) // sesudah masuk langsung diminta membuka shift
+  loginGeneral Boolean @default(false) // masuk ke cabang bawaan di Pengaturan Umum, tanpa memilih
 }
 
 model Setting {

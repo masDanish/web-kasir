@@ -4,11 +4,20 @@ import bcrypt from "bcryptjs";
 import { revalidatePath } from "next/cache";
 import type { Result } from "@/components/action-form";
 import { requirePermission } from "@/lib/core/auth";
-import { within } from "@/lib/core/permissions";
+import { mayGive } from "@/lib/core/limits";
 import { prisma } from "@/lib/core/prisma";
+import { removeUser } from "@/lib/core/user";
 
 const fail = (message: string): Result => ({ ok: false, message });
 const badPassword = (p: string) => p.length < 8 || Buffer.byteLength(p) > 72;
+
+export async function deleteUser(_prev: Result, form: FormData): Promise<Result> {
+  const { user: actor } = await requirePermission("user.delete");
+  const bad = await prisma.$transaction((tx) => removeUser(tx, actor, Number(form.get("id"))));
+  if (bad) return fail(bad);
+  revalidatePath("/pengguna");
+  return { ok: true, message: "Pengguna dihapus." };
+}
 
 export async function saveUser(_prev: Result, form: FormData): Promise<Result> {
   const id = Number(form.get("id") ?? 0);
@@ -22,11 +31,7 @@ export async function saveUser(_prev: Result, form: FormData): Promise<Result> {
         select: { id: true },
       })
     ).map((b) => b.id);
-    if (
-      !target ||
-      !within(actor.role.permissions, target.role.permissions) ||
-      !target.branches.every((b) => allowed.includes(b.branchId))
-    )
+    if (!target || !mayGive(actor.role, target.role) || !target.branches.every((b) => allowed.includes(b.branchId)))
       return fail("Anda tidak boleh mengubah user ini.");
     const active = !target.active;
     await prisma.$transaction([
@@ -42,11 +47,18 @@ export async function saveUser(_prev: Result, form: FormData): Promise<Result> {
   const username = String(form.get("username") ?? "").trim();
   const password = String(form.get("password") ?? "");
   const roleId = Number(form.get("roleId"));
+  const fullName = String(form.get("fullName") ?? "").trim();
+  if (fullName.length > 60) return fail("Nama user maksimal 60 karakter.");
+  const profile = {
+    fullName: fullName || null,
+    shiftLogin: form.get("shiftLogin") === "on",
+    loginGeneral: form.get("loginGeneral") === "on",
+  };
   const active = id ? form.get("active") === "on" : true;
   const branchIds = [...new Set(form.getAll("branchId").map(Number))];
 
   const role = await prisma.role.findUnique({ where: { id: roleId } });
-  if (!role || !within(mine, role.permissions)) return fail("Role tidak diizinkan.");
+  if (!role || !mayGive(actor.role, role)) return fail("Role tidak diizinkan.");
   if (branchIds.length === 0) return fail("Pilih minimal satu cabang.");
 
   // cabang yang boleh diatur pelaku
@@ -59,6 +71,7 @@ export async function saveUser(_prev: Result, form: FormData): Promise<Result> {
   if (!branchIds.every((b) => allowed.includes(b))) return fail("Cabang tidak diizinkan.");
 
   if ((!id || password) && badPassword(password)) return fail("Password 8 sampai 72 karakter.");
+  if (password !== String(form.get("confirm") ?? "")) return fail("Konfirmasi password tidak sama.");
   const passwordHash = password ? await bcrypt.hash(password, 12) : undefined;
   const branches = branchIds.map((branchId) => ({ branchId }));
 
@@ -66,7 +79,7 @@ export async function saveUser(_prev: Result, form: FormData): Promise<Result> {
     if (!username) return fail("Username wajib diisi.");
     try {
       await prisma.user.create({
-        data: { username, passwordHash: passwordHash!, roleId, branches: { create: branches } },
+        data: { ...profile, username, passwordHash: passwordHash!, roleId, branches: { create: branches } },
       });
     } catch (e) {
       if ((e as { code?: string }).code === "P2002") return fail("Username sudah dipakai.");
@@ -78,18 +91,14 @@ export async function saveUser(_prev: Result, form: FormData): Promise<Result> {
       where: { id },
       include: { role: true, branches: true },
     });
-    if (
-      !target ||
-      !within(mine, target.role.permissions) ||
-      !target.branches.every((b) => allowed.includes(b.branchId))
-    ) {
+    if (!target || !mayGive(actor.role, target.role) || !target.branches.every((b) => allowed.includes(b.branchId))) {
       return fail("Anda tidak boleh mengubah user ini.");
     }
 
     await prisma.$transaction([
       prisma.user.update({
         where: { id },
-        data: { roleId, active, passwordHash, branches: { deleteMany: {}, create: branches } },
+        data: { ...profile, roleId, active, passwordHash, branches: { deleteMany: {}, create: branches } },
       }),
       // sesi lama diputus bila dinonaktifkan atau password diganti
       ...(!active || password ? [prisma.session.deleteMany({ where: { userId: id } })] : []),

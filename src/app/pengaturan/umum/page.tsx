@@ -13,6 +13,7 @@ import {
   TAX_MODES,
 } from "@/lib/core/app-settings";
 import { can, requirePermission } from "@/lib/core/auth";
+import { prisma } from "@/lib/core/prisma";
 import { saveGeneral } from "./actions";
 
 const LAIN = [
@@ -27,6 +28,11 @@ async function Isi() {
   const general = await readGeneral();
   const permissions = user.role.permissions;
   const editable = can(permissions, "umum.update");
+  const branches = await prisma.branch.findMany({
+    where: { active: true },
+    select: { id: true, name: true },
+    orderBy: { id: "asc" },
+  });
   const fields = (
     <fieldset disabled={!editable} key={JSON.stringify(general)} className="ipos-form-grid w-full">
       <label className="ipos-field">
@@ -146,6 +152,20 @@ async function Isi() {
           defaultValue={general.salesTaxRate.replace(".", ",")}
         />
         <small className="ipos-muted font-normal">Dipakai bila pajak bawaan penjualan bukan pajak kasir.</small>
+      </label>
+      <label className="ipos-field">
+        Cabang saat login
+        <select name="loginBranchId" defaultValue={general.loginBranchId}>
+          <option value={0}>Belum diatur</option>
+          {branches.map((b) => (
+            <option key={b.id} value={b.id}>
+              {b.name}
+            </option>
+          ))}
+        </select>
+        <small className="ipos-muted font-normal">
+          Langsung dibuka untuk pengguna yang login cabangnya diatur &quot;Sesuai Pengaturan Umum&quot;.
+        </small>
       </label>
       <label className="flex items-center gap-2">
         <input type="checkbox" name="warnBelowCost" defaultChecked={general.warnBelowCost} />

@@ -8,11 +8,11 @@ const DURATION = 8 * 60 * 60 * 1000; // 8 jam
 
 const hash = (token: string) => createHash("sha256").update(token).digest("hex");
 
-export async function createSession(userId: number) {
+export async function createSession(userId: number, branchId?: number) {
   const token = randomBytes(32).toString("base64url");
   const expiresAt = new Date(Date.now() + DURATION);
 
-  await prisma.session.create({ data: { id: hash(token), userId, expiresAt } });
+  await prisma.session.create({ data: { id: hash(token), userId, branchId, expiresAt } });
 
   (await cookies()).set(COOKIE, token, {
     httpOnly: true,

@@ -39,6 +39,8 @@ export type General = {
    */
   priceFromSettings: boolean;
   priceModes: Record<PriceMenu, PriceMode>;
+  /** "Login Kantor" di iPOS: cabang yang langsung dibuka pengguna ber-login "Sesuai Pengaturan Umum"; 0 = belum diatur */
+  loginBranchId: number;
 };
 export type PriceMode = "SINGLE" | "BY_UNIT" | "BY_LEVEL" | "BY_QUANTITY";
 export const PRICE_MODES: { value: PriceMode; label: string }[] = [
@@ -101,6 +103,7 @@ export function toGeneral(value: unknown): General {
         return [menu, PRICE_MODES.find((m) => m.value === modes[menu])?.value ?? "BY_UNIT"];
       }),
     ) as Record<PriceMenu, PriceMode>,
+    loginBranchId: whole(v.loginBranchId, 2147483647),
   };
 }
 

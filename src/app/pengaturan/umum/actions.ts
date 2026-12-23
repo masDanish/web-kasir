@@ -60,6 +60,17 @@ export async function saveGeneral(_prev: Result, form: FormData): Promise<Result
     if (!mode) return { ok: false, message: `Pilih cara ${label.toLowerCase()}.` };
     priceModes[menu] = mode;
   }
+  const loginBranchId = Number(form.get("loginBranchId") || 0);
+  if (
+    loginBranchId !== 0 &&
+    !(
+      Number.isInteger(loginBranchId) &&
+      loginBranchId > 0 &&
+      loginBranchId <= 2147483647 &&
+      (await prisma.branch.findFirst({ where: { id: loginBranchId, active: true }, select: { id: true } }))
+    )
+  )
+    return { ok: false, message: "Cabang login tidak ditemukan atau nonaktif." };
   if (roundTo > 0) {
     // tanpa akunnya, semua penjualan yang dibulatkan akan ditolak
     const missing = await prisma.branch.findMany({
@@ -92,6 +103,7 @@ export async function saveGeneral(_prev: Result, form: FormData): Promise<Result
     salesFromCustomer: form.get("salesFromCustomer") === "on",
     priceFromSettings: form.get("priceFromSettings") === "on",
     priceModes,
+    loginBranchId,
   };
   await prisma.setting.upsert({ where: { key: "umum" }, update: { value }, create: { key: "umum", value } });
   revalidatePath("/", "layout");

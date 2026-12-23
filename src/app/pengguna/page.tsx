@@ -7,9 +7,10 @@ import { DataTable } from "@/components/data-table";
 import { AddLink } from "@/components/page-intro";
 import { EditLink, RowActions } from "@/components/row-actions";
 import { StatusBadge } from "@/components/status-badge";
-import { requirePermission } from "@/lib/core/auth";
+import { can, requirePermission } from "@/lib/core/auth";
 import { prisma } from "@/lib/core/prisma";
-import { saveUser } from "./actions";
+import { mayGive } from "@/lib/core/limits";
+import { deleteUser, saveUser } from "./actions";
 
 export async function Isi({ formOnly = false, userId }: { formOnly?: boolean; userId?: string }) {
   const { user: actor } = await requirePermission("user.view");
@@ -22,7 +23,7 @@ export async function Isi({ formOnly = false, userId }: { formOnly?: boolean; us
       include: { branches: true, role: true },
       orderBy: { username: "asc" },
     }),
-    prisma.role.findMany({ orderBy: { name: "asc" } }),
+    prisma.role.findMany({ orderBy: { name: "asc" } }).then((list) => list.filter((r) => mayGive(actor.role, r))),
     prisma.branch.findMany({ where: all ? {} : mine, orderBy: { name: "asc" } }),
   ]);
   const editing = userId ? users.find((u) => u.id === Number(userId)) : undefined;
@@ -32,8 +33,13 @@ export async function Isi({ formOnly = false, userId }: { formOnly?: boolean; us
     <div className="ipos-form-grid w-full">
       <input type="hidden" name="id" value={u?.id ?? 0} />
       <label className="ipos-field">
-        Username
-        <input name="username" defaultValue={u?.username} placeholder="Username" required={!u} />
+        User ID
+        <input name="username" defaultValue={u?.username} placeholder="Dipakai untuk masuk" required readOnly={!!u} />
+        {u && <small className="ipos-muted font-normal">Tidak bisa diubah.</small>}
+      </label>
+      <label className="ipos-field">
+        Nama user
+        <input name="fullName" defaultValue={u?.fullName ?? ""} maxLength={60} placeholder="Nama lengkap (opsional)" />
       </label>
       <label className="ipos-field">
         Password
@@ -41,11 +47,22 @@ export async function Isi({ formOnly = false, userId }: { formOnly?: boolean; us
           name="password"
           type="password"
           placeholder={u ? "Password baru (opsional)" : "Password"}
+          autoComplete="new-password"
           required={!u}
         />
       </label>
       <label className="ipos-field">
-        Role
+        Konfirmasi password
+        <input
+          name="confirm"
+          type="password"
+          placeholder={u ? "Ulangi password baru" : "Ulangi password"}
+          autoComplete="new-password"
+          required={!u}
+        />
+      </label>
+      <label className="ipos-field">
+        Kelompok user (role)
         <select name="roleId" defaultValue={u?.roleId ?? roles[0]?.id}>
           {roles.map((r) => (
             <option key={r.id} value={r.id}>
@@ -70,6 +87,17 @@ export async function Isi({ formOnly = false, userId }: { formOnly?: boolean; us
           ))}
         </div>
       </div>
+      <label className="ipos-field">
+        Login cabang
+        <select name="loginGeneral" defaultValue={u?.loginGeneral ? "on" : ""}>
+          <option value="">Memilih dari cabang yang boleh diakses</option>
+          <option value="on">Sesuai Pengaturan Umum</option>
+        </select>
+      </label>
+      <label className="ipos-check">
+        <input type="checkbox" name="shiftLogin" defaultChecked={u?.shiftLogin} /> Login dengan shift (langsung diminta
+        membuka shift kasir)
+      </label>
       {u && (
         <label className="ipos-check">
           <input type="checkbox" name="active" defaultChecked={u.active} /> Akun aktif
@@ -88,7 +116,10 @@ export async function Isi({ formOnly = false, userId }: { formOnly?: boolean; us
         </Link>
       </section>
     );
-  const rows = users.filter((u) => u.id !== actor.id);
+  const mayAdd = can(actor.role.permissions, "user.create");
+  const mayEdit = can(actor.role.permissions, "user.update");
+  const mayDelete = can(actor.role.permissions, "user.delete");
+  const rows = users;
   return (
     <DataTable
       basePath="/pengguna"
@@ -100,26 +131,36 @@ export async function Isi({ formOnly = false, userId }: { formOnly?: boolean; us
       searchable={false}
       printable={false}
       paginated={false}
-      action={<AddLink href="/pengguna/tambah" label="Tambah Pengguna" />}
+      action={mayAdd && <AddLink href="/pengguna/tambah" label="Tambah Pengguna" />}
       columns={[
-        { header: "Username", cell: (u) => u.username },
-        { header: "Role", cell: (u) => u.role.name },
-        { header: "Cabang", cell: (u) => `${u.branches.length} cabang` },
+        { header: "User ID", cell: (u) => (u.id === actor.id ? `${u.username} (Anda)` : u.username) },
+        { header: "Nama User", cell: (u) => u.fullName ?? "-" },
+        {
+          header: "Cabang",
+          cell: (u) =>
+            branches
+              .filter((b) => u.branches.some((x) => x.branchId === b.id))
+              .map((b) => b.code)
+              .join(", ") || "-",
+        },
+        { header: "Akses", cell: (u) => u.role.name },
         {
           header: "Status",
           className: "ipos-status-column",
           cell: (u) => (
             <div className="ipos-status-cell">
               <StatusBadge active={u.active} />
-              <ActionForm
-                action={saveUser}
-                label={u.active ? "Nonaktifkan" : "Aktifkan"}
-                switchToggle
-                active={u.active}
-              >
-                <input type="hidden" name="intent" value="toggle" />
-                <input type="hidden" name="id" value={u.id} />
-              </ActionForm>
+              {mayEdit && u.id !== actor.id && (
+                <ActionForm
+                  action={saveUser}
+                  label={u.active ? "Nonaktifkan" : "Aktifkan"}
+                  switchToggle
+                  active={u.active}
+                >
+                  <input type="hidden" name="intent" value="toggle" />
+                  <input type="hidden" name="id" value={u.id} />
+                </ActionForm>
+              )}
             </div>
           ),
         },
@@ -128,7 +169,14 @@ export async function Isi({ formOnly = false, userId }: { formOnly?: boolean; us
           className: "text-right",
           cell: (u) => (
             <RowActions>
-              <EditLink href={`/pengguna/${u.id}/edit`} label={`Ubah ${u.username}`} />
+              {mayEdit && u.id !== actor.id && (
+                <EditLink href={`/pengguna/${u.id}/edit`} label={`Ubah ${u.username}`} />
+              )}
+              {mayDelete && u.id !== actor.id && (
+                <ActionForm action={deleteUser} label="Hapus" iconOnly itemKind="Pengguna" itemName={u.username}>
+                  <input type="hidden" name="id" value={u.id} />
+                </ActionForm>
+              )}
             </RowActions>
           ),
         },

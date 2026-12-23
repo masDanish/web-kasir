@@ -69,7 +69,7 @@ async function AppShellInner({ children, active = "/", title, description, actio
               <Building2 size={13} />
               {branch.name}
             </span>
-            <UserMenu username={user.username} role={user.role.name}>
+            <UserMenu username={user.fullName ?? user.username} role={user.role.name}>
               <form action={logout}>
                 <button type="submit" className="ipos-menu-item ipos-menu-item-danger" role="menuitem">
                   <LogOut size={16} /> Keluar
