@@ -14,14 +14,14 @@ Database yang dibuat sebelum Modul 13 masih menamai akun `1102` "Bank Contoh". A
 
 **Akuntansi > Saldo Awal Perkiraan**.
 
-1. Akun `1100 Kas Toko`, debit `5000000`. Akun `1102 Bank`, debit `10000000`.
-2. Selisih **15.000.000** otomatis masuk ke akun penyeimbang. Akun persediaan, hutang, dan piutang terkunci karena saldonya terbentuk dari transaksinya sendiri.
-3. **Simpan saldo awal**, lalu **Lihat jurnal**: seimbang.
+1. Panel **Aktiva**: `1100 Kas Toko` `5000000`, `1102 Bank` `10000000`.
+2. Selisih **15.000.000** otomatis muncul di panel **Kewajiban & Modal** sebagai Penyeimbang / Historical Balancing. Persediaan, hutang, dan piutang tidak bisa diketik karena terhubung dari saldo awalnya sendiri.
+3. **Simpan**, lalu **Lihat jurnal**: seimbang.
 
 ## 2. Saldo awal hutang dan piutang
 
-1. **Akuntansi > Saldo Awal Hutang > Tambah faktur lama**: supplier `grosir`, nomor `LAMA-001`, tanggal bulan lalu, sisa `750000`. **Simpan**.
-2. **Akuntansi > Saldo Awal Piutang > Tambah faktur lama**: pelanggan `berkah`, nomor `LAMA-77`, tanggal hari ini, sisa `300000`. **Simpan**.
+1. **Akuntansi > Saldo Awal Hutang > Tambah**: supplier `grosir`, No Transaksi `LAMA-001`, tanggal bulan lalu, jumlah `750000`. **Simpan**.
+2. **Akuntansi > Saldo Awal Piutang > Tambah**: pelanggan `berkah`, No Transaksi `LAMA-77`, tanggal hari ini, jumlah `300000`. **Simpan**.
 
 ## 3. Pembayaran hutang
 
@@ -35,17 +35,17 @@ Database yang dibuat sebelum Modul 13 masih menamai akun `1102` "Bank Contoh". A
 
 **Penjualan > Pembayaran Piutang > Terima pembayaran**, pelanggan `berkah`. Bayar `100000` dengan QRIS. Sisa `LAMA-77` menjadi **200.000**.
 
-## 5. Kas masuk, kas keluar, transfer kas
+## 5. Kas masuk, kas keluar, kas transfer
 
 1. **Kas Keluar**: dari Kas Toko, akun `5401 Beban Listrik dan Air`, `250000`.
 2. **Kas Masuk**: ke Kas Toko, akun `4201 Pendapatan Lain-lain`, `50000`.
-3. **Transfer Kas**: dari Kas Toko ke Bank, `1000000`.
+3. **Kas Transfer**: dari Kas Toko ke Bank, `1000000`.
 4. Saldo di atas daftar: Kas Toko **3.760.000**, Bank **10.300.000**.
 
 ## 6. Jurnal manual
 
-1. **Jurnal > Jurnal manual baru**: debit `5402 Beban Gaji` `500000`, kredit `1100 Kas Toko` `400000`. **Simpan jurnal**: ditolak karena belum seimbang.
-2. Ubah kreditnya menjadi `500000`, simpan. Lalu **Buat jurnal pembalik**: saldo kembali seperti semula.
+1. **Daftar Jurnal > Tambah**: debit `5402 Beban Gaji` `500000`, kredit `1100 Kas Toko` `400000`. **Simpan jurnal**: ditolak karena belum seimbang.
+2. Ubah kreditnya menjadi `500000`, simpan. Lalu **Hapus** dari rinciannya: jurnal pembalik dibuat dan saldo kembali seperti semula.
 
 ## 7. Proses bulanan dan tahunan
 

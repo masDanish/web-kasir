@@ -13,7 +13,7 @@ Menu yang terlihat mengikuti hak akses Anda. Bila halaman menampilkan "Akses dit
 Kerjakan berurutan:
 
 1. **Data Perusahaan**, **Nomor Transaksi**, dan **Pengaturan Umum**.
-2. **Daftar Akun** dan **Setting Perkiraan**. Akun awal sudah tersedia dan boleh diubah.
+2. **Daftar Perkiraan** dan **Setting Perkiraan**. Akun awal sudah tersedia dan boleh diubah.
 3. **Satuan**, **Jenis**, **Merek**, **Gudang**, **Bank**.
 4. **Supplier** dan **Pelanggan**, lalu **Item** beserta harganya. Data banyak bisa lewat **Import Excel**.
 5. **Saldo Awal Item**, **Saldo Awal Hutang**, **Saldo Awal Piutang**, **Saldo Awal Perkiraan**.

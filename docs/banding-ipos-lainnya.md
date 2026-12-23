@@ -34,7 +34,7 @@ Akun hutang, piutang, uang muka, dan persediaan ditolak sebagai akun lawan, supa
 | --- | --- | --- |
 | Setting Akun: Copy Setting | Salin dari cabang lain di Setting Perkiraan | Ditambahkan |
 | Setting Akun: Pembulatan, BIAYA_POTONG | Kunci `JUAL_BULAT`, `KSR_BULAT`, `BIAYA_POTONG` | Ditambahkan |
-| Kas, jurnal, saldo awal, proses bulanan dan tahunan | Sama | Ada |
+| Kas, jurnal, saldo awal, proses bulanan dan tahunan | Sama; rinciannya di `banding-ipos-akuntansi.md` | Ada |
 | Mata uang asing | - | **Belum ada** |
 
 ## Laporan

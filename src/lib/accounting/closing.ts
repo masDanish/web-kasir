@@ -175,7 +175,7 @@ export async function closeYear(tx: Tx, userId: number, year: number): Promise<{
       const { LABATAHAN } = await mappedAccounts(tx, b.id, ["LABATAHAN"]);
       const target = await tx.account.findUniqueOrThrow({ where: { id: LABATAHAN } });
       if (target.type !== "EQUITY")
-        throw new FinanceError(`akun laba ditahan (${target.code} ${target.name}) harus berjenis Ekuitas.`);
+        throw new FinanceError(`akun laba ditahan (${target.code} ${target.name}) harus kelompok Modal.`);
       const count = await tx.journal.count({
         where: { branchId: b.id, refType: REF, refNo: { startsWith: `${year}-` } },
       });

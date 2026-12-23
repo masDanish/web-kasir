@@ -119,7 +119,7 @@ async function main() {
             "26000 0 0",
           );
           await t.account.update({ where: { id: c.akun.LABATAHAN }, data: { type: "ASSET" } });
-          await tolak("laba ditahan harus ekuitas", () => closeYear(t, u, Y), "harus berjenis Ekuitas");
+          await tolak("laba ditahan harus ekuitas", () => closeYear(t, u, Y), "harus kelompok Modal");
           await t.account.update({ where: { id: c.akun.LABATAHAN }, data: { type: "EQUITY" } });
           const kasSebelum = await saldo(kas);
           const h = await closeYear(t, u, Y);

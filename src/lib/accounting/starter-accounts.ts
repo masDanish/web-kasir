@@ -3,7 +3,7 @@ import type { AccountType } from "../../generated/prisma/enums";
 /**
  * Akun awal untuk pemasangan baru dan database baru, beserta kunci Setting Perkiraan yang memakainya.
  * Tanpa ini semua transaksi ditolak sampai akunnya diisi satu per satu. Susunannya usulan aplikasi ini,
- * bukan salinan daftar akun iPOS, dan boleh diubah di Daftar Akun dan Setting Perkiraan.
+ * bukan salinan daftar akun iPOS, dan boleh diubah di Daftar Perkiraan dan Setting Perkiraan.
  */
 export const STARTER_ACCOUNTS: readonly {
   code: string;

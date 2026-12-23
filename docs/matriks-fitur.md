@@ -24,7 +24,7 @@ Kolom peragaan menunjuk naskah dan bagiannya, misalnya `beli 3` = `docs/peragaan
 | 5 | Pelanggan dan Grup | Pelanggan, Grup Pelanggan, Wilayah | Customer, CustomerGroup, Region | Selesai | `master 3` | Tiga tipe potongan grup, dicocokkan dengan iPOS 4.0.9.0 |
 | 6 | Sales | Sales | Salesperson | Selesai | `master 3, 9` | Empat sistem komisi, angkanya dicocokkan dengan iPOS 4.0.9.0 |
 | 7 | Satuan, Jenis, Bank, Gudang | Satuan, Jenis, Bank, Gudang | Unit, Category, Bank, Warehouse | Selesai | `master 3` |  |
-| 8 | Daftar Akun | Daftar Akun | Account | Selesai | `master 4` |  |
+| 8 | Daftar Akun | Daftar Perkiraan | Account | Selesai | `master 4` |  |
 | 9 | Setting Perkiraan | Setting Perkiraan | AccountMapping | Selesai | `master 4` | Arti tiap kunci perlu dicek di iPOS |
 
 ## Item (Modul 3)
@@ -44,7 +44,7 @@ Kolom peragaan menunjuk naskah dan bagiannya, misalnya `beli 3` = `docs/peragaan
 | ---: | --- | --- | --- | --- | --- | --- |
 | 16 | Kartu Stok | Kartu Stok Barang | StockMovement | Selesai | `master 8` |  |
 | 17 | Saldo Awal Item | Saldo Awal Item | Document, StockLayer | Selesai | `master 6` |  |
-| 18 | Jurnal | Jurnal | Journal, JournalLine | Selesai | `uang 6` |  |
+| 18 | Jurnal | Daftar Jurnal | Journal, JournalLine | Selesai | `uang 6` |  |
 
 ## Kasir (Modul 5)
 
@@ -95,7 +95,7 @@ Kolom peragaan menunjuk naskah dan bagiannya, misalnya `beli 3` = `docs/peragaan
 | 41 | Bayar Piutang | Pembayaran Piutang | Payment, PaymentAllocation | Selesai | `uang 4` | Bukti bisa dicetak |
 | 42 | Kas Masuk | Kas Masuk | CashTransaction | Selesai | `uang 5` | Bukti bisa dicetak |
 | 43 | Kas Keluar | Kas Keluar | CashTransaction | Selesai | `uang 5` | Bukti bisa dicetak |
-| 44 | Transfer Kas | Transfer Kas | CashTransaction | Selesai | `uang 5` | Bukti bisa dicetak |
+| 44 | Transfer Kas | Kas Transfer | CashTransaction | Selesai | `uang 5` | Bukti bisa dicetak |
 | 45 | Saldo Awal Perkiraan | Saldo Awal Perkiraan | Journal | Selesai | `uang 1` |  |
 | 46 | Saldo Awal Hutang Piutang | Saldo Awal Hutang, Saldo Awal Piutang | Document | Selesai | `uang 2` |  |
 | 47 | Proses Bulanan dan Tahunan | Proses Bulanan dan Tahunan | ClosedPeriod, ItemMonthlyBalance | Selesai | `uang 7` |  |

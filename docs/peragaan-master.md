@@ -26,7 +26,7 @@ Dijalankan lewat layar Chrome pada 14 Desember 2026. Angka di bawah dari data co
 
 ## 4. Akun dan Setting Perkiraan
 
-1. **Daftar Akun**: tambah `1199 Kas Uji`, tipe Aset, centang akun kas.
+1. **Daftar Perkiraan > Kode Baru**: tipe Detail, kelompok Aktiva, kode `1199` (tersimpan sebagai `1-1199`), nama `Kas Uji`, centang Kas / Bank.
 2. **Setting Perkiraan > Ubah**: isi kode akun yang tidak ada, misalnya `TIDAKADA`. Ditolak dengan nama pengaturannya.
 
 ## 5. Item, satuan, harga, dan diskon
