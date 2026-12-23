@@ -7,6 +7,7 @@ import { requirePermission } from "@/lib/core/auth";
 import { readParams, type SP } from "@/lib/core/paging";
 import { limitedBy } from "@/lib/core/limits";
 import { prisma } from "@/lib/core/prisma";
+import { readCompany } from "@/lib/pos/receipt";
 import { LIMIT, REPORTS } from "./reports";
 
 async function Isi({ params, searchParams }: { params: Promise<{ master: string }>; searchParams: SP }) {
@@ -25,8 +26,7 @@ async function Isi({ params, searchParams }: { params: Promise<{ master: string 
   const truncated = all.length > LIMIT;
   const rows = truncated ? all.slice(0, LIMIT) : all;
 
-  const setting = await prisma.setting.findUnique({ where: { key: "company" } });
-  const company = (setting?.value ?? null) as { name?: string; address?: string; phone?: string } | null;
+  const company = await readCompany(prisma, branch);
   const stamp = new Intl.DateTimeFormat("id-ID", {
     timeZone: branch.timezone,
     dateStyle: "long",

@@ -13,6 +13,7 @@ import { Skeleton } from "@/components/skeleton";
 import { StatusBadge } from "@/components/status-badge";
 import { Prisma } from "@/generated/prisma/client";
 import { can, requirePermission } from "@/lib/core/auth";
+import { readGeneral } from "@/lib/core/app-settings";
 import { prisma } from "@/lib/core/prisma";
 import { METHOD_LABEL } from "@/lib/pos/shift";
 import { DocTotals } from "../../../pembelian/doc-totals";
@@ -20,6 +21,10 @@ import { pageId } from "../../../pembelian/editor-data";
 import { batalRetur } from "../actions";
 
 type Params = Promise<{ id: string }>;
+const PRINTS = [
+  { path: "cetak", other: "Cetak A4" },
+  { path: "struk", other: "Cetak struk" },
+];
 
 async function Isi({ params }: { params: Params }) {
   const { user, branch } = await requirePermission("returjual.view");
@@ -59,6 +64,7 @@ async function Isi({ params }: { params: Params }) {
     .filter((a) => a.payment.method === "POINT" && a.payment.direction === "OUT")
     .reduce((s, a) => s.add(a.amount), new Prisma.Decimal(0));
   const refund = d.total.sub(offset).sub(byPoint);
+  const receiptFirst = (await readGeneral()).returnPaper === "RECEIPT";
   const pos = d.source?.type === "POS_SALE";
   // kasir hanya boleh membuka nota miliknya, sama dengan aturan di halaman nota
   const openable = pos
@@ -177,9 +183,12 @@ async function Isi({ params }: { params: Params }) {
             </ul>
           )}
           <div className="ipos-doc-actions">
-            <Link href={`/penjualan/retur/${d.id}/cetak`} className="ipos-btn">
-              <Printer size={14} /> Cetak
-            </Link>
+            {/* yang pertama kertas bawaan menurut Pengaturan Umum */}
+            {(receiptFirst ? PRINTS.toReversed() : PRINTS).map((p, i) => (
+              <Link key={p.path} href={`/penjualan/retur/${d.id}/${p.path}`} className="ipos-btn">
+                <Printer size={14} /> {i === 0 ? "Cetak" : p.other}
+              </Link>
+            ))}
             {journal && (
               <Link href={`/jurnal/${journal.id}`} className="ipos-btn">
                 <NotebookPen size={14} /> Lihat jurnal

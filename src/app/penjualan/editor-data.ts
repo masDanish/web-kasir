@@ -17,11 +17,12 @@ export async function salesEditorLines(warehouseId: number, lines: Line[]): Prom
     ).map((i) => [i.itemId, i]),
   );
   return lines.map((l) => {
-    const { code, name, units, imageVersion, useSerial } = items.get(l.itemId)!;
+    const { code, name, units, imageVersion, useSerial, extra } = items.get(l.itemId)!;
     return {
       itemId: l.itemId,
       code,
       name,
+      extra,
       units,
       imageVersion,
       itemUnitId: l.itemUnitId,

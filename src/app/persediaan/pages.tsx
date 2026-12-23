@@ -1,4 +1,5 @@
 // Isi halaman daftar, rincian, dan formulir yang sama untuk item masuk, item keluar, dan transfer.
+import { readGeneral } from "@/lib/core/app-settings";
 import Link from "next/link";
 import { DetailLink, EmptyRow, Fact, Info, SearchForm, Serials } from "@/components/list-parts";
 import { Pager } from "@/components/pager";
@@ -111,6 +112,8 @@ export async function DocList({
       _count: { select: { lines: true } },
     },
   });
+  // model stok opname "Pindai dan langsung simpan": tombol utamanya opname pindai
+  const scanFirst = type === "OPNAME" && (await readGeneral()).opnameModel === "SCAN_SAVE";
   const incoming = transfer ? await prisma.stockDocument.count({ where: waiting }) : 0;
   const link = (p: number) =>
     `${kind.path}?${new URLSearchParams({ ...(q && { q }), ...list.params, ...(onlyWaiting && { menunggu: "1" }), page: String(p) })}`;
@@ -164,11 +167,16 @@ export async function DocList({
             </Link>
           )}
           {type === "OPNAME" && can(user.role.permissions, "opname.create") && (
-            <Link href={`${kind.path}/pindai`} className="ipos-btn">
+            <Link href={`${kind.path}/pindai`} className={scanFirst ? "ipos-btn ipos-btn-primary" : "ipos-btn"}>
               <ScanBarcode size={14} /> Opname pindai
             </Link>
           )}
-          {can(user.role.permissions, `${kind.menu}.create`) && (
+          {scanFirst && can(user.role.permissions, "opname.create") && (
+            <Link href={`${kind.path}/baru`} className="ipos-btn">
+              Buat lembar opname
+            </Link>
+          )}
+          {!scanFirst && can(user.role.permissions, `${kind.menu}.create`) && (
             <AddLink
               href={`${kind.path}/baru`}
               label={type === "OPNAME" ? "Buat lembar opname" : `Buat ${kind.noun}`}

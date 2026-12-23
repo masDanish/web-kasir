@@ -1,7 +1,7 @@
 // Data yang dibaca layar kasir: pencarian item bergambar dan hitungan keranjang beserta peringatan stok.
 import { Prisma, type CommissionSystem } from "../../generated/prisma/client";
 import { commissionText } from "../sales/commission";
-import { searchItems } from "../catalog/item-search";
+import { itemExtra, rowsPerUnit, searchItems } from "../catalog/item-search";
 import { pricesOfUnit, priceCart, type Cart, type PricedCart } from "./pos-pricing";
 import { stockNeeds } from "../sales/sale-goods";
 import { discountLabel, pickUnitPrice, splitTotals, type TaxMode } from "../catalog/pricing";
@@ -24,14 +24,16 @@ export type PosItem = {
   blocked: string | null; // alasan item tidak bisa dijual
   useSerial: boolean;
   serial: string | null; // nomor seri yang dipindai; langsung dipakai untuk baris itu
+  extra: string; // merek dan keterangan menurut Pengaturan Umum
 };
 
 const CATALOG = 24;
 
 /** Cari item yang boleh dijual. Kata kosong = daftar awal urut nama. */
 export async function posSearch(q: string, warehouseId: number): Promise<PosItem[]> {
+  const { searchLimit, itemRows } = await generalOf(prisma);
   const hits = q.trim()
-    ? (await searchItems(q, { limit: CATALOG, sellableOnly: true })).map((h) => ({
+    ? (await searchItems(q, { limit: searchLimit, sellableOnly: true })).map((h) => ({
         id: h.itemId,
         scanned: h.scannedUnitRowId,
         exact: h.rank === "barcode" || h.rank === "code",
@@ -44,14 +46,21 @@ export async function posSearch(q: string, warehouseId: number): Promise<PosItem
           take: CATALOG,
         })
       ).map((i) => ({ id: i.id, scanned: null, exact: false }));
-  if (!q.trim() || hits.some((h) => h.exact)) return posItems(hits, warehouseId);
+  const perUnit = (items: PosItem[]) =>
+    rowsPerUnit(
+      items,
+      itemRows,
+      (i) => !!hits.find((h) => h.id === i.itemId)?.scanned,
+      (i, unitId) => ({ ...i, unitId }),
+    );
+  if (!q.trim() || hits.some((h) => h.exact)) return perUnit(await posItems(hits, warehouseId));
   // yang dipindai bisa nomor seri; nomor yang sama bisa dimiliki dua item, maka semuanya ditampilkan
   const serials = await prisma.itemSerial.findMany({
     where: { serialNo: q.trim().toUpperCase(), item: { active: true, forSale: true } },
     select: { itemId: true, serialNo: true, status: true, warehouseId: true },
     take: 5,
   });
-  if (serials.length === 0) return posItems(hits, warehouseId);
+  if (serials.length === 0) return perUnit(await posItems(hits, warehouseId));
   const found = await posItems(
     serials.map((s) => ({ id: s.itemId, scanned: null, exact: serials.length === 1 })),
     warehouseId,
@@ -77,10 +86,12 @@ export async function posItems(
     where: { id: { in: hits.map((h) => h.id) } },
     include: {
       units: { include: { unit: true, prices: true }, orderBy: { conversion: "asc" } },
+      brand: { select: { name: true } },
       image: { select: { updatedAt: true } },
       balances: { where: { warehouseId } },
     },
   });
+  const general = await generalOf(prisma);
   const byId = new Map(items.map((i) => [i.id, i]));
   return hits.flatMap((h): PosItem[] => {
     const item = byId.get(h.id);
@@ -107,6 +118,7 @@ export async function posItems(
         blocked: !item.active ? "nonaktif" : !item.forSale ? "tidak untuk dijual" : null,
         useSerial: item.useSerial,
         serial: null,
+        extra: itemExtra(item, general),
       },
     ];
   });
@@ -128,12 +140,13 @@ export const salesRow = (
 export async function partyOptions(
   kind: "pelanggan" | "sales",
   text: string,
-): Promise<{ id: number; name: string; info: string; manual?: boolean }[]> {
+): Promise<{ id: number; name: string; info: string; title?: string; manual?: boolean }[]> {
   const q = text.trim().slice(0, 100);
   const like = { contains: q, mode: "insensitive" as const };
+  const byCode = kind === "pelanggan" && (await generalOf(prisma)).customerBy === "CODE";
   const query = {
     where: { active: true, ...(q ? { OR: [{ code: like }, { name: like }, { phone: like }] } : {}) },
-    orderBy: [{ name: "asc" as const }, { id: "asc" as const }],
+    orderBy: [byCode ? { code: "asc" as const } : { name: "asc" as const }, { id: "asc" as const }],
     take: 20,
   };
   return kind === "sales"
@@ -146,6 +159,7 @@ export async function partyOptions(
     : (await prisma.customer.findMany({ ...query, include: { group: true } })).map((c) => ({
         id: c.id,
         name: c.name,
+        ...(byCode && { title: `${c.code} · ${c.name}` }),
         info: [c.code, c.phone, c.group?.name].filter(Boolean).join(" · "),
       }));
 }

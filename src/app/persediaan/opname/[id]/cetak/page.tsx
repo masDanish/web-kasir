@@ -50,7 +50,7 @@ async function Isi({ params, searchParams }: Props) {
   });
   if (!d) notFound();
   const backHref = `${OPNAME.path}/${d.id}`;
-  const company = await readCompany(prisma);
+  const company = await readCompany(prisma, branch);
   const draft = d.status === "DRAFT";
   const base = (l: (typeof d.lines)[number]) => l.item.units[0]?.unit.name ?? "";
   const href = (p: Paper, stock: boolean) => {

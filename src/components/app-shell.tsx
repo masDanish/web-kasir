@@ -9,6 +9,7 @@ import { requireBranch } from "@/lib/core/auth";
 import { limitedBy, menuLimit } from "@/lib/core/limits";
 import { FreshPage } from "@/components/fresh-page";
 import { LimitsProvider } from "@/components/limits";
+import { ViewOptionsProvider, viewOptionsOf } from "@/components/view-options";
 import { MobileNavButton } from "@/components/mobile-nav";
 import { QuickFind } from "@/components/quick-find";
 import { SidebarNav, type NavGroup } from "@/components/sidebar-nav";
@@ -25,7 +26,8 @@ type ShellProps = {
 
 async function AppShellInner({ children, active = "/", title, description, actions }: ShellProps) {
   const { user, branch } = await requireBranch();
-  const { appName } = await readGeneral();
+  const general = await readGeneral();
+  const { appName } = general;
   const permissions = user.role.permissions;
   const icon = iconOf(active);
   // halaman tanpa judul sendiri, misalnya halaman cetak, memakai nama menunya
@@ -100,7 +102,9 @@ async function AppShellInner({ children, active = "/", title, description, actio
             </div>
           )}
           <LimitsProvider value={permissions.includes("*") ? [] : user.role.limits}>
-            <FreshPage>{children}</FreshPage>
+            <ViewOptionsProvider value={viewOptionsOf(general)}>
+              <FreshPage>{children}</FreshPage>
+            </ViewOptionsProvider>
           </LimitsProvider>
         </main>
         <footer className="ipos-footer">{appName} · Sistem Informasi Penjualan & Persediaan</footer>

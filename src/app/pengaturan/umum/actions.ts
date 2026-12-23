@@ -3,7 +3,15 @@
 import { revalidatePath } from "next/cache";
 import type { Result } from "@/components/action-form";
 import {
+  COMPANY_SOURCES,
+  CUSTOMER_BY,
   isTaxRate,
+  ITEM_ROWS,
+  OPNAME_MODELS,
+  RETURN_PAPERS,
+  ROUND_MODES,
+  SEARCH_LIMITS,
+  toGeneral,
   MAX_ROUND,
   PAGE_SIZES,
   PRICE_MENUS,
@@ -16,6 +24,19 @@ import {
 } from "@/lib/core/app-settings";
 import { requirePermission } from "@/lib/core/auth";
 import { prisma } from "@/lib/core/prisma";
+
+type ViewKey =
+  | "itemRows"
+  | "customerBy"
+  | "opnameModel"
+  | "returnPaper"
+  | "companySource"
+  | "searchLimit"
+  | "showImage"
+  | "showBrand"
+  | "showInfo"
+  | "sellableList"
+  | "confirmCustomer";
 
 export async function saveGeneral(_prev: Result, form: FormData): Promise<Result> {
   await requirePermission("umum.update");
@@ -33,7 +54,11 @@ export async function saveGeneral(_prev: Result, form: FormData): Promise<Result
     const t = String(form.get(key) || "0").trim();
     return /^\d{1,6}$/.test(t) && Number(t) <= max ? Number(t) : null;
   };
-  const roundTo = number("roundTo", MAX_ROUND);
+  // pilihan Puluhan, Ratusan, Ribuan; "CUSTOM" memakai angka yang diketik
+  const roundMode = form.get("roundMode") ?? "CUSTOM";
+  const preset = ROUND_MODES.find((m) => String(m.value) === roundMode)?.value;
+  if (preset === undefined && roundMode !== "CUSTOM") return { ok: false, message: "Pilih pembulatan." };
+  const roundTo = preset ?? number("roundTo", MAX_ROUND);
   if (roundTo === null)
     return { ok: false, message: `Pembulatan 0 sampai ${MAX_ROUND.toLocaleString("id-ID")}, tanpa titik.` };
   const remindDays = number("remindDays", 365);
@@ -87,7 +112,12 @@ export async function saveGeneral(_prev: Result, form: FormData): Promise<Result
       };
   }
 
-  const value: General = {
+  // isian 2026-12-23: formulir lama yang masih terbuka tidak mengirimnya, jadi nilai tersimpannya dibiarkan
+  const old = toGeneral((await prisma.setting.findUnique({ where: { key: "umum" } }))?.value);
+  const pick = <T extends string>(key: string, list: readonly { value: T }[]) =>
+    list.find((x) => x.value === form.get(key))?.value;
+  let view: Pick<General, ViewKey> = old;
+  const base: Omit<General, ViewKey> = {
     appName,
     pageSize,
     dueDaysPurchase: Number(days[0]),
@@ -105,6 +135,31 @@ export async function saveGeneral(_prev: Result, form: FormData): Promise<Result
     priceModes,
     loginBranchId,
   };
+  if (form.get("tampilan") === "1") {
+    const itemRows = pick("itemRows", ITEM_ROWS);
+    const customerBy = pick("customerBy", CUSTOMER_BY);
+    const opnameModel = pick("opnameModel", OPNAME_MODELS);
+    const returnPaper = pick("returnPaper", RETURN_PAPERS);
+    const companySource = pick("companySource", COMPANY_SOURCES);
+    const searchLimit = Number(form.get("searchLimit"));
+    if (!itemRows || !customerBy || !opnameModel || !returnPaper || !companySource)
+      return { ok: false, message: "Ada pilihan yang tidak dikenal. Muat ulang halaman." };
+    if (!SEARCH_LIMITS.includes(searchLimit)) return { ok: false, message: "Baris hasil pencarian tidak valid." };
+    view = {
+      itemRows,
+      customerBy,
+      opnameModel,
+      returnPaper,
+      companySource,
+      searchLimit,
+      showImage: form.get("showImage") === "on",
+      showBrand: form.get("showBrand") === "on",
+      showInfo: form.get("showInfo") === "on",
+      sellableList: form.get("sellableList") === "on",
+      confirmCustomer: form.get("confirmCustomer") === "on",
+    };
+  }
+  const value: General = { ...view, ...base };
   await prisma.setting.upsert({ where: { key: "umum" }, update: { value }, create: { key: "umum", value } });
   revalidatePath("/", "layout");
   return { ok: true, message: "Tersimpan." };

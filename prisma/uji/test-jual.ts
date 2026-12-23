@@ -42,6 +42,7 @@ import {
   voidSalesReturn,
 } from "../../src/lib/sales/sales-return";
 import { openShift } from "../../src/lib/pos/shift";
+import { loadReturnReceipt } from "../../src/lib/pos/receipt";
 import { postStockIn, StockError, verifyBalances, verifyLayers } from "../../src/lib/stock/stock";
 
 const D = Prisma.Decimal;
@@ -873,6 +874,13 @@ async function main() {
     `${r1.total} ${r1.offset} ${r1.refund} sisa ${await sisa(g1.id)}`,
     "19980 19980 0 sisa 31970.00",
   );
+  const strukR = (await loadReturnReceipt(prisma, { ...ctx.branch, name: "Uji" }, r1.id))!;
+  cek(
+    "struk retur: angka sama dengan retur",
+    [strukR.subtotal, strukR.discount, strukR.tax, strukR.total, strukR.payments[0].label, strukR.change].join(" "),
+    "18000.00 0.00 1980.00 19980.00 Memotong piutang 0.00",
+  );
+  cek("struk retur cabang lain", await loadReturnReceipt(prisma, { ...ctx.branch, id: 0, name: "x" }, r1.id), null);
   const er = await dok(r1.id);
   cek(
     "HPP asal: 4 x 3.000 dari lapisan pertama",

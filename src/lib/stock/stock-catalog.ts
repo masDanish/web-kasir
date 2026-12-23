@@ -1,7 +1,8 @@
 // Pencarian item dan pratinjau untuk layar persediaan. Hanya membaca.
 import { createHash } from "node:crypto";
 import { Prisma } from "../../generated/prisma/client";
-import { searchItems } from "../catalog/item-search";
+import { itemExtra, rowsPerUnit, searchItems } from "../catalog/item-search";
+import { generalOf } from "../core/app-settings";
 import { prisma } from "../core/prisma";
 import { explodeAssembly } from "../catalog/assembly";
 import { loadAssemblyParts } from "../catalog/assembly-parts";
@@ -22,6 +23,7 @@ export type StockItem = {
   blocked: string | null; // alasan item tidak bisa dipakai di dokumen persediaan
   info: string;
   useSerial: boolean;
+  extra: string; // merek dan keterangan menurut Pengaturan Umum
 };
 
 /** Item untuk formulir persediaan, urut sesuai itemIds. */
@@ -37,10 +39,12 @@ export async function stockItems(
     where: { id: { in: itemIds } },
     include: {
       units: { include: { unit: true }, orderBy: [{ conversion: "asc" }, { id: "asc" }] },
+      brand: { select: { name: true } },
       image: { select: { updatedAt: true } },
       balances: { where: { warehouseId: warehouseId ?? 0 } },
     },
   });
+  const general = await generalOf(db);
   const byId = new Map(items.map((i) => [i.id, i]));
   return itemIds.flatMap((id): StockItem[] => {
     const i = byId.get(id);
@@ -67,6 +71,7 @@ export async function stockItems(
         imageVersion: i.image?.updatedAt.getTime() ?? null,
         blocked,
         useSerial: i.useSerial,
+        extra: itemExtra(i, general),
         exact: false,
         baseUnit: base?.unit.name ?? "",
         info: `${base?.unit.name ?? "-"}${stock}`,
@@ -88,9 +93,10 @@ export async function stockSearch(
   assembly = false,
   hide: { cost?: boolean; stock?: boolean } = {},
 ): Promise<StockItem[]> {
-  const hits = await searchItems(q, { limit: 20 });
+  const { searchLimit, itemRows } = await generalOf(prisma);
+  const hits = await searchItems(q, { limit: searchLimit });
   const byId = new Map(hits.map((h) => [h.itemId, h]));
-  return (
+  const items = (
     await stockItems(
       prisma,
       hits.map((h) => h.itemId),
@@ -106,6 +112,15 @@ export async function stockSearch(
       exact: h.rank === "barcode" || h.rank === "code",
     };
   });
+  return rowsPerUnit(
+    items,
+    itemRows,
+    (i) => !!byId.get(i.itemId)!.scannedUnitRowId,
+    (i, unitId) => {
+      const unit = i.units.find((u) => u.id === unitId)!;
+      return { ...i, defaultUnitId: unitId, info: unit.name === i.baseUnit ? i.info : `${unit.name} · ${i.info}` };
+    },
+  );
 }
 
 export type StockQuote = { lines: { value: string; stock: string; short: boolean }[]; total: string };

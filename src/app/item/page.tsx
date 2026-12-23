@@ -10,6 +10,7 @@ import { EditLink, IconLink, RowActions } from "@/components/row-actions";
 import { Skeleton } from "@/components/skeleton";
 import { StatusBadge } from "@/components/status-badge";
 import { can, requirePermission } from "@/lib/core/auth";
+import { readGeneral } from "@/lib/core/app-settings";
 import { baseUnitOf, ITEM_TYPES, TYPE_LABEL } from "@/lib/catalog/item";
 import { first, pageInfo, readParams } from "@/lib/core/paging";
 import { countItems, ITEM_SORTS, pageItemIds, type ItemSort } from "@/lib/catalog/item-search";
@@ -18,7 +19,7 @@ import { prisma } from "@/lib/core/prisma";
 import { submit } from "./actions";
 
 type Raw = string | string[] | undefined;
-type SP = Promise<{ q?: Raw; page?: Raw; saved?: Raw; tipe?: Raw; gudang?: Raw; urut?: Raw; arah?: Raw }>;
+type SP = Promise<{ q?: Raw; page?: Raw; saved?: Raw; tipe?: Raw; gudang?: Raw; urut?: Raw; arah?: Raw; data?: Raw }>;
 
 async function Isi({ searchParams }: { searchParams: SP }) {
   const { user, branch } = await requirePermission("item.view");
@@ -42,16 +43,19 @@ async function Isi({ searchParams }: { searchParams: SP }) {
     select: { id: true, name: true },
   });
   const warehouse = warehouses.find((w) => String(w.id) === first(sp.gudang));
+  const sellableDefault = (await readGeneral()).sellableList;
+  const sellable = sp.data === undefined ? sellableDefault : first(sp.data) === "dijual";
   const params: Record<string, string> = {
+    ...(sellable !== sellableDefault && { data: sellable ? "dijual" : "semua" }),
     ...(type && { tipe: type }),
     ...(warehouse && { gudang: String(warehouse.id) }),
     ...(sort !== "nama" && { urut: sort }),
     ...(desc && { arah: "turun" }),
   };
 
-  const total = await countItems(q, type);
+  const total = await countItems(q, type, sellable);
   const info = await pageInfo(total, page);
-  const ids = await pageItemIds(q, info.skip, info.take, { type, sort, desc });
+  const ids = await pageItemIds(q, info.skip, info.take, { type, sort, desc, sellable });
   const found = await prisma.item.findMany({
     where: { id: { in: ids } },
     include: { category: true, units: { include: { unit: true } }, image: { select: { updatedAt: true } } },
@@ -82,6 +86,16 @@ async function Isi({ searchParams }: { searchParams: SP }) {
         params={params}
         filters={
           <>
+            <select
+              key={`d${sellable}`}
+              name="data"
+              defaultValue={sellable ? "dijual" : "semua"}
+              className="ipos-input"
+              aria-label="Data yang ditampilkan"
+            >
+              <option value="semua">Semua data</option>
+              <option value="dijual">Masih dijual</option>
+            </select>
             <select
               key={`t${type}`}
               name="tipe"

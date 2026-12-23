@@ -159,7 +159,7 @@ export async function ReportView({
   );
 
   if (print) {
-    const company = await readCompany(prisma);
+    const company = await readCompany(prisma, ctx.branches.find((b) => b.id === ctx.active.id) ?? ctx.branches[0]);
     const logo = await prisma.appImage.findUnique({ where: { key: LOGO_KEY }, select: { updatedAt: true } });
     const period =
       def.time === "period"

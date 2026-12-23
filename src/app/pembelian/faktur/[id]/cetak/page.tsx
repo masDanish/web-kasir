@@ -44,7 +44,7 @@ async function Isi({ params, searchParams }: Props) {
   });
   if (!d) notFound();
   const backHref = `/pembelian/faktur/${d.id}`;
-  const company = await readCompany(prisma);
+  const company = await readCompany(prisma, branch);
   const due = d.status === "DRAFT" ? null : await payableOf(prisma, d.id);
   const s = d.supplier;
   const money = (v: { isZero(): boolean }, text: string) => (v.isZero() ? null : text);

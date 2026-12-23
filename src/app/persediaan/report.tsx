@@ -106,7 +106,7 @@ export async function ReportView({
   read: Read;
   query: Record<string, string>; // saringan lengkap, dibawa ke halaman lain dan ke cetakan
   period?: string;
-  branch: { name: string; timezone: string };
+  branch: { id: number; name: string; timezone: string };
   username: string;
   total: number;
   pages: { current: number; pages: number };
@@ -164,7 +164,7 @@ export async function ReportView({
     </table>
   );
   if (print) {
-    const company = await readCompany(prisma);
+    const company = await readCompany(prisma, branch);
     return (
       <div className="report">
         <style>{reportCss + (columns.length > 8 ? "@media print { @page { size: A4 landscape; } }" : "")}</style>

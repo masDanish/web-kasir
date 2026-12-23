@@ -33,7 +33,7 @@ async function Isi({ params, searchParams }: { params: Params; searchParams: Sea
   const [debit, credit] = [sum("debit"), sum("credit")];
   return (
     <DocPrint
-      company={await readCompany(prisma)}
+      company={await readCompany(prisma, branch)}
       title="Bukti Jurnal"
       stamp={j.reversedBy ? "BATAL" : null}
       paper={paper}

@@ -11,7 +11,10 @@ import { guardDiscounts, inputDate, INVOICE, parseDraft, saveDraft } from "../..
 import { guardCommissions } from "../../src/lib/sales/sales";
 import { priceSale, parseSalesPricing } from "../../src/lib/sales/sales-pricing";
 import { parseStockDraft, saveStockDraft } from "../../src/lib/stock/stock-doc";
-import { bersihkan as bersihkanStok, siapkan, tx } from "./uji-stok-data";
+import { toGeneral } from "../../src/lib/core/app-settings";
+import { itemExtra, rowsPerUnit } from "../../src/lib/catalog/item-search";
+import { readCompany } from "../../src/lib/pos/receipt";
+import { bersihkan as bersihkanStok, denganUmum, siapkan, tx } from "./uji-stok-data";
 import { removeUser } from "../../src/lib/core/user";
 
 let gagal = 0;
@@ -248,10 +251,56 @@ async function batasan() {
   cek("role sama ketatnya boleh", mayGive(pelaku, { permissions: [], limits: ["potongan", "akun"] }), true);
 }
 
+async function tampilan() {
+  console.log("-- Pengaturan Umum: tampilan transaksi");
+  const bawaan = toGeneral({});
+  cek(
+    "bawaannya seperti sebelum pengaturan ini ada",
+    [bawaan.searchLimit, bawaan.showImage, bawaan.showBrand, bawaan.itemRows, bawaan.customerBy, bawaan.companySource],
+    [20, true, false, "ITEM", "NAME", "COMPANY"],
+  );
+  const rusak = toGeneral({ searchLimit: 7, itemRows: "APA", opnameModel: 1, returnPaper: null, showImage: "ya" });
+  cek(
+    "isi yang rusak kembali ke bawaan",
+    [rusak.searchLimit, rusak.itemRows, rusak.opnameModel, rusak.returnPaper, rusak.showImage],
+    [20, "ITEM", "ALL", "DOC", true],
+  );
+  const item = { brand: { name: "Merek A" }, description: " rak depan " };
+  cek("merek dan keterangan", itemExtra(item, { showBrand: true, showInfo: true }), "Merek A · rak depan");
+  cek("merek dan keterangan mati", itemExtra(item, { showBrand: false, showInfo: false }), "");
+  const hasil = [
+    { id: 1, units: [{ id: 11 }, { id: 12 }], unitId: 11 },
+    { id: 2, units: [{ id: 21 }], unitId: 21 },
+    { id: 3, units: [{ id: 31 }, { id: 32 }], unitId: 32 }, // dipindai lewat barcode satuannya
+  ];
+  const baris = (mode: "ITEM" | "UNIT") =>
+    rowsPerUnit(
+      hasil,
+      mode,
+      (i) => i.id === 3,
+      (i, unitId) => ({ ...i, unitId }),
+    ).map((i) => i.unitId);
+  cek("satu baris per item", baris("ITEM"), [11, 21, 32]);
+  cek("satu baris tiap satuan, yang dipindai tetap satu", baris("UNIT"), [11, 12, 21, 32]);
+
+  const cabang = await prisma.branch.findFirstOrThrow({ where: { code: { startsWith: P } }, orderBy: { id: "asc" } });
+  await denganUmum({ companySource: "BRANCH" }, async (t) => {
+    const gudang = await t.warehouse.findFirstOrThrow({ where: { branchId: cabang.id }, orderBy: { id: "asc" } });
+    await t.warehouse.update({ where: { id: gudang.id }, data: { address: "Jalan Uji 1", phone: "021" } });
+    const kop = await readCompany(t, cabang);
+    cek(
+      "kop dari cabang dan gudang pertamanya",
+      [kop.name, kop.address, kop.phone],
+      [cabang.name, "Jalan Uji 1", "021"],
+    );
+  });
+}
+
 async function main() {
   await bersihkan();
   await pengguna();
   await batasan();
+  await tampilan();
 }
 
 main()

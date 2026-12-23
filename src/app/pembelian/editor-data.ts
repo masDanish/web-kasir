@@ -17,11 +17,12 @@ export async function editorLines(branchId: number, lines: Line[], hidePrice = f
     ]),
   );
   return lines.map((l) => {
-    const { code, name, units, useSerial } = items.get(l.itemId)!;
+    const { code, name, units, useSerial, extra } = items.get(l.itemId)!;
     return {
       itemId: l.itemId,
       code,
       name,
+      extra,
       units,
       useSerial,
       serials: l.serialNos,

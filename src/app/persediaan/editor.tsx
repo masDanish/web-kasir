@@ -6,7 +6,7 @@ import { EmptyRow } from "@/components/list-parts";
 import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AlertCircle, LoaderCircle, Trash2 } from "lucide-react";
-import { ItemImage } from "@/components/item-image";
+import { TxImage } from "@/components/view-options";
 import { SerialField, serialNeed } from "@/components/serial-field";
 import type { StockItem, StockQuote, StockUnit } from "@/lib/stock/stock-catalog";
 import type { FormType } from "@/lib/stock/stock-doc";
@@ -20,6 +20,7 @@ export type StockLine = {
   itemId: number;
   code: string;
   name: string;
+  extra?: string; // merek dan keterangan menurut Pengaturan Umum
   imageVersion: number | null;
   units: StockUnit[];
   baseUnit: string;
@@ -105,6 +106,7 @@ export function StockEditor({
         itemId: item.itemId,
         code: item.code,
         name: item.name,
+        extra: item.extra,
         imageVersion: item.imageVersion,
         units: item.units,
         baseUnit: item.baseUnit,
@@ -348,10 +350,13 @@ export function StockEditor({
                     <tr key={r.key}>
                       <td>
                         <div className="ipos-sales-item">
-                          <ItemImage itemId={r.itemId} version={r.imageVersion} name={r.name} size={44} />
+                          <TxImage itemId={r.itemId} version={r.imageVersion} name={r.name} size={44} />
                           <div>
                             {r.name}
-                            <small className="ipos-muted block">{r.code}</small>
+                            <small className="ipos-muted block">
+                              {r.code}
+                              {r.extra && ` · ${r.extra}`}
+                            </small>
                             {r.useSerial && (
                               <SerialField
                                 name={r.name}

@@ -51,7 +51,7 @@ export async function CashPrint({
   const backHref = `${k.path}/${d.id}`;
   return (
     <DocPrint
-      company={await readCompany(prisma)}
+      company={await readCompany(prisma, branch)}
       title={CASH_TITLE[type]}
       stamp={d.status === "VOID" ? "BATAL" : null}
       paper={paper}
@@ -141,7 +141,7 @@ export async function SettlementPrint({
     },
   });
   if (!p) notFound();
-  const company = await readCompany(prisma);
+  const company = await readCompany(prisma, branch);
   const party = p.supplier ?? p.customer;
   const discount = p.allocations.reduce((s, a) => s.add(a.discount), new Prisma.Decimal(0));
   const backHref = `${t.path}/${p.id}`;

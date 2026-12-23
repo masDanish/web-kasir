@@ -574,6 +574,20 @@ async function main() {
       await kirim("/pengaturan/umum", { ...umum, dueDaysSale: "0", stockCheck: "NGAWUR" }, "saveGeneral");
       const tetap = (await prisma.setting.findUnique({ where: { key: "umum" } }))?.value as Record<string, unknown>;
       if (tetap?.stockCheck !== "BLOCK" || tetap.dueDaysSale !== 21) salah.push("cek stok yang tidak dikenal diterima");
+      const tampil = {
+        tampilan: "1",
+        itemRows: "UNIT",
+        customerBy: "CODE",
+        opnameModel: "SCAN",
+        returnPaper: "RECEIPT",
+      };
+      const lihat = { ...umum, ...tampil, companySource: "COMPANY", searchLimit: "50", roundMode: "0" };
+      await kirim("/pengaturan/umum", { ...lihat, dueDaysSale: "21", itemRows: "NGAWUR" }, "saveGeneral");
+      await kirim("/pengaturan/umum", { ...lihat, dueDaysSale: "21" }, "saveGeneral");
+      await kirim("/pengaturan/umum", { ...umum, dueDaysSale: "21" }, "saveGeneral"); // formulir lama tidak menghapusnya
+      const setelan = (await prisma.setting.findUnique({ where: { key: "umum" } }))?.value as Record<string, unknown>;
+      if (setelan?.itemRows !== "UNIT" || setelan.searchLimit !== 50 || setelan.showImage !== false)
+        salah.push("tampilan transaksi tidak tersimpan");
       const cabang = { name: "Cabang HTTP", timezone: "Asia/Jakarta", warehouseName: "Gudang" };
       await kirim("/cabang/tambah", {
         ...cabang,

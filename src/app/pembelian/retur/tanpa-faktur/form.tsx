@@ -23,6 +23,7 @@ type Row = {
   itemId: number;
   code: string;
   name: string;
+  extra?: string; // merek dan keterangan menurut Pengaturan Umum
   units: PurchaseUnit[];
   itemUnitId: number;
   qty: string;
@@ -109,6 +110,7 @@ export function FreeReturnForm({
         itemId: item.itemId,
         code: item.code,
         name: item.name,
+        extra: item.extra,
         units: item.units,
         itemUnitId: unit.id,
         qty: "1",
@@ -313,7 +315,10 @@ export function FreeReturnForm({
                   <tr key={r.key}>
                     <td>
                       {r.name}
-                      <small className="ipos-muted block">{r.code}</small>
+                      <small className="ipos-muted block">
+                        {r.code}
+                        {r.extra && ` · ${r.extra}`}
+                      </small>
                       {r.useSerial && (
                         <SerialField
                           name={r.name}

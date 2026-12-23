@@ -1,5 +1,6 @@
 import { Prisma } from "../../generated/prisma/client";
-import { searchItems } from "../catalog/item-search";
+import { itemExtra, rowsPerUnit, searchItems } from "../catalog/item-search";
+import { generalOf } from "../core/app-settings";
 import { prisma } from "../core/prisma";
 
 type Tx = Prisma.TransactionClient;
@@ -12,6 +13,8 @@ export type PurchaseItem = {
   defaultUnitId: number | null; // satuan yang barcodenya dipindai, atau satuan dasar
   blocked: string | null; // alasan item tidak bisa dibeli
   useSerial: boolean;
+  info?: string; // hanya di hasil pencarian per satuan
+  extra: string; // merek dan keterangan menurut Pengaturan Umum
 };
 
 /** Harga beli terakhir per satuan di satu cabang (sebelum diskon) dari faktur yang masih berlaku. Barang gratis tidak dihitung. */
@@ -35,8 +38,12 @@ export async function purchaseItems(
 ): Promise<PurchaseItem[]> {
   const items = await db.item.findMany({
     where: { id: { in: itemIds } },
-    include: { units: { include: { unit: true }, orderBy: [{ conversion: "asc" }, { id: "asc" }] } },
+    include: {
+      brand: { select: { name: true } },
+      units: { include: { unit: true }, orderBy: [{ conversion: "asc" }, { id: "asc" }] },
+    },
   });
+  const general = await generalOf(db);
   const prices = await lastPrices(
     db,
     branchId,
@@ -60,6 +67,7 @@ export async function purchaseItems(
         name: i.name,
         blocked,
         useSerial: i.useSerial,
+        extra: itemExtra(i, general),
         units: i.units.map((u) => ({
           id: u.id,
           name: u.unit.name,
@@ -73,9 +81,10 @@ export async function purchaseItems(
 }
 
 export async function purchaseSearch(branchId: number, q: string, hidePrice = false): Promise<PurchaseItem[]> {
-  const hits = await searchItems(q, { limit: 20 });
+  const { searchLimit, itemRows } = await generalOf(prisma);
+  const hits = await searchItems(q, { limit: searchLimit });
   const scanned = new Map(hits.map((h) => [h.itemId, h.scannedUnitRowId]));
-  return (
+  const items = (
     await purchaseItems(
       prisma,
       branchId,
@@ -83,6 +92,12 @@ export async function purchaseSearch(branchId: number, q: string, hidePrice = fa
       hidePrice,
     )
   ).map((i) => ({ ...i, defaultUnitId: scanned.get(i.itemId) ?? i.defaultUnitId }));
+  return rowsPerUnit(
+    items,
+    itemRows,
+    (i) => !!scanned.get(i.itemId),
+    (i, unitId) => ({ ...i, defaultUnitId: unitId, info: i.units.find((u) => u.id === unitId)!.name }),
+  );
 }
 
 /** Supplier aktif untuk dialog pencarian. */

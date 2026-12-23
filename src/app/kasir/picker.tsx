@@ -3,9 +3,10 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Search } from "lucide-react";
+import { useViewOptions } from "@/components/view-options";
 
 /** manual: sales yang komisinya diketik di transaksi */
-export type PickRow = { id: number; name: string; info: string; manual?: boolean };
+export type PickRow = { id: number; name: string; info: string; title?: string; manual?: boolean }; // title: nama di daftar
 
 /** Dialog di atas layar kasir. Esc menutup; Tab tetap di dalam dialog. */
 export function PosDialog({
@@ -67,6 +68,7 @@ export function Picker({
   kind,
   endpoint = "/api/kasir/pilihan",
   exclude = [],
+  replacing = null,
   onPick,
   onClose,
 }: {
@@ -75,6 +77,8 @@ export function Picker({
   /** alamat pencarian; tiap modul punya pemeriksaan hak aksesnya sendiri */
   endpoint?: string;
   exclude?: number[];
+  /** pelanggan yang akan diganti saat daftar barang sudah terisi; ditanyakan dulu bila Pengaturan Umum memintanya */
+  replacing?: { id: number; name: string } | null;
   onPick: (row: PickRow) => void;
   onClose: () => void;
 }) {
@@ -86,6 +90,12 @@ export function Picker({
     error: false,
   });
   const [cursor, setCursor] = useState(0);
+  const { confirmCustomer } = useViewOptions();
+  const [asking, setAsking] = useState<PickRow | null>(null);
+  const choose = (r: PickRow) => {
+    if (confirmCustomer && replacing && r.id !== replacing.id) setAsking(r);
+    else onPick(r);
+  };
   const rows = found.rows.filter((r) => !exclude.includes(r.id));
   const ready = found.q === q;
 
@@ -115,10 +125,30 @@ export function Picker({
     else if (e.key === "ArrowUp" && rows.length) setCursor((c) => (c - 1 + rows.length) % rows.length);
     else if (e.key === "Enter") {
       // hanya bila daftar sudah sesuai ketikan, agar tidak salah pilih
-      if (ready && rows[cursor]) onPick(rows[cursor]);
+      if (ready && rows[cursor]) choose(rows[cursor]);
     } else return;
     e.preventDefault();
   };
+
+  if (asking && replacing)
+    return (
+      <PosDialog label="Ganti pelanggan" onClose={onClose}>
+        <div className="flex flex-col gap-4 p-5" role="alertdialog" aria-label="Ganti pelanggan">
+          <p>
+            Ganti pelanggan <b>{replacing.name}</b> menjadi <b>{asking.name}</b>? Harga dan diskon barang dihitung
+            ulang.
+          </p>
+          <div className="flex justify-end gap-2">
+            <button type="button" className="ipos-btn" onClick={onClose}>
+              Batal
+            </button>
+            <button type="button" className="ipos-btn ipos-btn-primary" autoFocus onClick={() => onPick(asking)}>
+              Ganti pelanggan
+            </button>
+          </div>
+        </div>
+      </PosDialog>
+    );
 
   return (
     <PosDialog label={label} onClose={onClose}>
@@ -150,10 +180,10 @@ export function Picker({
               className="ipos-palette-row ipos-palette-button"
               data-active={i === cursor}
               onMouseEnter={() => setCursor(i)}
-              onClick={() => onPick(r)}
+              onClick={() => choose(r)}
             >
               <span style={{ minWidth: 0, flex: 1, textAlign: "left" }}>
-                <strong>{r.name}</strong>
+                <strong>{r.title ?? r.name}</strong>
                 <small>{r.info}</small>
               </span>
             </button>

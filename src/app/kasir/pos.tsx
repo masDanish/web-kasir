@@ -17,7 +17,7 @@ import {
   X,
 } from "lucide-react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { ItemImage } from "@/components/item-image";
+import { TxImage, ViewOptionsProvider, type ViewOptions } from "@/components/view-options";
 import { LimitsProvider, useLimited } from "@/components/limits";
 import { SerialDialog } from "@/components/serial-field";
 import type { PosItem, Quote } from "@/lib/pos/pos-catalog";
@@ -52,6 +52,7 @@ export type PosProps = {
   banks: Option[];
   wallets: Option[];
   autoPrint: boolean;
+  view: ViewOptions;
   limits: string[]; // batasan role; menahan, membuang, dan komisi diperiksa lagi di server
 };
 
@@ -75,7 +76,9 @@ async function fetchItems(q: string, warehouseId: number, signal?: AbortSignal):
 export function Pos(props: PosProps) {
   return (
     <LimitsProvider value={props.limits}>
-      <PosScreen {...props} />
+      <ViewOptionsProvider value={props.view}>
+        <PosScreen {...props} />
+      </ViewOptionsProvider>
     </LimitsProvider>
   );
 }
@@ -552,7 +555,7 @@ function PosScreen({
               return (
                 <button
                   type="button"
-                  key={it.itemId}
+                  key={`${it.itemId}-${it.unitId}`}
                   id={`pos-item-${i}`}
                   className="ipos-pos-item"
                   data-active={i === cursor}
@@ -562,7 +565,7 @@ function PosScreen({
                     toSearch();
                   }}
                 >
-                  <ItemImage itemId={it.itemId} version={it.imageVersion} name={it.name} size={84} />
+                  <TxImage itemId={it.itemId} version={it.imageVersion} name={it.name} size={84} />
                   <strong>{it.name}</strong>
                   <small>
                     {it.code}
@@ -635,7 +638,7 @@ function PosScreen({
           </div>
           {shown && (
             <div className="ipos-pos-now">
-              <ItemImage itemId={shown.itemId} version={shown.imageVersion} name={shown.name} size={72} />
+              <TxImage itemId={shown.itemId} version={shown.imageVersion} name={shown.name} size={72} />
               <div>
                 <strong>{shown.name}</strong>
                 <span>
@@ -683,6 +686,7 @@ function PosScreen({
                         <strong>{r.name}</strong>
                         <small>
                           {r.code}
+                          {r.extra && ` · ${r.extra}`}
                           {l?.short && <span className="ipos-pos-short"> · stok kurang</span>}
                         </small>
                         {r.useSerial && (
@@ -881,6 +885,7 @@ function PosScreen({
         <Picker
           label="Pilih pelanggan"
           kind="pelanggan"
+          replacing={rows.length > 0 ? cart.customer : null}
           onClose={close}
           onPick={(c) => {
             setCart((x) => ({ ...x, customer: { id: c.id, name: c.name, info: c.info } }));

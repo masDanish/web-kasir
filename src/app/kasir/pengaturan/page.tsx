@@ -19,7 +19,7 @@ async function Isi() {
   const canEdit = can(user.role.permissions, "kasirset.update");
   const s = await readPosSettings(prisma, branch.id);
   const displays = [DEFAULT_DISPLAY, ...(await listDisplayTypes(prisma))];
-  const sample = sampleReceipt(await readCompany(prisma), branch.name, { mode: s.taxMode, rate: s.taxRate });
+  const sample = sampleReceipt(await readCompany(prisma, branch), branch.name, { mode: s.taxMode, rate: s.taxRate });
   const fields = (
     <fieldset key={JSON.stringify(s)} className="flex flex-col gap-5" disabled={!canEdit}>
       <div className="ipos-form-grid">

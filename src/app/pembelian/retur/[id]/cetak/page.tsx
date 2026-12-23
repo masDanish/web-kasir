@@ -44,7 +44,7 @@ async function Isi({ params, searchParams }: Props) {
   });
   if (!d) notFound();
   const backHref = `/pembelian/retur/${d.id}`;
-  const company = await readCompany(prisma);
+  const company = await readCompany(prisma, branch);
   // sama dengan hitungan di halaman rincian
   const offset = d.offsetsAsReturn.reduce((s, o) => s.add(o.amount), new Prisma.Decimal(0));
   const s = d.supplier;

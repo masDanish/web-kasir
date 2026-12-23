@@ -63,7 +63,7 @@ async function Isi({ params, searchParams }: Props) {
         </Link>
       </section>
     );
-  const company = await readCompany(prisma);
+  const company = await readCompany(prisma, branch);
   const dp = await salesDepositOf(prisma, d.id);
   const deposit = dp.paid.sub(dp.returned);
   // penawaran memang dibuat dari draf, jadi hanya pesanan yang diberi cap DRAF

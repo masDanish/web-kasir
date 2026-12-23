@@ -43,7 +43,7 @@ async function Isi({ params, searchParams }: Props) {
   });
   if (!d) notFound();
   const backHref = `/pembelian/pesanan/${d.id}`;
-  const company = await readCompany(prisma);
+  const company = await readCompany(prisma, branch);
   const dp = d.status === "DRAFT" ? null : await depositOf(prisma, d.id);
   const deposit = dp ? dp.paid.sub(dp.returned) : null;
   const s = d.supplier;

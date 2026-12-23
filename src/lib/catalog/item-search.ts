@@ -1,5 +1,6 @@
 import { Prisma } from "../../generated/prisma/client";
 import { prisma } from "../core/prisma";
+import type { General, ItemRows } from "../core/app-settings";
 import type { BasicType } from "./item";
 
 export type ItemHit = {
@@ -15,6 +16,27 @@ export type ItemHit = {
 };
 
 const include = { units: { include: { unit: true } }, image: { select: { updatedAt: true } } } as const;
+
+/** Merek dan keterangan item di layar transaksi, bila dinyalakan di Pengaturan Umum. */
+export const itemExtra = (
+  i: { brand: { name: string } | null; description: string | null },
+  g: Pick<General, "showBrand" | "showInfo">,
+): string =>
+  [g.showBrand && i.brand?.name, g.showInfo && i.description?.trim().slice(0, 80)].filter(Boolean).join(" · ");
+
+/**
+ * "Tampil baris item sesuai satuan": satu baris hasil pencarian untuk tiap satuan. Yang dipindai lewat barcode satuan
+ * tetap satu baris, supaya langsung masuk daftar.
+ */
+export function rowsPerUnit<T extends { units: { id: number }[] }>(
+  items: T[],
+  mode: ItemRows,
+  scanned: (item: T) => boolean,
+  withUnit: (item: T, unitId: number) => T,
+): T[] {
+  if (mode === "ITEM") return items;
+  return items.flatMap((i) => (scanned(i) || i.units.length < 2 ? [i] : i.units.map((u) => withUnit(i, u.id))));
+}
 
 /** Karakter khusus LIKE (% _ \\) dicari apa adanya. */
 const likeText = (q: string) => q.replace(/[\\%_]/g, "\\$&");
@@ -33,16 +55,19 @@ function containsIds(q: string): Prisma.Sql {
 
 export const ITEM_SORTS = { nama: "Nama", kode: "Kode", jenis: "Jenis", merek: "Merek" } as const;
 export type ItemSort = keyof typeof ITEM_SORTS;
-export type ItemListOptions = { type?: BasicType; sort?: ItemSort; desc?: boolean };
+export type ItemListOptions = { type?: BasicType; sort?: ItemSort; desc?: boolean; sellable?: boolean };
 
-const listWhere = (q: string, type?: BasicType) =>
+const listWhere = (q: string, type?: BasicType, sellable = false) =>
   Prisma.sql`WHERE ${q ? Prisma.sql`i."id" IN ${containsIds(q)}` : Prisma.sql`TRUE`}
-    ${type ? Prisma.sql`AND i."type" = ${type}::"ItemType"` : Prisma.empty}`;
+    ${type ? Prisma.sql`AND i."type" = ${type}::"ItemType"` : Prisma.empty}
+    ${sellable ? Prisma.sql`AND i."active" AND i."forSale"` : Prisma.empty}`;
 
 /** Jumlah item untuk daftar item (termasuk yang nonaktif). Kata kosong = semua. */
-export async function countItems(q: string, type?: BasicType): Promise<number> {
-  if (!q) return prisma.item.count({ where: { type } });
-  const r = await prisma.$queryRaw<{ n: number }[]>`SELECT COUNT(*)::int AS n FROM "Item" i ${listWhere(q, type)}`;
+export async function countItems(q: string, type?: BasicType, sellable = false): Promise<number> {
+  if (!q) return prisma.item.count({ where: { type, ...(sellable && { active: true, forSale: true }) } });
+  const r = await prisma.$queryRaw<
+    { n: number }[]
+  >`SELECT COUNT(*)::int AS n FROM "Item" i ${listWhere(q, type, sellable)}`;
   return r[0].n;
 }
 
@@ -51,7 +76,7 @@ export async function pageItemIds(
   q: string,
   skip: number,
   take: number,
-  { type, sort = "nama", desc = false }: ItemListOptions = {},
+  { type, sort = "nama", desc = false, sellable = false }: ItemListOptions = {},
 ): Promise<number[]> {
   const dir = desc ? Prisma.sql`DESC` : Prisma.sql`ASC`;
   const [join, order] = {
@@ -64,7 +89,7 @@ export async function pageItemIds(
     merek: [Prisma.sql`LEFT JOIN "Brand" g ON g."id" = i."brandId"`, Prisma.sql`g."name" ${dir} NULLS LAST, i."name"`],
   }[sort];
   const r = await prisma.$queryRaw<{ id: number }[]>`
-    SELECT i."id" FROM "Item" i ${join} ${listWhere(q, type)}
+    SELECT i."id" FROM "Item" i ${join} ${listWhere(q, type, sellable)}
     ORDER BY ${order}, i."id" LIMIT ${take} OFFSET ${skip}`;
   return r.map((x) => x.id);
 }
@@ -78,7 +103,7 @@ export async function searchItems(
   opts: { limit?: number; sellableOnly?: boolean } = {},
 ): Promise<ItemHit[]> {
   const q = raw.trim().slice(0, 100);
-  const limit = Math.min(Math.max(opts.limit ?? 20, 1), 50);
+  const limit = Math.min(Math.max(opts.limit ?? 20, 1), 100);
   if (!q) return [];
   const base = { active: true, ...(opts.sellableOnly ? { forSale: true } : {}) };
 

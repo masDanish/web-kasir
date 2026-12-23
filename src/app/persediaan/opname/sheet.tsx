@@ -5,7 +5,7 @@ import { memo, useCallback, useEffect, useId, useRef, useState, useTransition } 
 import { EmptyRow } from "@/components/list-parts";
 import { Barcode, LoaderCircle, RotateCcw, Trash2 } from "lucide-react";
 import { ActionForm } from "@/components/action-form";
-import { ItemImage } from "@/components/item-image";
+import { TxImage } from "@/components/view-options";
 import { SerialDialog } from "@/components/serial-field";
 import type { StockItem } from "@/lib/stock/stock-catalog";
 import { readQty } from "../../pembelian/input";
@@ -320,7 +320,7 @@ const Row = memo(function Row({
     <tr aria-busy={busy}>
       <td>
         <div className="ipos-sales-item">
-          <ItemImage itemId={line.itemId} version={line.imageVersion} name={line.name} size={44} />
+          <TxImage itemId={line.itemId} version={line.imageVersion} name={line.name} size={44} />
           <div>
             {line.name}
             <small className="ipos-muted block">{line.code}</small>

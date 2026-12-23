@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useState } from "react";
 import { ScanBarcode } from "lucide-react";
-import { ItemImage } from "@/components/item-image";
+import { TxImage } from "@/components/view-options";
 
 /** info = keterangan di daftar; imageVersion hanya dikirim layar yang menampilkan gambar; exact = barcode atau kode persis. */
 type Found = {
@@ -12,6 +12,9 @@ type Found = {
   units: { name: string }[];
   blocked: string | null;
   info?: string;
+  extra?: string;
+  defaultUnitId?: number | null;
+  unitId?: number;
   imageVersion?: number | null;
   exact?: boolean;
 };
@@ -123,7 +126,12 @@ export function ItemSearch<T extends Found>({
       {items.length > 0 && (
         <ul className="ipos-palette-list ipos-buy-results" id={listId} role="listbox">
           {items.map((it, i) => (
-            <li key={it.itemId} id={`${listId}-${i}`} role="option" aria-selected={i === cursor}>
+            <li
+              key={`${it.itemId}-${it.unitId ?? it.defaultUnitId ?? 0}`}
+              id={`${listId}-${i}`}
+              role="option"
+              aria-selected={i === cursor}
+            >
               <button
                 type="button"
                 tabIndex={-1}
@@ -133,12 +141,13 @@ export function ItemSearch<T extends Found>({
                 onClick={() => pick(it)}
               >
                 {it.imageVersion !== undefined && (
-                  <ItemImage itemId={it.itemId} version={it.imageVersion} name={it.name} />
+                  <TxImage itemId={it.itemId} version={it.imageVersion} name={it.name} />
                 )}
                 <span style={{ minWidth: 0, flex: 1, textAlign: "left" }}>
                   <strong>{it.name}</strong>
                   <small>
                     {it.code} · {it.blocked ?? it.info ?? it.units.map((u) => u.name).join(", ")}
+                    {it.extra && ` · ${it.extra}`}
                   </small>
                 </span>
               </button>

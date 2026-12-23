@@ -6,7 +6,7 @@ import { EmptyRow } from "@/components/list-parts";
 import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AlertCircle, AlertTriangle, LoaderCircle, PackagePlus, Plus, Trash2, UserRound, X } from "lucide-react";
-import { ItemImage } from "@/components/item-image";
+import { TxImage } from "@/components/view-options";
 import { SerialField, serialNeed } from "@/components/serial-field";
 import type { PosItem, PosUnit } from "@/lib/pos/pos-catalog";
 import type { AccountOption } from "@/lib/purchase/account-options";
@@ -24,6 +24,7 @@ export type SalesEditorLine = {
   itemId: number;
   code: string;
   name: string;
+  extra?: string; // merek dan keterangan menurut Pengaturan Umum
   imageVersion: number | null;
   units: PosUnit[];
   itemUnitId: number;
@@ -175,6 +176,7 @@ export function SalesEditor({
         itemId: item.itemId,
         code: item.code,
         name: item.name,
+        extra: item.extra,
         imageVersion: item.imageVersion,
         units: item.units,
         itemUnitId: item.unitId,
@@ -533,11 +535,12 @@ export function SalesEditor({
                     <tr key={r.key}>
                       <td>
                         <div className="ipos-sales-item">
-                          <ItemImage itemId={r.itemId} version={r.imageVersion} name={r.name} size={44} />
+                          <TxImage itemId={r.itemId} version={r.imageVersion} name={r.name} size={44} />
                           <div>
                             {r.name}
                             <small className="ipos-muted block">
                               {r.code}
+                              {r.extra && ` · ${r.extra}`}
                               {history && (
                                 <>
                                   {" "}
@@ -878,6 +881,7 @@ export function SalesEditor({
         <Picker
           label="Pilih pelanggan"
           kind="pelanggan"
+          replacing={rows.length > 0 ? doc.customer : null}
           endpoint="/api/penjualan/pilihan"
           onClose={() => setPicking(null)}
           onPick={(c) => {

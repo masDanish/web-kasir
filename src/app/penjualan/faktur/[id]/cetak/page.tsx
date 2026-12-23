@@ -58,7 +58,7 @@ async function Isi({ params, searchParams }: Props) {
         </Link>
       </section>
     );
-  const company = await readCompany(prisma);
+  const company = await readCompany(prisma, branch);
   const due = draft ? null : await receivableOf(prisma, d.id);
   const c = d.customer;
   const money = (v: { isZero(): boolean }, text: string) => (v.isZero() ? null : text);

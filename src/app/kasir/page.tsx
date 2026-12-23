@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { readGeneral } from "@/lib/core/app-settings";
+import { viewOptionsOf } from "@/components/view-options";
 import { waktu } from "@/lib/core/format";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -77,6 +79,7 @@ async function Isi() {
       banks={banks}
       wallets={wallets}
       autoPrint={autoPrint}
+      view={viewOptionsOf(await readGeneral())}
       limits={user.role.permissions.includes("*") ? [] : user.role.limits}
     />
   );

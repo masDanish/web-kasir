@@ -5,7 +5,7 @@ import { useId, useRef, useState } from "react";
 import { LoaderCircle, Save } from "lucide-react";
 import { EmptyRow } from "@/components/list-parts";
 import { inputClass } from "@/components/field";
-import { ItemImage } from "@/components/item-image";
+import { TxImage } from "@/components/view-options";
 import type { StockItem } from "@/lib/stock/stock-catalog";
 import { readQty } from "../../pembelian/input";
 import { ItemSearch } from "../../pembelian/item-search";
@@ -157,7 +157,7 @@ export function ScanOpname({
           {item && unit && (
             <div className="flex flex-wrap items-end gap-4">
               <div className="ipos-sales-item">
-                <ItemImage itemId={item.itemId} version={item.imageVersion} name={item.name} size={44} />
+                <TxImage itemId={item.itemId} version={item.imageVersion} name={item.name} size={44} />
                 <div>
                   {item.name}
                   <small className="ipos-muted block">{item.code}</small>

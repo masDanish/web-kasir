@@ -41,7 +41,60 @@ export type General = {
   priceModes: Record<PriceMenu, PriceMode>;
   /** "Login Kantor" di iPOS: cabang yang langsung dibuka pengguna ber-login "Sesuai Pengaturan Umum"; 0 = belum diatur */
   loginBranchId: number;
+  /** Paling banyak barang yang ditampilkan pencarian item di transaksi. */
+  searchLimit: number;
+  /** Gambar, merek, dan keterangan item di layar transaksi. */
+  showImage: boolean;
+  showBrand: boolean;
+  showInfo: boolean;
+  /** Pencarian item: satu baris per item, atau satu baris untuk tiap satuannya. */
+  itemRows: ItemRows;
+  /** Daftar Item bawaannya hanya menampilkan yang aktif dan dijual. */
+  sellableList: boolean;
+  /** Pilihan pelanggan diurutkan menurut nama atau kode. */
+  customerBy: CustomerBy;
+  /** Tanya dulu sebelum pelanggan diganti saat daftar barang sudah terisi. */
+  confirmCustomer: boolean;
+  opnameModel: OpnameModel;
+  /** Cetakan retur penjualan: kertas dokumen, atau kertas struk kasir. */
+  returnPaper: "DOC" | "RECEIPT";
+  /** Nama, alamat, dan telepon di cetakan: Data Perusahaan, atau cabang dengan alamat gudang pertamanya. */
+  companySource: "COMPANY" | "BRANCH";
 };
+export const SEARCH_LIMITS = [10, 20, 30, 50, 100];
+export const ITEM_ROWS = [
+  { value: "ITEM", label: "Satu baris per item" },
+  { value: "UNIT", label: "Satu baris untuk tiap satuan" },
+] as const;
+export type ItemRows = (typeof ITEM_ROWS)[number]["value"];
+export const CUSTOMER_BY = [
+  { value: "NAME", label: "Nama" },
+  { value: "CODE", label: "Kode" },
+] as const;
+export type CustomerBy = (typeof CUSTOMER_BY)[number]["value"];
+export const OPNAME_MODELS = [
+  { value: "ALL", label: "Lembar berisi semua barang yang punya stok" },
+  { value: "SCAN", label: "Lembar kosong, barang dipindai satu per satu" },
+  { value: "SCAN_SAVE", label: "Pindai dan langsung simpan per barang" },
+] as const;
+export type OpnameModel = (typeof OPNAME_MODELS)[number]["value"];
+export const RETURN_PAPERS = [
+  { value: "DOC", label: "Kertas dokumen (A4 atau ½ A4)" },
+  { value: "RECEIPT", label: "Kertas struk kasir (58 atau 80 mm)" },
+] as const;
+export const COMPANY_SOURCES = [
+  { value: "COMPANY", label: "Data Perusahaan" },
+  { value: "BRANCH", label: "Cabang, dengan alamat gudang pertamanya" },
+] as const;
+/** Pembulatan seperti pilihan di iPOS; selain ini memakai angka sendiri (Custom). */
+export const ROUND_MODES = [
+  { value: 0, label: "Tanpa pembulatan" },
+  { value: 10, label: "Puluhan" },
+  { value: 100, label: "Ratusan" },
+  { value: 1000, label: "Ribuan" },
+];
+const oneOf = <T extends string>(list: readonly { value: T }[], v: unknown): T =>
+  (list.find((x) => x.value === v) ?? list[0]).value;
 export type PriceMode = "SINGLE" | "BY_UNIT" | "BY_LEVEL" | "BY_QUANTITY";
 export const PRICE_MODES: { value: PriceMode; label: string }[] = [
   { value: "SINGLE", label: "Satu harga" },
@@ -104,6 +157,17 @@ export function toGeneral(value: unknown): General {
       }),
     ) as Record<PriceMenu, PriceMode>,
     loginBranchId: whole(v.loginBranchId, 2147483647),
+    searchLimit: SEARCH_LIMITS.includes(v.searchLimit as number) ? (v.searchLimit as number) : 20,
+    showImage: v.showImage !== false,
+    showBrand: v.showBrand === true,
+    showInfo: v.showInfo === true,
+    itemRows: oneOf(ITEM_ROWS, v.itemRows),
+    sellableList: v.sellableList === true,
+    customerBy: oneOf(CUSTOMER_BY, v.customerBy),
+    confirmCustomer: v.confirmCustomer === true,
+    opnameModel: oneOf(OPNAME_MODELS, v.opnameModel),
+    returnPaper: oneOf(RETURN_PAPERS, v.returnPaper),
+    companySource: oneOf(COMPANY_SOURCES, v.companySource),
   };
 }
 

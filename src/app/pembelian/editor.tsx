@@ -20,6 +20,7 @@ export type EditorLine = {
   itemId: number;
   code: string;
   name: string;
+  extra?: string; // merek dan keterangan menurut Pengaturan Umum
   units: PurchaseUnit[];
   itemUnitId: number;
   qty: string;
@@ -474,6 +475,7 @@ export function PurchaseEditor({
                         {r.name}
                         <small className="ipos-muted block">
                           {r.code}
+                          {r.extra && ` · ${r.extra}`}
                           {history && (
                             <>
                               {" "}

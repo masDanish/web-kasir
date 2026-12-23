@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { AlertCircle, LoaderCircle } from "lucide-react";
-import { ItemImage } from "@/components/item-image";
+import { TxImage } from "@/components/view-options";
 import { SerialField } from "@/components/serial-field";
 import { useSave } from "../../../keuangan/use-save";
 import { simpanTukar } from "../../actions";
@@ -112,7 +112,7 @@ export function RedeemForm({
                     <tr key={r.itemUnitId}>
                       <td>
                         <div className="ipos-sales-item">
-                          <ItemImage itemId={r.itemId} version={r.imageVersion} name={r.name} size={44} />
+                          <TxImage itemId={r.itemId} version={r.imageVersion} name={r.name} size={44} />
                           <div>
                             {r.name}
                             <small className="ipos-muted block">{r.code}</small>

@@ -10,13 +10,15 @@ import { bukaOpname } from "./actions";
 export function NewOpname({
   warehouses,
   categories,
+  fill,
 }: {
   warehouses: { id: number; name: string }[];
   categories: { id: number; name: string }[];
+  fill: "semua" | "kosong"; // model stok opname di Pengaturan Umum
 }) {
   const router = useRouter();
   const clientKey = useRef<string | null>(null);
-  const [doc, setDoc] = useState({ warehouseId: warehouses[0].id, fill: "semua", note: "" });
+  const [doc, setDoc] = useState({ warehouseId: warehouses[0].id, fill: fill as string, note: "" });
   const [state, setState] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
 
   const submit = async (e: React.FormEvent) => {

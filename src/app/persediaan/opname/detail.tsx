@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { readGeneral } from "@/lib/core/app-settings";
 import { EmptyRow, Fact, Info, Serials } from "@/components/list-parts";
 import { rp, waktu } from "@/lib/core/format";
 import { notFound } from "next/navigation";
@@ -37,7 +38,13 @@ export async function OpnameNew() {
         </Link>
       </section>
     );
-  return <NewOpname warehouses={warehouses} categories={await readCategories()} />;
+  return (
+    <NewOpname
+      warehouses={warehouses}
+      categories={await readCategories()}
+      fill={(await readGeneral()).opnameModel === "ALL" ? "semua" : "kosong"}
+    />
+  );
 }
 
 export async function OpnameDetail({ params }: { params: Params }) {

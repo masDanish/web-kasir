@@ -36,7 +36,9 @@ export function Receipt({
       <hr />
       {d.voided && <p className="ipos-struk-mark">*** DIBATALKAN ***</p>}
       {reprint && <p className="ipos-struk-mark">CETAK ULANG</p>}
+      {d.returnOf !== undefined && <p className="ipos-struk-mark">RETUR PENJUALAN</p>}
       <div>No: {d.number}</div>
+      {d.returnOf !== undefined && <div>Retur dari: {d.returnOf}</div>}
       <div>Tgl: {d.date}</div>
       <div>Kasir: {d.cashier}</div>
       {s.showCustomer && d.customer && <div>Pelanggan: {d.customer}</div>}
@@ -54,19 +56,21 @@ export function Receipt({
         </div>
       ))}
       <hr />
-      {(Number(d.discount) !== 0 || Number(d.rounding) !== 0 || d.taxMode === "EXCLUDE") && (
-        <Row label="Subtotal" value={rp(d.subtotal)} />
-      )}
+      {(Number(d.discount) !== 0 ||
+        Number(d.rounding) !== 0 ||
+        d.taxMode === "EXCLUDE" ||
+        Number(d.otherCost ?? 0) !== 0) && <Row label="Subtotal" value={rp(d.subtotal)} />}
       {Number(d.discount) !== 0 && (
         <Row label={`Diskon${d.discountText ? ` ${d.discountText}%` : ""}`} value={`-${rp(d.discount)}`} />
       )}
+      {Number(d.otherCost ?? 0) !== 0 && <Row label="Biaya lain" value={rp(d.otherCost!)} />}
       {d.taxMode === "EXCLUDE" && <Row label={`Pajak ${num(d.taxRate)}%`} value={rp(d.tax)} />}
       {Number(d.rounding) !== 0 && <Row label="Pembulatan" value={rp(d.rounding)} />}
       <Row label="TOTAL" value={rp(d.total)} strong />
       {d.payments.map((p, i) => (
         <Row key={i} label={p.label} value={rp(p.amount)} />
       ))}
-      <Row label="Kembalian" value={rp(d.change)} />
+      <Row label={d.returnOf === undefined ? "Kembalian" : "Uang kembali"} value={rp(d.change)} />
       {d.points && (
         <>
           {d.points.spent > 0 && <Row label="Poin dipakai" value={num(String(d.points.spent))} />}

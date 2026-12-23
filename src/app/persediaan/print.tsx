@@ -55,7 +55,7 @@ export async function DocPrintPage({
   });
   if (!d) notFound();
   const backHref = `${kind.path}/${d.id}`;
-  const company = await readCompany(prisma);
+  const company = await readCompany(prisma, branch);
   const draft = d.status === "DRAFT";
   const transfer = type === "TRANSFER";
   const cross = transfer && d.toWarehouse?.branchId !== d.branchId;

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { AlertCircle, LoaderCircle, Trash2, UserRound } from "lucide-react";
-import { ItemImage } from "@/components/item-image";
+import { TxImage } from "@/components/view-options";
 import { EmptyRow } from "@/components/list-parts";
 import type { PosItem, PosUnit } from "@/lib/pos/pos-catalog";
 import { isDiscount } from "../../../kasir/cart-store";
@@ -33,6 +33,7 @@ type Row = {
   itemId: number;
   code: string;
   name: string;
+  extra?: string; // merek dan keterangan menurut Pengaturan Umum
   imageVersion: number | null;
   units: PosUnit[];
   itemUnitId: number;
@@ -126,6 +127,7 @@ export function FreeSalesReturnForm({
         itemId: item.itemId,
         code: item.code,
         name: item.name,
+        extra: item.extra,
         imageVersion: item.imageVersion,
         units: item.units,
         itemUnitId: item.unitId,
@@ -336,10 +338,13 @@ export function FreeSalesReturnForm({
                     <tr key={r.key}>
                       <td>
                         <div className="ipos-sales-item">
-                          <ItemImage itemId={r.itemId} version={r.imageVersion} name={r.name} size={44} />
+                          <TxImage itemId={r.itemId} version={r.imageVersion} name={r.name} size={44} />
                           <div>
                             {r.name}
-                            <small className="ipos-muted block">{r.code}</small>
+                            <small className="ipos-muted block">
+                              {r.code}
+                              {r.extra && ` · ${r.extra}`}
+                            </small>
                           </div>
                         </div>
                       </td>
@@ -589,6 +594,7 @@ export function FreeSalesReturnForm({
         <Picker
           label="Pilih pelanggan"
           kind="pelanggan"
+          replacing={rows.length > 0 ? customer : null}
           endpoint="/api/penjualan/pilihan"
           onClose={() => setPicking(false)}
           onPick={(c) => {

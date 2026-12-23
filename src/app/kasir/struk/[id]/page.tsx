@@ -22,7 +22,7 @@ async function Isi({ params, searchParams }: Props) {
   const id = Number(raw);
   if (!test && (!Number.isInteger(id) || id < 1 || id > 2147483647)) notFound();
   const data = test
-    ? sampleReceipt(await readCompany(prisma), branch.name, { mode: settings.taxMode, rate: settings.taxRate })
+    ? sampleReceipt(await readCompany(prisma, branch), branch.name, { mode: settings.taxMode, rate: settings.taxRate })
     : await loadReceipt(prisma, branch, id, can(user.role.permissions, "kasir.delete") ? undefined : user.id);
   if (!data) notFound();
   return (

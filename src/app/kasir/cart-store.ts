@@ -12,6 +12,7 @@ export type CartRow = {
   qty: string;
   useSerial?: boolean;
   serials?: string[];
+  extra?: string; // merek dan keterangan
 };
 export const MAX_SALES = 4;
 export type CartState = {
@@ -88,6 +89,7 @@ export function addItem(rows: CartRow[], item: PosItem, qty: string): CartRow[] 
     qty: item.serial ? "1" : qty,
     useSerial: item.useSerial,
     serials: item.serial ? [item.serial] : [],
+    ...(item.extra && { extra: item.extra }),
   };
   return [...rows, row];
 }

@@ -181,7 +181,7 @@ export async function GiroList({ side, searchParams }: { side: Side; searchParam
     </table>
   );
   if (print) {
-    const company = await readCompany(prisma);
+    const company = await readCompany(prisma, branch);
     return (
       <div className="report">
         <style>{`${reportCss}@media print { @page { size: A4 landscape; } }`}</style>
