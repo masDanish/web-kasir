@@ -59,7 +59,11 @@ cek(`aksi server memeriksa hak (${jumlahAksi} fungsi)`, aksi);
 
 // 3. route API: gerbangnya langsung atau lewat context.ts di folder atasnya
 const API = /\b(apiContext|requirePermission|requireAdmin|purchaseContext|salesContext|stockContext)\(/;
-const GAMBAR = ["src/app/api/tampilan/background/route.ts", "src/app/item/[id]/foto/file/route.ts"]; // cukup sudah login
+const GAMBAR = [
+  "src/app/api/tampilan/background/route.ts",
+  "src/app/api/perusahaan/logo/route.ts",
+  "src/app/item/[id]/foto/file/route.ts",
+]; // cukup sudah login
 const route = berkas.filter((f) => f.endsWith("/route.ts"));
 cek(
   `route API memeriksa hak (${route.length} berkas)`,

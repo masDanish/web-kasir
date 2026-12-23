@@ -302,7 +302,7 @@ async function main() {
           ),
         ].map((m) => m[1]);
       const panggil = api.flatMap((h) => metode(h).map((m) => ({ h, m })));
-      const GAMBAR = ["/api/tampilan/background", "/item/[id]/foto/file"];
+      const GAMBAR = ["/api/tampilan/background", "/api/perusahaan/logo", "/item/[id]/foto/file"];
       for (const [nama, cookie] of [
         ["tanpa login", null],
         ["tanpa hak", tanpaHak],

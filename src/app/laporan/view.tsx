@@ -8,6 +8,7 @@ import { PrintButton } from "@/components/print-button";
 import { reportCss } from "@/components/report";
 import { ReportChart } from "@/components/report-chart";
 import { waktu } from "@/lib/core/format";
+import { LOGO_KEY } from "@/lib/core/appearance";
 import { prisma } from "@/lib/core/prisma";
 import { readCompany } from "@/lib/pos/receipt";
 import { cellText, dayText, isNumber, monthText } from "@/lib/report/format";
@@ -159,6 +160,7 @@ export async function ReportView({
 
   if (print) {
     const company = await readCompany(prisma);
+    const logo = await prisma.appImage.findUnique({ where: { key: LOGO_KEY }, select: { updatedAt: true } });
     const period =
       def.time === "period"
         ? `Periode: ${dayText(ctx.from)} s/d ${dayText(ctx.to)}`
@@ -175,15 +177,25 @@ export async function ReportView({
           </Link>
           {warning}
         </div>
-        <header className="report-head">
-          <div className="text-lg font-bold">{company.name || "(Nama perusahaan belum diisi)"}</div>
-          {(company.address || company.phone) && (
-            <div className="text-sm">{[company.address, company.phone].filter(Boolean).join(" · ")}</div>
+        <header className="report-head report-kop">
+          {logo && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={`/api/perusahaan/logo?v=${logo.updatedAt.getTime()}`} alt="" />
           )}
-          <h2 className="mt-2 text-xl font-bold">{def.title}</h2>
-          <div className="text-sm">{[period, ...result.labels].filter(Boolean).join(" · ")}</div>
-          <div className="text-sm">
-            Dicetak: {waktu(new Date(), stamp.timezone)} oleh {stamp.username}
+          <div className="report-kop-name">
+            <h2>{def.title}</h2>
+            <div className="font-bold">{company.name || "(Nama perusahaan belum diisi)"}</div>
+            {company.address && <div>{company.address}</div>}
+            {company.phone && <div>{company.phone}</div>}
+          </div>
+          <div className="report-kop-side">
+            {period && <div className="font-bold">{period}</div>}
+            {result.labels.map((l) => (
+              <div key={l}>{l}</div>
+            ))}
+            <div>
+              Dicetak: {waktu(new Date(), stamp.timezone)} oleh {stamp.username}
+            </div>
           </div>
         </header>
         {result.chart && (

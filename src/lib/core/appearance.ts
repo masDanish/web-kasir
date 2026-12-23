@@ -2,6 +2,7 @@
 // Terang atau gelap tetap pilihan tiap orang di browsernya; di sini hanya bawaannya.
 
 export const BACKGROUND_KEY = "background";
+export const LOGO_KEY = "logo"; // logo usaha di kop laporan
 export const MAX_BACKGROUND_BYTES = 800 * 1024; // di bawah batas 1 MB kiriman Server Action
 
 /** Warna utama untuk mode terang dan gelap. Teks putih di atasnya harus tetap terbaca (kontras minimal 4,5; gelap 3,5). */
