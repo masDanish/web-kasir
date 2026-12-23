@@ -9,7 +9,7 @@ import { AUTO_CODES, AUTO_KINDS, MAX_LAST_NO, readAutoFormats } from "@/lib/core
 import { NUMBER_PIECES } from "@/lib/core/number-pattern";
 import { defaultFormat, lastNumbers, sampleNumber, TYPES } from "@/lib/core/numbering";
 import { prisma } from "@/lib/core/prisma";
-import { saveFormat, saveMasterFormat } from "../actions";
+import { resetLastNo, saveFormat, saveMasterFormat } from "../actions";
 import { NumberFields } from "./fields";
 
 type SP = Promise<{ jenis?: string | string[] }>;
@@ -82,6 +82,18 @@ async function Isi({ searchParams }: { searchParams: SP }) {
               <input type="hidden" name="code" value={code} />
               <NumberFields format={{ pattern, digits, reset }} lastNo={lastNo} values={values} />
             </div>
+          </ActionForm>
+        </div>
+      </section>
+      <section className="ipos-card">
+        <div className="ipos-card-title">Reset No Terakhir</div>
+        <div className="ipos-card-body flex flex-col gap-3">
+          <p className="ipos-muted">
+            Hitungan {label.toLowerCase()} kembali ke 0 memakai format yang tersimpan. Ditolak bila nomornya sudah
+            dipakai dokumen.
+          </p>
+          <ActionForm action={resetLastNo} label="Reset No Terakhir">
+            <input type="hidden" name="code" value={code} />
           </ActionForm>
         </div>
       </section>

@@ -17,7 +17,8 @@ import {
   X,
 } from "lucide-react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { TxImage, ViewOptionsProvider, type ViewOptions } from "@/components/view-options";
+import { TxImage, ViewOptionsProvider } from "@/components/view-options";
+import type { ViewOptions } from "@/lib/core/view-options";
 import { LimitsProvider, useLimited } from "@/components/limits";
 import { SerialDialog } from "@/components/serial-field";
 import type { PosItem, Quote } from "@/lib/pos/pos-catalog";

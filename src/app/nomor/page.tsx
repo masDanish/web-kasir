@@ -3,9 +3,7 @@ import { AppShell } from "@/components/app-shell";
 import { TableCard } from "@/components/data-table";
 import { PageIntro } from "@/components/page-intro";
 import { Skeleton } from "@/components/skeleton";
-import { ActionForm } from "@/components/action-form";
 import { EditLink, RowActions } from "@/components/row-actions";
-import { resetLastNo } from "./actions";
 import { requirePermission } from "@/lib/core/auth";
 import { AUTO_CODES, AUTO_KINDS, codeOf, readAutoFormats } from "@/lib/core/auto-code";
 import { defaultFormat, lastNumbers, sampleNumber, TYPES } from "@/lib/core/numbering";
@@ -58,9 +56,6 @@ async function Isi() {
                   cell: (r: (typeof rows)[number]) => (
                     <RowActions>
                       <EditLink href={`/nomor/edit?jenis=${r.code}`} label={`Ubah nomor ${r.label}`} />
-                      <ActionForm action={resetLastNo} label="Reset No">
-                        <input type="hidden" name="code" value={r.code} />
-                      </ActionForm>
                     </RowActions>
                   ),
                 },

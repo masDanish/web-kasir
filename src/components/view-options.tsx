@@ -1,14 +1,8 @@
 "use client";
 
 import { createContext, useContext } from "react";
+import type { ViewOptions } from "@/lib/core/view-options";
 import { ItemImage } from "./item-image";
-
-/** Bagian Pengaturan Umum yang dipakai layar transaksi. */
-export type ViewOptions = { showImage: boolean; confirmCustomer: boolean };
-export const viewOptionsOf = (g: ViewOptions): ViewOptions => ({
-  showImage: g.showImage,
-  confirmCustomer: g.confirmCustomer,
-});
 
 const Options = createContext<ViewOptions>({ showImage: true, confirmCustomer: false });
 export const ViewOptionsProvider = Options.Provider;

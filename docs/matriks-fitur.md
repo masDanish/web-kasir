@@ -12,7 +12,7 @@ Kolom peragaan menunjuk naskah dan bagiannya, misalnya `beli 3` = `docs/peragaan
 
 | No | Butir | Menu | Data | Status | Peragaan | Catatan |
 | ---: | --- | --- | --- | --- | --- | --- |
-| 1 | User dan Multi Akses | Pengguna, Role & Hak Akses | User, Role, UserBranch | Selesai | `master 1` |  |
+| 1 | User dan Multi Akses | Pengguna, Role & Hak Akses | User, Role, UserBranch | Selesai | `master 1` | Rincian menu Pengaturan di `banding-ipos-pengaturan.md` |
 | 2 | Data Perusahaan | Data Perusahaan | Setting | Selesai | `master 2` |  |
 | 3 | Nomor Transaksi | Nomor Transaksi | NumberFormat, NumberSequence | Selesai | `master 2` |  |
 

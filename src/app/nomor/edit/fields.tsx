@@ -30,7 +30,7 @@ export function NumberFields({
           <option key={p.token} value={p.token} label={p.label} />
         ))}
       </datalist>
-      <fieldset className="ipos-field w-full">
+      <fieldset className="ipos-field" style={{ gridColumn: "1 / -1" }}>
         <legend>Format</legend>
         <div className="flex flex-wrap gap-2">
           {pieces.map((p, i) => (

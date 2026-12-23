@@ -15,7 +15,8 @@ Dicek 16 Desember 2026 dengan membuka semua menu iPOS 4.0 Pro FE versi 4.0.9.0 (
 | History harga jual: saringan sales, urutan | History Harga Jual | Ditambahkan |
 | Laporan kasir per pengguna dan shift | Laporan Kasir per Shift | Ditambahkan |
 | Struk: baris kosong, tampilkan pelanggan dan sales, jumlah lembar, keterangan | Pengaturan Kasir | Ditambahkan |
-| Struk: logo, pemotong kertas otomatis, laci uang | - | **Belum ada**; pemotong dan laci diatur di driver printer |
+| Struk: logo | Pengaturan Kasir | Ditambahkan 23 Des 2026 |
+| Struk: pemotong kertas otomatis, laci uang | - | **Belum ada**; diatur di driver printer |
 | Retur memakai sales dan biaya lain | Komisi dihitung dari penjualan asalnya; tanpa biaya lain | Berbeda |
 
 ## Persediaan
@@ -42,6 +43,8 @@ Akun hutang, piutang, uang muka, dan persediaan ditolak sebagai akun lawan, supa
 Ditambahkan: grafik item terbaik, harian, bulanan, dan kedatangan pelanggan; penjualan per wilayah dan sub wilayah; laba kotor per nota dan per item; pembelian per item; poin per pelanggan dan per bulan; piutang per sales dan per wilayah; item opname; item multi harga; laba rugi sejak awal tahun; kasir per shift. Susunan kolomnya tidak disalin dari iPOS.
 
 ## Pengaturan
+
+Perbandingan lengkapnya di `banding-ipos-pengaturan.md`.
 
 | iPOS | Web | Keadaan |
 | --- | --- | --- |

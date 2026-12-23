@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { readGeneral } from "@/lib/core/app-settings";
-import { viewOptionsOf } from "@/components/view-options";
+import { viewOptionsOf } from "@/lib/core/view-options";
 import { waktu } from "@/lib/core/format";
 import Link from "next/link";
 import { Suspense } from "react";

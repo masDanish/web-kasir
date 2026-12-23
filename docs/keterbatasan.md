@@ -1,6 +1,6 @@
 # Keterbatasan yang diketahui
 
-Keadaan per 16 Desember 2026. Ditulis apa adanya untuk penilaian.
+Keadaan per 23 Desember 2026. Ditulis apa adanya untuk penilaian.
 
 ## Belum selesai
 
@@ -8,7 +8,7 @@ Keadaan per 16 Desember 2026. Ditulis apa adanya untuk penilaian.
 | --- | --- | --- |
 | Tanggal mundur untuk semua keadaan | Transaksi bertanggal mundur diterima dan HPP sesudahnya dihitung ulang, tetapi ditolak bila sesudah tanggal itu ada retur, pembatalan, transfer, atau opname barang yang sama, untuk barang bernomor seri, dan untuk transfer gudang | Pakai tanggal hari ini, atau koreksi lewat item masuk dan keluar |
 | Customer display lewat port serial | Perangkat teks lama tidak didukung | Jendela browser di monitor kedua |
-| Fitur iPOS yang belum ditiru | Mata uang asing, barang konsinyasi, logo di struk, pengguna pengubah terakhir di daftar, dan tahun buku yang tidak berakhir Desember belum ada | - |
+| Fitur iPOS yang belum ditiru | Mata uang asing, barang konsinyasi, pengguna pengubah terakhir di daftar, dan tahun buku yang tidak berakhir Desember belum ada | - |
 | Server online | Panduan dan berkasnya siap, tetapi belum dijalankan karena VPS dan domain belum ada | Peragaan di komputer lokal |
 
 ## Belum pernah diuji dengan alat atau berkas asli
@@ -35,6 +35,7 @@ Daftar lengkapnya ada di `CLAUDE.md` bagian 6 dan 8, bertanda **[perlu dicek di 
 
 ## Batasan cara kerja
 
+- Hak akses: batasan "menghapus barang" dan "mengganti jumlah" di kasir hanya di layar, server tidak bisa memeriksanya. Menyembunyikan kelompok menu bukan pengaman.
 - Kasir: pembatalan nota berlaku untuk seluruh nota. Selisih shift tidak dijurnal otomatis. Uang retur nota tidak mengurangi hitungan laci. Biaya kartu dan QRIS belum dicatat. Supervisor belum bisa menutup shift orang lain.
 - Pembelian dan penjualan: satu faktur untuk satu pesanan. Barang konsinyasi belum dibedakan. Promo berlaku sama di semua cabang; potongan Rp dihitung per satuan yang dijual dan tidak bisa digabung dengan persen dalam satu baris promo.
 - Keuangan: satu pelunasan satu cara bayar (faktur penjualan boleh campuran), hanya faktur di cabang yang sama. BG dan cek yang belum cair masih terhitung sebagai hutang atau piutang di laporan, karena jurnalnya baru dibuat saat cair. Kelebihan bayar dan mata uang asing belum ada.

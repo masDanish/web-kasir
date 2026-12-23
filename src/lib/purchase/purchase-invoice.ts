@@ -75,6 +75,7 @@ export async function livePayments(tx: Tx, documentId: number) {
     await tx.paymentAllocation.findMany({
       where: { documentId, payment: { reversesId: null, reversedBy: null } },
       include: { payment: true },
+      orderBy: { paymentId: "asc" }, // tanpa urutan, nomor pembaliknya bisa tertukar
     })
   ).map((a) => a.payment);
 }

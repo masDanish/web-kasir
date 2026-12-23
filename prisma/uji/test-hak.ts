@@ -94,5 +94,26 @@ cek(
   ),
 );
 
+// 6. fungsi biasa dari berkas "use client" tidak bisa dipanggil di server; galatnya baru muncul saat halaman dibuka
+const klien = (f: string) => /^\s*["']use client["']/.test(isi.get(f)!);
+cek(
+  "halaman server tidak memakai fungsi dari berkas browser",
+  [...isi].flatMap(([f, t]) =>
+    klien(f)
+      ? []
+      : [...t.matchAll(/^import \{([^}]*)\} from "((?:@|\.)[^"]+)"/gm)].flatMap(([, nama, dari]) => {
+          const asal = ada(
+            dari.startsWith("@/") ? `src/${dari.slice(2)}` : path.posix.join(path.posix.dirname(f), dari),
+          );
+          if (!asal || !klien(asal)) return [];
+          return nama
+            .split(",")
+            .map((n) => n.trim())
+            .filter((n) => /^[a-z]/.test(n) && !n.startsWith("type "))
+            .map((n) => `${f}: ${n} dari ${asal}`);
+        }),
+  ),
+);
+
 console.log(gagal ? `${gagal} pemeriksaan gagal.` : "Semua lulus.");
 process.exitCode = gagal ? 1 : 0;
