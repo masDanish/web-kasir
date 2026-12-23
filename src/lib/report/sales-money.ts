@@ -18,6 +18,7 @@ import {
   salespersonFilter,
   SELL,
 } from "./documents";
+import { idsWhere } from "./parts";
 import { sqlReport, type SqlColumn } from "./sql-report";
 import type { Filter, ReportCtx, ReportDef } from "./types";
 
@@ -42,7 +43,7 @@ const SYSTEM = sql`CASE ds."commissionSystem" ${Prisma.join(
  * Satu baris per sales per kejadian dokumen. Komisi dibaca dari dokumennya (dihitung saat transaksi), bukan dari
  * isian di master sekarang. Komisi retur sudah tersimpan minus; pembatalan membalik tandanya.
  */
-const commissionLines = ({ values: v, ...ctx }: ReportCtx) => sql`
+export const commissionLines = ({ values: v, ...ctx }: ReportCtx) => sql`
   SELECT d."id" || ':' || ds."position" || ':' || e."sign" AS "id", d."id" AS "docId", d."branchId", d."type", e."sign", e."at", e."branch",
     ds."position", ds."salespersonId", d."number", ${dayOf(true)} AS "day", n."code", n."name" AS "person", COALESCE(p."name", 'Umum') AS "party",
     CASE d."type" WHEN 'POS_SALE' THEN 'Kasir' WHEN 'SALE' THEN 'Faktur' ELSE 'Retur' END AS "kind", ${REMARK}, ${SYSTEM} AS "system",
@@ -55,7 +56,7 @@ const commissionLines = ({ values: v, ...ctx }: ReportCtx) => sql`
     LEFT JOIN "Document" s ON s."id" = d."sourceId" AND d."type" = 'SALES_RETURN'
     LEFT JOIN "Customer" p ON p."id" = d."customerId"
   WHERE TRUE ${contains(v.nomor ?? "", sql`d."number"`)} ${contains(v.pihak, sql`p."code"`, sql`p."name"`)}
-    ${v.sales ? sql`AND ds."salespersonId" = ${Number(v.sales)}` : none}
+    ${idsWhere(sql`ds."salespersonId"`, v.sales)} ${v.posisi ? sql`AND ds."position" = ${Number(v.posisi)}` : none}
     ${v.macam ? sql`AND COALESCE(s."type", d."type") = ${v.macam}::"DocType"` : none}`;
 const NOTE_COMMISSION =
   "Komisi dihitung saat transaksi menurut sistem komisi tiap sales waktu itu. Bila satu nota punya beberapa sales, tiap sales mendapat komisinya penuh dan nilai notanya muncul di tiap sales, jadi jumlah kolom Penjualan bisa lebih besar dari omzet. Retur dan pembatalan mengurangi komisi di tanggal kejadiannya. Komisi dijurnal sebagai beban yang langsung mengurangi kas; nota dari sebelum 16 Desember 2026 tidak dijurnal.";
@@ -131,7 +132,7 @@ const commissionDetail = sqlReport({
 
 // ---------- PEMBAYARAN NONTUNAI ----------
 
-const CARDS: PayMethod[] = ["DEBIT_CARD", "CREDIT_CARD"];
+export const CARDS: PayMethod[] = ["DEBIT_CARD", "CREDIT_CARD"];
 const NON_CASH: PayMethod[] = [...CARDS, "QRIS", "TRANSFER", "EMONEY", "GIRO"];
 /**
  * Saat sebuah pembayaran masuk buku besar. BG dan cek baru dihitung saat cair, supaya laporan sama dengan akun hutang dan piutang;
@@ -148,7 +149,7 @@ const methodFilter: Filter = {
     { value: "NONTUNAI", label: "Semua nontunai" },
   ],
 };
-const bankFilter: Filter = {
+export const bankFilter: Filter = {
   type: "select",
   name: "bank",
   label: "Bank",
@@ -164,6 +165,38 @@ export const methodLabel = sql`CASE y."method" ${Prisma.join(
   Object.entries(METHOD_LABEL).map(([m, label]) => sql`WHEN ${m}::"PayMethod" THEN ${label}::text`),
   " ",
 )} END`;
+
+/** Satu baris per pembayaran penjualan dengan cara bayar itu; saringannya bank, produk e-money, nomor, dan pelanggan. */
+export const nonCashLines = ({ values: v, ...ctx }: ReportCtx, methods: string[]) => sql`
+      SELECT x.*, x."received" - x."returned" AS "net" FROM (
+        SELECT y."id"::text AS "id", y."id" AS "payId", ${PAID_AT} AS "at", y."number", b."name" AS "branch", y."branchId", f."docId", f."type",
+          CASE y."direction" WHEN 'IN' THEN 1 ELSE -1 END AS "sign",
+          CASE WHEN f."settled" THEN COALESCE(y."reversesId", y."id") END AS "settlementId",
+          CASE f."type" WHEN 'POS_SALE' THEN ${localText(sql`y."date"`, true)} ELSE ${localText(PAID_AT)} END AS "day",
+          CASE WHEN f."settled" THEN CASE y."direction" WHEN 'IN' THEN 'Pelunasan piutang' ELSE 'Batal pelunasan' END
+            ELSE CASE f."type" || ':' || y."direction"
+              WHEN 'POS_SALE:IN' THEN 'Kasir' WHEN 'POS_SALE:OUT' THEN 'Batal nota kasir' WHEN 'SALE:IN' THEN 'Faktur' WHEN 'SALE:OUT' THEN 'Batal faktur'
+              WHEN 'SALES_ORDER:IN' THEN 'DP pesanan' WHEN 'SALES_ORDER:OUT' THEN 'Pengembalian DP'
+              WHEN 'SALES_RETURN:OUT' THEN 'Retur' WHEN 'SALES_RETURN:IN' THEN 'Batal retur' END END AS "kind",
+          f."first" || CASE WHEN f."n" > 1 THEN ' dan ' || (f."n" - 1) || ' faktur lain' ELSE '' END AS "docs",
+          COALESCE(p."name", 'Umum') AS "party", ${methodLabel} AS "method", COALESCE(k."name", m."name") AS "bank", y."reference", u."username",
+          CASE y."direction" WHEN 'IN' THEN y."amount" ELSE 0 END AS "received", CASE y."direction" WHEN 'OUT' THEN y."amount" ELSE 0 END AS "returned"
+        FROM ${branchTable(ctx)} JOIN "Payment" y ON y."branchId" = b."id" AND ${PAID_AT} >= b."from" AND ${PAID_AT} < b."until"
+          CROSS JOIN LATERAL (
+            SELECT COUNT(*) AS "n", MIN(d."id") AS "docId", (array_agg(d."number" ORDER BY d."id"))[1] AS "first", string_agg(d."number", ' ') AS "all",
+              (array_agg(d."type"::text ORDER BY d."id"))[1] AS "type", MIN(d."customerId") AS "customerId",
+              -- uang milik dokumennya bernomor "<nomor dokumen>-...", pelunasan punya nomor sendiri
+              NOT bool_or(starts_with(y."number", d."number" || '-')) AS "settled"
+            FROM "PaymentAllocation" a JOIN "Document" d ON d."id" = a."documentId" WHERE a."paymentId" = y."id"
+          ) f
+          LEFT JOIN "Customer" p ON p."id" = f."customerId" LEFT JOIN "Bank" k ON k."id" = y."bankId"
+          LEFT JOIN "EMoneyProduct" m ON m."id" = y."eMoneyId" JOIN "User" u ON u."id" = y."userId"
+        WHERE y."method" = ANY(${methods}::"PayMethod"[])
+          AND f."type" IN ('POS_SALE', 'SALE', 'SALES_ORDER', 'SALES_RETURN', 'OPENING_RECEIVABLE')
+          ${v.bank ? sql`AND y."bankId" = ${Number(v.bank)}` : none}
+          ${v.produk ? sql`AND y."eMoneyId" = ${Number(v.produk)}` : none}
+          ${contains(v.nomor ?? "", sql`y."number"`, sql`f."all"`, sql`y."reference"`)} ${contains(v.pihak ?? "", sql`p."code"`, sql`p."name"`)}
+      ) x`;
 
 const cards = sqlReport({
   slug: "pembayaran-kartu",
@@ -207,37 +240,9 @@ const cards = sqlReport({
               : undefined,
         }
       : docRow(SELL)(r, ctx),
-  query: ({ values: v, ...ctx }) => {
-    const methods = v.cara === "NONTUNAI" ? NON_CASH : v.cara ? [v.cara] : CARDS;
-    return sql`
-      SELECT x.*, x."received" - x."returned" AS "net" FROM (
-        SELECT y."id"::text AS "id", y."id" AS "payId", ${PAID_AT} AS "at", y."number", b."name" AS "branch", y."branchId", f."docId", f."type",
-          CASE y."direction" WHEN 'IN' THEN 1 ELSE -1 END AS "sign",
-          CASE WHEN f."settled" THEN COALESCE(y."reversesId", y."id") END AS "settlementId",
-          CASE f."type" WHEN 'POS_SALE' THEN ${localText(sql`y."date"`, true)} ELSE ${localText(PAID_AT)} END AS "day",
-          CASE WHEN f."settled" THEN CASE y."direction" WHEN 'IN' THEN 'Pelunasan piutang' ELSE 'Batal pelunasan' END
-            ELSE CASE f."type" || ':' || y."direction"
-              WHEN 'POS_SALE:IN' THEN 'Kasir' WHEN 'POS_SALE:OUT' THEN 'Batal nota kasir' WHEN 'SALE:IN' THEN 'Faktur' WHEN 'SALE:OUT' THEN 'Batal faktur'
-              WHEN 'SALES_ORDER:IN' THEN 'DP pesanan' WHEN 'SALES_ORDER:OUT' THEN 'Pengembalian DP'
-              WHEN 'SALES_RETURN:OUT' THEN 'Retur' WHEN 'SALES_RETURN:IN' THEN 'Batal retur' END END AS "kind",
-          f."first" || CASE WHEN f."n" > 1 THEN ' dan ' || (f."n" - 1) || ' faktur lain' ELSE '' END AS "docs",
-          COALESCE(p."name", 'Umum') AS "party", ${methodLabel} AS "method", COALESCE(k."name", m."name") AS "bank", y."reference", u."username",
-          CASE y."direction" WHEN 'IN' THEN y."amount" ELSE 0 END AS "received", CASE y."direction" WHEN 'OUT' THEN y."amount" ELSE 0 END AS "returned"
-        FROM ${branchTable(ctx)} JOIN "Payment" y ON y."branchId" = b."id" AND ${PAID_AT} >= b."from" AND ${PAID_AT} < b."until"
-          CROSS JOIN LATERAL (
-            SELECT COUNT(*) AS "n", MIN(d."id") AS "docId", (array_agg(d."number" ORDER BY d."id"))[1] AS "first", string_agg(d."number", ' ') AS "all",
-              (array_agg(d."type"::text ORDER BY d."id"))[1] AS "type", MIN(d."customerId") AS "customerId",
-              -- uang milik dokumennya bernomor "<nomor dokumen>-...", pelunasan punya nomor sendiri
-              NOT bool_or(starts_with(y."number", d."number" || '-')) AS "settled"
-            FROM "PaymentAllocation" a JOIN "Document" d ON d."id" = a."documentId" WHERE a."paymentId" = y."id"
-          ) f
-          LEFT JOIN "Customer" p ON p."id" = f."customerId" LEFT JOIN "Bank" k ON k."id" = y."bankId"
-          LEFT JOIN "EMoneyProduct" m ON m."id" = y."eMoneyId" JOIN "User" u ON u."id" = y."userId"
-        WHERE y."method" = ANY(${methods}::"PayMethod"[])
-          AND f."type" IN ('POS_SALE', 'SALE', 'SALES_ORDER', 'SALES_RETURN', 'OPENING_RECEIVABLE')
-          ${v.bank ? sql`AND y."bankId" = ${Number(v.bank)}` : none}
-          ${contains(v.nomor, sql`y."number"`, sql`f."all"`, sql`y."reference"`)} ${contains(v.pihak, sql`p."code"`, sql`p."name"`)}
-      ) x`;
+  query: (ctx) => {
+    const { cara } = ctx.values;
+    return nonCashLines(ctx, cara === "NONTUNAI" ? NON_CASH : cara ? [cara] : CARDS);
   },
 });
 

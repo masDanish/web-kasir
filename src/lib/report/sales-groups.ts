@@ -269,9 +269,10 @@ const pointsMonthly = sqlReport({
   query: (ctx) => pointQuery(ctx, sql`to_char(m."date" AT TIME ZONE 'UTC' AT TIME ZONE b."tz", 'YYYY-MM')`),
 });
 
+export const REGION_BY_GOODS: ReportDef = { ...regionReport(true), kind: "Per Wilayah Per Jenis Per Merek" };
 export const SALES_GROUP_REPORTS: ReportDef[] = [
   regionReport(false),
-  regionReport(true),
+  REGION_BY_GOODS,
   profitPerDoc,
   profitPerLine,
   pointReport,

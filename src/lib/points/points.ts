@@ -103,14 +103,14 @@ type Db = Pick<Tx, "pointMovement">;
 const sumOf = async (db: Db, where: Prisma.PointMovementWhereInput) =>
   (await db.pointMovement.aggregate({ where, _sum: { points: true } }))._sum.points ?? 0;
 
-/** Saldo beserta yang hangus dan riwayatnya. upTo = hanya sampai gerakan itu. */
+/** Saldo beserta yang hangus dan riwayatnya. upTo = hanya sampai gerakan itu, before = hanya gerakan sebelum waktu itu. */
 export async function customerLedger(
   db: Db,
   customerId: number,
-  { upTo, now = new Date() }: { upTo?: number; now?: Date } = {},
+  { upTo, before, now = before ?? new Date() }: { upTo?: number; before?: Date; now?: Date } = {},
 ): Promise<Ledger> {
   const rows = await db.pointMovement.findMany({
-    where: { customerId, ...(upTo && { id: { lte: upTo } }) },
+    where: { customerId, ...(upTo && { id: { lte: upTo } }), ...(before && { date: { lt: before } }) },
     orderBy: { id: "asc" },
     select: {
       id: true,

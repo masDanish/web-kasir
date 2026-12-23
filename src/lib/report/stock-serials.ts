@@ -3,9 +3,10 @@
 import { Prisma } from "../../generated/prisma/client";
 import { SERIAL_STATUS } from "../stock/serial";
 import { refLabel } from "../stock/stock-card";
-import { at, branchTable, localText } from "./context";
+import { at, between, branchTable, localText } from "./context";
 import { contains, itemFilter, numberFilter, warehouseFilter } from "./documents";
 import { categoryFilter } from "./master";
+import { UNITS } from "./parts";
 import { sqlReport, type SqlColumn } from "./sql-report";
 import type { Filter, ReportCtx, ReportDef, Row } from "./types";
 
@@ -48,8 +49,15 @@ const stateFilter = (label: string): Filter => ({
   all: "Semua keadaan",
   options: Object.entries(STATES).map(([value, l]) => ({ value, label: l })),
 });
+/** Rentang jenis, merek, atau supplier barang. */
+const byMaster = (v: Record<string, string>, name: string, table: string, id: Sql, column: Sql) =>
+  v[`${name}1`] || v[`${name}2`]
+    ? sql`AND EXISTS (SELECT 1 FROM ${Prisma.raw(`"${table}"`)} q WHERE q."id" = ${id} ${between(v, name, column)})`
+    : none;
 const itemWhere = (v: Record<string, string>) => sql`
-  ${contains(v.barang, sql`i."code"`, sql`i."name"`)} ${v.jenis ? sql`AND i."categoryId" = ${Number(v.jenis)}` : none}`;
+  ${contains(v.barang, sql`i."code"`, sql`i."name"`)} ${v.jenis ? sql`AND i."categoryId" = ${Number(v.jenis)}` : none} ${between(v, "item", sql`i."code"`)}
+  ${byMaster(v, "jns", "Category", sql`i."categoryId"`, sql`q."name"`)} ${byMaster(v, "mrk", "Brand", sql`i."brandId"`, sql`q."name"`)}
+  ${byMaster(v, "supp", "Supplier", sql`i."supplierId"`, sql`q."code"`)}`;
 
 /** Pelanggan atau supplier dokumen yang nomornya h."refNo". */
 const PARTY = sql`
@@ -63,7 +71,7 @@ const ITEM: SqlColumn[] = [
 ];
 const BRANCH: SqlColumn = { field: "branch", header: "Cabang", multi: true };
 /** Halaman riwayat nomor seri hanya membuka serial yang pernah berada di gudang cabang aktif. */
-const serialRow = (r: Record<string, string | number | null>, ctx: ReportCtx): Partial<Row> => ({
+export const serialRow = (r: Record<string, string | number | null>, ctx: ReportCtx): Partial<Row> => ({
   href: Number(r.branchId) === ctx.active.id && ctx.can("serial.view") ? `/persediaan/serial/${r.serialId}` : undefined,
   tone: String(r.refType).endsWith("_VOID") ? "minus" : undefined,
 });
@@ -91,34 +99,41 @@ const ADJUSTMENTS = sql`
  * Saldo awal, masuk, keluar per barang per cabang. Semua gudang cabang ikut, termasuk barang yang masih dalam perjalanan.
  * Jurnal penyesuaian HPP (penutupan stok minus) tidak punya gerakan stok dan tidak menyebut barangnya, jadi tampil sebagai
  * satu baris tersendiri per cabang supaya jumlah nilai akhirnya sama dengan akun persediaan. Disaring = baris itu tidak ikut.
+ * byWarehouse = satu baris per barang per gudang, dengan kode gudangnya di "dept".
  */
-function mutation(ctx: ReportCtx): Sql {
+export function mutation(ctx: ReportCtx, byWarehouse = false): Sql {
   const { values: v } = ctx;
-  const whole = !v.barang && !v.jenis && !v.gudang;
+  const whole =
+    !v.barang &&
+    !v.jenis &&
+    !v.gudang &&
+    !/\S/.test(["item", "jns", "mrk", "supp"].map((n) => (v[`${n}1`] ?? "") + (v[`${n}2`] ?? "")).join(""));
+  const dept = byWarehouse ? sql`w."code"` : sql`NULL::text`;
+  const key = byWarehouse ? sql`w."id"` : sql`0`;
   const amounts = (now: Sql, value: Sql, incoming: Sql) => sql`
     COALESCE(SUM(${value}) FILTER (WHERE NOT ${now}), 0) AS "openValue",
     COALESCE(SUM(${value}) FILTER (WHERE ${now} AND ${incoming}), 0) AS "inValue",
     COALESCE(SUM(-${value}) FILTER (WHERE ${now} AND NOT ${incoming}), 0) AS "outValue", COALESCE(SUM(${value}), 0) AS "endValue"`;
   const moved = sql`(m."date" >= b."from")`;
   return sql`
-    SELECT x."itemId" || ':' || x."branchId" AS "id", 1 AS "ord", x.*, i."code", i."name" AS "item",
-      (SELECT u."name" FROM "ItemUnit" iu JOIN "Unit" u ON u."id" = iu."unitId" WHERE iu."itemId" = i."id" AND iu."conversion" = 1 ORDER BY iu."id" LIMIT 1) AS "unit"
+    SELECT x."itemId" || ':' || x."branchId" ${byWarehouse ? sql`|| ':' || x."deptId"` : none} AS "id", 1 AS "ord", x.*, i."code", i."name" AS "item",
+      (SELECT u."name" FROM "ItemUnit" iu JOIN "Unit" u ON u."id" = iu."unitId" WHERE iu."itemId" = i."id" AND iu."conversion" = 1 ORDER BY iu."id" LIMIT 1) AS "unit", ${UNITS} AS "units"
     FROM (
-      SELECT m."itemId", b."id" AS "branchId", b."name" AS "branch",
+      SELECT m."itemId", b."id" AS "branchId", b."name" AS "branch", ${dept} AS "dept", ${key} AS "deptId",
         COALESCE(SUM(m."qty") FILTER (WHERE NOT ${moved}), 0) AS "openQty",
         COALESCE(SUM(m."qty") FILTER (WHERE ${moved} AND m."qty" >= 0), 0) AS "inQty",
         COALESCE(SUM(-m."qty") FILTER (WHERE ${moved} AND m."qty" < 0), 0) AS "outQty",
         SUM(m."qty") AS "endQty", COUNT(*) FILTER (WHERE ${moved}) AS "moves", ${amounts(moved, sql`m."value"`, sql`m."qty" >= 0`)}
       FROM ${branchTable(ctx)} JOIN "Warehouse" w ON w."branchId" = b."id" JOIN "StockMovement" m ON m."warehouseId" = w."id"
       WHERE m."date" < b."until" ${v.gudang ? sql`AND w."id" = ${Number(v.gudang)}` : none}
-      GROUP BY m."itemId", b."id", b."name"
+      GROUP BY m."itemId", b."id", b."name", 4, 5
     ) x JOIN "Item" i ON i."id" = x."itemId"
     WHERE (x."moves" > 0 OR x."openQty" <> 0 OR x."openValue" <> 0) ${itemWhere(v)}
     ${
       whole
         ? sql`UNION ALL
-    SELECT 'HPP:' || y."branchId", 2, NULL, y."branchId", y."branch", NULL, NULL, NULL, NULL, NULL, y."openValue", y."inValue", y."outValue", y."endValue",
-      NULL, 'Penyesuaian HPP stok minus', NULL
+    SELECT 'HPP:' || y."branchId", 2, NULL, y."branchId", y."branch", NULL, 0, NULL, NULL, NULL, NULL, NULL, y."openValue", y."inValue", y."outValue", y."endValue",
+      NULL, 'Penyesuaian HPP stok minus', NULL, NULL
     FROM (
       SELECT b."id" AS "branchId", b."name" AS "branch", ${amounts(sql`(a."at" >= b."from")`, sql`a."value"`, sql`a."value" >= 0`)}
       FROM ${branchTable(ctx)} JOIN (${ADJUSTMENTS}) a ON a."branchId" = b."id" AND a."at" < b."until" GROUP BY b."id", b."name"
@@ -126,6 +141,29 @@ function mutation(ctx: ReportCtx): Sql {
         : none
     }`;
 }
+
+/** Setiap perpindahan nomor seri di cabang dan periode laporan. */
+export const serialHistory = ({ values: v, ...ctx }: ReportCtx) => sql`
+      SELECT x.*, ${state(sql`x."stateCode"`)} AS "state" FROM (
+        SELECT h."id"::text AS "id", h."id" AS "historyId", h."date" AS "at", h."refType", s."id" AS "serialId", b."id" AS "branchId", b."name" AS "branch",
+          s."serialNo", ${localText(sql`h."date"`, true)} AS "day", i."code", i."name" AS "item", ${action(sql`h."refType"`)} AS "kind", h."refNo" AS "number",
+          ${PARTY_NAME} AS "party", CASE WHEN hw."isTransit" THEN 'TRANSIT' ELSE h."status"::text END AS "stateCode",
+          COALESCE(hw."name", b."warehouse") || CASE WHEN hw."branchId" <> b."id" THEN ' (' || hb."name" || ')' ELSE '' END AS "warehouse"
+        FROM "SerialHistory" h JOIN "ItemSerial" s ON s."id" = h."serialId" JOIN "Item" i ON i."id" = s."itemId"
+          LEFT JOIN "Warehouse" hw ON hw."id" = h."warehouseId" LEFT JOIN "Branch" hb ON hb."id" = hw."branchId"
+          -- cabang pemilik gerakan itu; penerimaan antar cabang menyentuh dua cabang dan dihitung sekali, di penerima bila ia dipilih
+          CROSS JOIN LATERAL (
+            SELECT b.*, w."name" AS "warehouse" FROM "StockMovement" m JOIN "Warehouse" w ON w."id" = m."warehouseId" JOIN ${branchTable(ctx)} ON b."id" = w."branchId"
+            WHERE m."refType" = h."refType" AND m."refNo" = h."refNo" AND m."itemId" = s."itemId" ORDER BY w."id" IS NOT DISTINCT FROM h."warehouseId" DESC, m."id" LIMIT 1
+          ) b ${PARTY}
+        WHERE h."date" >= ${at(first(ctx))} AND h."date" < ${at(last(ctx))} AND h."date" >= b."from" AND h."date" < b."until"
+          ${contains(v.seri, sql`s."serialNo"`)} ${between(v, "sn", sql`s."serialNo"`)} ${contains(v.nomor, sql`h."refNo"`)} ${itemWhere(v)}
+          ${
+            v.gudang
+              ? sql`AND EXISTS (SELECT 1 FROM "StockMovement" m WHERE m."refType" = h."refType" AND m."refNo" = h."refNo" AND m."itemId" = s."itemId" AND m."warehouseId" = ${Number(v.gudang)})`
+              : none
+          }
+      ) x ${v.keadaan ? sql`WHERE x."stateCode" = ${v.keadaan}` : none}`;
 
 export const SERIAL_REPORTS: ReportDef[] = [
   sqlReport({
@@ -227,27 +265,7 @@ export const SERIAL_REPORTS: ReportDef[] = [
     extra: ["serialId", "branchId", "refType"],
     order: sql`t."at", t."historyId"`,
     row: serialRow,
-    query: ({ values: v, ...ctx }) => sql`
-      SELECT x.*, ${state(sql`x."stateCode"`)} AS "state" FROM (
-        SELECT h."id"::text AS "id", h."id" AS "historyId", h."date" AS "at", h."refType", s."id" AS "serialId", b."id" AS "branchId", b."name" AS "branch",
-          s."serialNo", ${localText(sql`h."date"`, true)} AS "day", i."code", i."name" AS "item", ${action(sql`h."refType"`)} AS "kind", h."refNo" AS "number",
-          ${PARTY_NAME} AS "party", CASE WHEN hw."isTransit" THEN 'TRANSIT' ELSE h."status"::text END AS "stateCode",
-          COALESCE(hw."name", b."warehouse") || CASE WHEN hw."branchId" <> b."id" THEN ' (' || hb."name" || ')' ELSE '' END AS "warehouse"
-        FROM "SerialHistory" h JOIN "ItemSerial" s ON s."id" = h."serialId" JOIN "Item" i ON i."id" = s."itemId"
-          LEFT JOIN "Warehouse" hw ON hw."id" = h."warehouseId" LEFT JOIN "Branch" hb ON hb."id" = hw."branchId"
-          -- cabang pemilik gerakan itu; penerimaan antar cabang menyentuh dua cabang dan dihitung sekali, di penerima bila ia dipilih
-          CROSS JOIN LATERAL (
-            SELECT b.*, w."name" AS "warehouse" FROM "StockMovement" m JOIN "Warehouse" w ON w."id" = m."warehouseId" JOIN ${branchTable(ctx)} ON b."id" = w."branchId"
-            WHERE m."refType" = h."refType" AND m."refNo" = h."refNo" AND m."itemId" = s."itemId" ORDER BY w."id" IS NOT DISTINCT FROM h."warehouseId" DESC, m."id" LIMIT 1
-          ) b ${PARTY}
-        WHERE h."date" >= ${at(first(ctx))} AND h."date" < ${at(last(ctx))} AND h."date" >= b."from" AND h."date" < b."until"
-          ${contains(v.seri, sql`s."serialNo"`)} ${contains(v.nomor, sql`h."refNo"`)} ${itemWhere(v)}
-          ${
-            v.gudang
-              ? sql`AND EXISTS (SELECT 1 FROM "StockMovement" m WHERE m."refType" = h."refType" AND m."refNo" = h."refNo" AND m."itemId" = s."itemId" AND m."warehouseId" = ${Number(v.gudang)})`
-              : none
-          }
-      ) x ${v.keadaan ? sql`WHERE x."stateCode" = ${v.keadaan}` : none}`,
+    query: serialHistory,
   }),
 ];
 /** Batas terluar semua cabang, supaya indeks tanggal terpakai sebelum batas hari tiap cabang diperiksa. */

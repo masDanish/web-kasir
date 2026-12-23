@@ -162,6 +162,7 @@ export async function laporanBeliTidakCocok(ctx: ReportCtx): Promise<string[]> {
     sama(`retur beli per ${kelompok}`, t.Retur, retur.total["Nilai barang"]);
   }
   beda.push(...(await pesananTidakCocok("pembelian", ctx)));
+  beda.push(...(await iposTidakCocok("pembelian", ctx)));
   return beda;
 }
 
@@ -307,6 +308,7 @@ export async function laporanJualTidakCocok(ctx: ReportCtx): Promise<string[]> {
   });
   sama("komisi: beban di buku besar", komisi, new D(beban._sum.debit ?? 0).sub(beban._sum.credit ?? 0));
   beda.push(...(await pesananTidakCocok("penjualan", ctx)));
+  beda.push(...(await iposTidakCocok("penjualan", ctx)));
   return beda;
 }
 
@@ -392,6 +394,7 @@ export async function tagihanTidakCocok(ctx: ReportCtx): Promise<string[]> {
     }
     for (const b of baris) sama(`buku bantu: ${b[pihak]}`, akhir.get(b[pihak]!) ?? new D(0), new D(b["Saldo akhir"]!));
   }
+  beda.push(...(await iposTidakCocok("hutang", ctx)));
   return beda;
 }
 
@@ -452,6 +455,7 @@ export async function stokTidakCocok(ctx: ReportCtx): Promise<string[]> {
   for (const keadaan of ["IN_STOCK", "TRANSIT"])
     ada += (await lapor("persediaan", "serial", { ...ctx, values: { ...ctx.values, keadaan } })).n;
   if (!serial.eq(ada)) beda.push(`laporan nomor seri: ${ada} di stok, menurut mutasi ${serial}`);
+  beda.push(...(await iposTidakCocok("persediaan", ctx)));
   return beda;
 }
 
@@ -608,6 +612,7 @@ export async function labaNeracaTidakCocok(ctx: ReportCtx, db: Db = prisma): Pro
   const laba = lajur.baris.at(-1);
   if (laba)
     sama("neraca lajur: laba bersih", new D(laba["Laba rugi debit"]!).sub(laba["Laba rugi kredit"]!), labaSemua);
+  beda.push(...(await iposTidakCocok("akuntansi", ctx, db)));
   return beda;
 }
 
@@ -656,6 +661,128 @@ export async function pesananTidakCocok(kelompok: "pembelian" | "penjualan", ctx
     beda.push(`laporan pesanan: sisa DP ${r.total["Sisa DP"]}, akun ${saldo}`);
   const rinci = await lapor(kelompok, `pesanan-rincian`, ctx);
   if (!rinci.total["Nilai sisa"].eq(r.total["Nilai sisa"])) beda.push("laporan pesanan: nilai sisa rincian != rekap");
+  return beda;
+}
+
+/** Kolom laporan susunan iPOS yang jumlahnya harus sama dengan kolom laporan lama: [laporan, kolom, laporan lama, kolom lama]. */
+const PASANGAN: Record<string, [string, string, string, string][]> = {
+  pembelian: [
+    ["pembelian-rekap", "Total Akhir", "pembelian", "Total"],
+    ["pembelian-rekap", "Bayar Tunai", "pembelian", "Dibayar"],
+    ["pembelian-rekap", "Bayar Kredit", "pembelian", "Hutang"],
+    ["pembelian-harian", "Total Transaksi", "pembelian", "Total"],
+    ["pembelian-detail", "Total", "pembelian-rekap", "Sub Total"],
+    ["item", "Total Harga", "pembelian-rekap", "Sub Total"],
+    ["item-per-jenis", "Total Harga", "item", "Total Harga"],
+    ["item-per-supplier", "Total Harga", "item", "Total Harga"],
+    ["retur-rekap", "Total Akhir", "retur", "Total"],
+    ["retur-rekap", "Potong Kredit", "retur", "Potong hutang"],
+    ["retur-detail", "Total", "retur-rekap", "Sub Total"],
+  ],
+  penjualan: [
+    ["penjualan-rekap", "Total Akhir", "penjualan", "Total"],
+    ["penjualan-rekap", "Bayar Kredit", "penjualan", "Piutang"],
+    ["penjualan-harian", "Jml Bayar Kredit", "penjualan", "Piutang"],
+    ["jual-pelanggan-detail", "Total Transaksi", "penjualan", "Total"],
+    ["jual-pelanggan-rekap", "Total Transaksi", "penjualan", "Total"],
+    ["jual-wilayah-rekap", "Total Transaksi", "penjualan", "Total"],
+    ["jual-sub-wilayah-detail", "Total Transaksi", "penjualan", "Total"],
+    ["jual-sales-detail", "Total Transaksi", "jual-sales-rekap", "Total Transaksi"],
+    ["jual-sales-pelanggan", "Total Transaksi", "jual-sales-rekap", "Total Transaksi"],
+    ["penjualan-detail", "Total", "penjualan-rekap", "Sub Total"],
+    ["item", "Total Harga", "penjualan-rekap", "Sub Total"],
+    ["item-per-hari", "Total Harga", "item", "Total Harga"],
+    ["item-per-pelanggan", "Total Harga", "item", "Total Harga"],
+    ["item-per-supplier-global", "Total Harga", "item", "Total Harga"],
+    ["item-per-sales-supplier", "Total Harga", "item-per-sales", "Total Harga"],
+    ["retur-rekap", "Total Akhir", "retur", "Total"],
+    ["retur-rekap", "Bayar Tunai", "retur", "Uang kembali"],
+    ["retur-item", "Total Harga", "retur-rekap", "Sub Total"],
+    ["komisi-sales-rekap", "Komisi", "komisi", "Komisi bersih"],
+    ["komisi-sales-detail", "Komisi", "komisi", "Komisi bersih"],
+    ["kartu-rekap", "Jumlah", "pembayaran-kartu", "Bersih"],
+    ["kartu-detail", "Jumlah", "pembayaran-kartu", "Bersih"],
+  ],
+  hutang: [
+    ["hutang-daftar", "Sisa Kredit", "hutang-beredar", "Sisa hutang"],
+    ["hutang-umur-rekap", "Nilai Kredit", "hutang-beredar", "Sisa hutang"],
+    ["hutang-mutasi-saldo", "Akhir", "hutang-mutasi", "Saldo akhir"],
+    ["hutang-buku-bantu", "Kredit", "hutang-buku", "Bertambah"],
+    ["hutang-buku-bantu", "Debet", "hutang-buku", "Berkurang"],
+    ["hutang-bayar", "Jumlah Bayar", "hutang-pembayaran", "Uang"],
+    ["hutang-bayar", "Potongan", "hutang-pembayaran", "Potongan"],
+    ["piutang-daftar", "Sisa Kredit", "piutang-beredar", "Sisa piutang"],
+    ["piutang-umur-rekap", "Nilai Kredit", "piutang-beredar", "Sisa piutang"],
+    ["piutang-sales", "Sisa Kredit", "piutang-beredar", "Sisa piutang"],
+    ["piutang-wilayah", "Sisa Kredit", "piutang-beredar", "Sisa piutang"],
+    ["piutang-sub-wilayah-pelanggan", "Sisa Kredit", "piutang-beredar", "Sisa piutang"],
+    ["piutang-wilayah-transaksi", "Sisa Kredit", "piutang-beredar", "Sisa piutang"],
+    ["piutang-mutasi-saldo", "Akhir", "piutang-mutasi", "Saldo akhir"],
+    ["piutang-buku-bantu", "Debet", "piutang-buku", "Bertambah"],
+    ["piutang-bayar", "Jumlah Bayar", "piutang-pembayaran", "Uang"],
+  ],
+  persediaan: [
+    ["opname-harga-pokok", "Harga Pokok", "item-opname", "Nilai selisih"],
+    ["opname-harian", "Harga Pokok", "item-opname", "Nilai selisih"],
+    ["mutasi-item", "Nilai Akhir", "mutasi-stok", "Nilai akhir"],
+    ["mutasi-konversi", "Nilai", "mutasi-stok", "Nilai akhir"],
+  ],
+  akuntansi: [
+    ["daftar-jurnal", "Debet", "jurnal", "Debit"],
+    ["buku-besar-akun", "Debet", "buku-besar", "Debit"],
+    ["buku-besar-akun", "Kredit", "buku-besar", "Kredit"],
+    ["neraca-saldo-akhir", "Debet", "neraca-saldo", "Akhir debit"],
+    ["kas-masuk-rinci", "Jumlah", "kas-masuk", "Jumlah"],
+    ["kas-keluar-rinci", "Jumlah", "kas-keluar", "Jumlah"],
+    ["kas-transfer-rinci", "Jumlah", "kas-transfer", "Jumlah"],
+  ],
+};
+/** Laporan susunan iPOS dibandingkan dengan laporan lama, yang sudah dicocokkan dengan buku besar; juga jumlah tiap kelompoknya. */
+export async function iposTidakCocok(bagian: string, ctx: ReportCtx, db: Db = prisma): Promise<string[]> {
+  const kelompok = bagian === "hutang" ? "hutang-piutang" : bagian;
+  const simpan = new Map<string, Awaited<ReturnType<typeof lapor>>>();
+  const ambil = async (slug: string) => {
+    if (!simpan.has(slug)) simpan.set(slug, await lapor(kelompok, slug, ctx, db));
+    return simpan.get(slug)!;
+  };
+  const beda: string[] = [];
+  const nol = new D(0);
+  for (const [slug, kolom, lama, kolomLama] of PASANGAN[bagian]) {
+    const [a, b] = [(await ambil(slug)).total, (await ambil(lama)).total];
+    if (!(a[kolom] ?? nol).equals(b[kolomLama] ?? nol) || kolom in a !== kolomLama in b)
+      beda.push(`${slug} ${kolom} ${a[kolom]} <> ${lama} ${kolomLama} ${b[kolomLama]}`);
+  }
+  // jumlah kelompok terluar yang dihitung database = total laporan
+  for (const [slug, x] of simpan) {
+    const kaki = x.rows.flatMap((r, i) => (r.made && r.tone === "total" && r.level === 0 ? [x.baris[i]] : []));
+    if (!kaki.length) continue;
+    for (const [kolom, total] of Object.entries(x.total)) {
+      const isi = kaki.map((k) => k[kolom]).filter((v): v is string => typeof v === "string" && v !== "");
+      if (isi.length && !isi.reduce((s, v) => s.add(v), nol).equals(total))
+        beda.push(`${slug}: jumlah kelompok ${kolom} <> ${total}`);
+    }
+  }
+  if (bagian === "akuntansi") {
+    const nilai = async (slug: string, nama: string) =>
+      new D((await ambil(slug)).baris.find((r) => r.Perkiraan === nama)?.Jumlah ?? 0);
+    for (const [slug, nama, lama, namaLama] of [
+      ["neraca-akun", "TOTAL Aktiva", "neraca", "Jumlah aktiva"],
+      ["neraca-akun", "TOTAL Kewajiban dan Modal", "neraca", "Jumlah kewajiban dan modal"],
+      ["laba-rugi-bulan", "LABA (RUGI) KOTOR", "laba-rugi", "Laba (rugi) kotor"],
+      ["laba-rugi-bulan", "LABA (RUGI) BERSIH", "laba-rugi", "Laba (rugi) bersih"],
+    ]) {
+      const [a, b] = [await nilai(slug, nama), await nilai(lama, namaLama)];
+      if (!a.equals(b)) beda.push(`${nama} ${a} <> ${namaLama} ${b}`);
+    }
+    const [jual, nota] = [
+      (await ambil("laba-kotor-jual")).total,
+      (await lapor("penjualan", "laba-nota", ctx, db)).total,
+    ];
+    const laba = nota["Laba kotor"].add(jual["Biaya Msk Total (+)"]).sub(jual["Biaya Lain"]);
+    if (!jual["Laba Jual"].equals(laba)) beda.push(`Laba Jual ${jual["Laba Jual"]} <> ${laba}`);
+    const rinci = (await ambil("analisa-laba-jual")).total;
+    if (!rinci.Laba.equals(nota["Laba kotor"])) beda.push(`analisa laba ${rinci.Laba} <> ${nota["Laba kotor"]}`);
+  }
   return beda;
 }
 

@@ -12,6 +12,7 @@ import {
   warehouseFilter,
 } from "./documents";
 import { brandFilter, categoryFilter } from "./master";
+import { idsWhere } from "./parts";
 import { sqlReport, type SqlColumn } from "./sql-report";
 import type { Filter, ReportCtx, ReportDef } from "./types";
 
@@ -64,7 +65,7 @@ export function saleLines({ values: v, ...ctx }: ReportCtx) {
       LEFT JOIN "Customer" p ON p."id" = d."customerId"
     WHERE TRUE ${contains(v.pihak ?? "", sql`p."code"`, sql`p."name"`)} ${contains(v.barang ?? "", sql`i."code"`, sql`i."name"`)}
       ${contains(v.nomor ?? "", sql`d."number"`)} ${regionWhere(v.wilayah)}
-      ${n(sql`i."categoryId"`, v.jenis)} ${n(sql`i."brandId"`, v.merek)} ${n(sql`d."warehouseId"`, v.gudang)}
+      ${idsWhere(sql`i."categoryId"`, v.jenis)} ${n(sql`i."brandId"`, v.merek)} ${n(sql`d."warehouseId"`, v.gudang)}
       ${v.supplier === NO_SUPPLIER ? sql`AND i."supplierId" IS NULL` : n(sql`i."supplierId"`, v.supplier)}
       ${v.macam ? sql`AND COALESCE(s."type", d."type") = ${v.macam}::"DocType"` : none}
       ${n(sql`COALESCE(s."userId", d."userId")`, v.pembuat)}

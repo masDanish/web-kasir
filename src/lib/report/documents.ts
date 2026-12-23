@@ -231,7 +231,7 @@ export function returnReport(side: Side, t: Texts, more: { points?: boolean; fil
 // ---------- RINCIAN PER BARANG ----------
 
 /** Sama dengan diskonBaris di lib/core/format.ts: "10+5" atau "Rp2.000/satuan". */
-const LINE_DISCOUNT = sql`CASE WHEN l."discountPerUnit" IS NULL THEN l."discount" ELSE 'Rp' || regexp_replace(
+export const LINE_DISCOUNT = sql`CASE WHEN l."discountPerUnit" IS NULL THEN l."discount" ELSE 'Rp' || regexp_replace(
   translate(to_char(l."discountPerUnit", 'FM9,999,999,999,999,990.00'), ',.', '.,'), ',00$|(?<=,[0-9])0$', '') || '/satuan' END`;
 
 /** Satu baris per barang pada faktur atau retur. */
@@ -273,7 +273,7 @@ export function lineReport(side: Side, types: DocType[], t: Texts, more: { time?
 
 // ---------- PESANAN ----------
 
-const stateFilter = (side: Side): Filter => ({
+export const stateFilter = (side: Side): Filter => ({
   type: "select",
   name: "status",
   label: "Status",
@@ -287,7 +287,7 @@ const stateFilter = (side: Side): Filter => ({
   ],
 });
 /** Sama dengan orderState di lib/purchase/orders.ts, dihitung di database. f = ringkasan baris pesanan. */
-const STATE = sql`CASE WHEN d."status" = 'VOID' THEN 'VOID' WHEN f."full" THEN 'DONE' WHEN d."closedAt" IS NOT NULL THEN 'CLOSED' WHEN f."some" THEN 'PARTIAL' ELSE 'WAITING' END`;
+export const STATE = sql`CASE WHEN d."status" = 'VOID' THEN 'VOID' WHEN f."full" THEN 'DONE' WHEN d."closedAt" IS NOT NULL THEN 'CLOSED' WHEN f."some" THEN 'PARTIAL' ELSE 'WAITING' END`;
 const stateLabel = (side: Side) =>
   sql`CASE x."state" ${Prisma.join(
     (stateFilter(side) as { options: { value: string; label: string }[] }).options.map(
@@ -295,13 +295,13 @@ const stateLabel = (side: Side) =>
     ),
     " ",
   )} END`;
-const orderFrom = (side: Side, ctx: ReportCtx) => sql`
+export const orderFrom = (side: Side, ctx: ReportCtx) => sql`
   FROM ${branchTable(ctx)} JOIN "Document" d ON d."branchId" = b."id" AND d."type" = ${side.order}::"DocType" AND d."status" <> 'DRAFT'
     AND d."date" >= b."from" AND d."date" < b."until"
   JOIN LATERAL (SELECT bool_and(l."fulfilledQty" >= l."qty") AS "full", bool_or(l."fulfilledQty" > 0) AS "some",
       COALESCE(SUM(ROUND(l."netTotal" * l."fulfilledQty" / l."qty", 2)), 0) AS "done"
     FROM "DocumentLine" l WHERE l."documentId" = d."id") f ON TRUE ${partyJoin(side)}`;
-const stateWhere = (v: string) => (v ? sql`x."state" = ${v}` : sql`x."state" <> 'VOID'`);
+export const stateWhere = (v: string) => (v ? sql`x."state" = ${v}` : sql`x."state" <> 'VOID'`);
 const NOTE_ORDER = (side: Side) =>
   `Pesanan menurut tanggal pesannya, dengan jumlah ${side.moved}, DP, dan status keadaan sekarang. Pesanan belum mempengaruhi stok dan buku besar, jadi yang dibatalkan tidak ikut dihitung.`;
 

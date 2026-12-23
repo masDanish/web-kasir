@@ -2,7 +2,7 @@
 // Yang dihitung hanya kejadian sampai akhir hari itu, jadi jumlahnya sama dengan saldo akun hutang atau piutang di hari yang sama.
 import { Prisma } from "../../generated/prisma/client";
 import { METHOD_LABEL } from "../pos/shift";
-import { branchTable, localText } from "./context";
+import { between, branchTable, localText } from "./context";
 import {
   BUY,
   contains,
@@ -28,14 +28,19 @@ const none = Prisma.empty;
 type Sql = Prisma.Sql;
 
 /** Kedua sisi memakai rumus yang sama; isinya sama dengan payableFrom di lib/purchase/purchase-invoice.ts. */
-type Debt = { side: Side; slug: "hutang" | "piutang"; types: string[]; settle: { path: string; permission: string } };
-const PAYABLE: Debt = {
+export type Debt = {
+  side: Side;
+  slug: "hutang" | "piutang";
+  types: string[];
+  settle: { path: string; permission: string };
+};
+export const PAYABLE: Debt = {
   side: BUY,
   slug: "hutang",
   types: ["PURCHASE", "OPENING_PAYABLE"],
   settle: { path: "/pembelian/pembayaran", permission: "bayarhutang.view" },
 };
-const RECEIVABLE: Debt = {
+export const RECEIVABLE: Debt = {
   side: SELL,
   slug: "piutang",
   types: ["SALE", "OPENING_RECEIVABLE"],
@@ -46,7 +51,9 @@ const RECEIVABLE: Debt = {
  * Pihak: bila isiannya persis sebuah kode, hanya pihak itu (dipakai tautan antarlaporan, supaya "S1" tidak ikut membawa "S10").
  * Selain itu dicari di kode dan nama.
  */
-const partyWhere = (s: Side, v: string): Sql =>
+const partyWhere = (s: Side, v: string, all: Record<string, string> = {}): Sql =>
+  sql`${between(all, s === BUY ? "supp" : "pel", sql`p."code"`)} ${partyText(s, v)}`;
+const partyText = (s: Side, v: string): Sql =>
   v
     ? sql`${contains(v, sql`p."code"`, sql`p."name"`)}
         AND (p."code" = ${v} OR NOT EXISTS (SELECT 1 FROM ${s.partySql.table} q WHERE q."code" = ${v}))`
@@ -56,6 +63,11 @@ const partyWhere = (s: Side, v: string): Sql =>
 const FIRST_SALES = sql`(SELECT ds."salespersonId" FROM "DocumentSales" ds WHERE ds."documentId" = d."id" ORDER BY ds."position" LIMIT 1)`;
 const salesWhere = (v: string | undefined) =>
   v === NONE ? sql`AND ${FIRST_SALES} IS NULL` : v ? sql`AND ${FIRST_SALES} = ${Number(v)}` : none;
+/** Rentang kode Sales 1. */
+const firstSalesRange = (v: Record<string, string>) =>
+  v.sales1_1 || v.sales1_2
+    ? sql`AND EXISTS (SELECT 1 FROM "Salesperson" sp WHERE sp."id" = ${FIRST_SALES} ${between(v, "sales1_", sql`sp."code"`)})`
+    : none;
 const firstSalesFilter: Filter = {
   type: "select",
   name: "sales",
@@ -71,7 +83,7 @@ const firstSalesFilter: Filter = {
 };
 
 /** Tagihan yang belum lunas (atau menurut `only`) pada akhir hari ctx.to menurut zona waktu cabangnya. */
-function openBillsAt(d: Debt, ctx: ReportCtx, only: Sql = sql`x."left" <> 0`): Sql {
+export function openBillsAt(d: Debt, ctx: ReportCtx, only: Sql = sql`x."left" <> 0`): Sql {
   const { values: v } = ctx;
   const s = d.side;
   const local = (c: Sql) => sql`(${c} AT TIME ZONE 'UTC' AT TIME ZONE b."tz")::date`;
@@ -79,7 +91,7 @@ function openBillsAt(d: Debt, ctx: ReportCtx, only: Sql = sql`x."left" <> 0`): S
     SELECT x.*, x."total" - x."left" AS "settled", GREATEST(x."days", 0) AS "late" FROM (
       SELECT d."id"::text AS "id", d."id" AS "docId", d."branchId", d."type", 1 AS "sign", d."date" AS "at", d."dueDate" AS "due", b."name" AS "branch",
         d."number", d."externalNo", ${localText(sql`d."date"`)} AS "day", ${localText(sql`d."dueDate"`)} AS "dueDay",
-        p."id" AS "partyId", p."code", p."name" AS "party", ${s === SELL ? sql`p."regionId", ${FIRST_SALES}` : sql`NULL::int AS "regionId", NULL::int`} AS "salesId", d."date" >= b."from" AS "now", d."total", ${ctx.to}::date - ${local(sql`d."dueDate"`)} AS "days",
+        d."total" - ${docMoney(s.forward)} - ${DEPOSIT} AS "credit", p."id" AS "partyId", p."code", p."name" AS "party", ${s === SELL ? sql`p."regionId", ${FIRST_SALES}` : sql`NULL::int AS "regionId", NULL::int`} AS "salesId", d."date" >= b."from" AS "now", d."total", ${ctx.to}::date - ${local(sql`d."dueDate"`)} AS "days",
         d."total"
           - COALESCE((SELECT SUM(CASE WHEN y."direction" = ${s.forward}::"PayDirection" THEN a."amount" + a."discount" ELSE -a."amount" - a."discount" END)
               FROM "PaymentAllocation" a JOIN "Payment" y ON y."id" = a."paymentId" WHERE a."documentId" = d."id" AND ${PAID_AT} < b."until"), 0)
@@ -90,8 +102,8 @@ function openBillsAt(d: Debt, ctx: ReportCtx, only: Sql = sql`x."left" <> 0`): S
       FROM ${branchTable(ctx)} JOIN "Document" d ON d."branchId" = b."id" JOIN ${s.partySql.table} p ON p."id" = ${s.partySql.id}
       WHERE d."type" = ANY(${d.types}::"DocType"[]) AND d."status" <> 'DRAFT' AND d."date" < b."until"
         AND (d."voidedAt" IS NULL OR d."voidedAt" >= b."until")
-        ${contains(v.nomor ?? "", sql`d."number"`, sql`d."externalNo"`)} ${partyWhere(s, v.pihak)}
-        ${s === SELL ? sql`${regionWhere(v.wilayah)} ${salesWhere(v.sales)}` : none}
+        ${contains(v.nomor ?? "", sql`d."number"`, sql`d."externalNo"`)} ${between(v, "no", sql`d."number"`)} ${partyWhere(s, v.pihak, v)}
+        ${s === SELL ? sql`${regionWhere(v.wilayah)} ${salesWhere(v.sales)} ${firstSalesRange(v)}` : none}
     ) x WHERE ${only}
       ${v.tempo === "lewat" ? sql`AND x."days" > 0` : v.tempo === "belum" ? sql`AND COALESCE(x."days", 0) <= 0` : none}`;
 }
@@ -103,13 +115,13 @@ function openBillsAt(d: Debt, ctx: ReportCtx, only: Sql = sql`x."left" <> 0`): S
  * "bill" faktur baru, "paid" uang, "cut" potongan, "back" retur; pembatalan bertanda minus. "now" = terjadi di dalam periode.
  * Faktur hanya dihitung sebesar bagian yang dihutang (tanpa yang langsung dibayar atau dipotong DP), sama dengan jurnalnya.
  */
-function debtEvents(d: Debt, ctx: ReportCtx): Sql {
+export function debtEvents(d: Debt, ctx: ReportCtx): Sql {
   const s = d.side;
   const twice = (doc: Sql) =>
     sql`CROSS JOIN LATERAL (VALUES (1, ${doc}."date"), (-1, ${doc}."voidedAt")) AS e("sign", "at")`;
   const from = (doc: Sql) => sql`
     JOIN ${s.partySql.table} p ON p."id" = ${s.partySql.id}
-    WHERE d."type" = ANY(${d.types}::"DocType"[]) AND ${doc}."status" <> 'DRAFT' AND e."at" < b."until" ${partyWhere(s, ctx.values.pihak)}`;
+    WHERE d."type" = ANY(${d.types}::"DocType"[]) AND ${doc}."status" <> 'DRAFT' AND e."at" < b."until" ${partyWhere(s, ctx.values.pihak, ctx.values)}`;
   const common = sql`p."id" AS "partyId", p."code", p."name" AS "party", b."name" AS "branch", d."branchId", e."at", e."at" >= b."from" AS "now",
     ${localText(sql`e."at"`)} AS "day", d."id" AS "billId", COALESCE(d."externalNo", d."number") AS "bill_no", e."sign"`;
   return sql`
@@ -134,7 +146,25 @@ function debtEvents(d: Debt, ctx: ReportCtx): Sql {
         AND NOT starts_with(y."number", d."number" || '-')
     ) x WHERE x."bill" <> 0 OR x."paid" <> 0 OR x."cut" <> 0 OR x."back" <> 0`;
 }
-const CHANGE = sql`(x."bill" - x."paid" - x."cut" - x."back")`;
+export const CHANGE = sql`(x."bill" - x."paid" - x."cut" - x."back")`;
+
+/** Buku bantu: satu baris saldo awal per pihak ("sign" kosong), lalu tiap kejadian dengan saldo berjalan. */
+export const debtBook = (d: Debt, ctx: ReportCtx) => sql`
+        WITH x AS MATERIALIZED (${debtEvents(d, ctx)}),
+        o AS (
+          SELECT x."partyId", x."party", x."code", COALESCE(SUM(${CHANGE}) FILTER (WHERE NOT x."now"), 0) AS "opening"
+          FROM x GROUP BY x."partyId", x."party", x."code" HAVING bool_or(x."now") OR SUM(${CHANGE}) <> 0
+        )
+        SELECT 'O' || o."partyId" AS "id", o."partyId", 0 AS "seq", 'Saldo awal' AS "number", NULL::text AS "day", NULL::text AS "branch", o."party",
+          NULL::text AS "kind", NULL::text AS "bill_no", NULL::numeric AS "plus", NULL::numeric AS "minus", o."opening", o."opening" AS "balance",
+          o."code", NULL::text AS "note", NULL::int AS "docId", NULL::int AS "branchId", NULL::text AS "type", NULL::int AS "sign", NULL::int AS "settlementId"
+        FROM o
+        UNION ALL
+        SELECT x."id", x."partyId", ROW_NUMBER() OVER w, x."number", x."day", x."branch", x."party", x."kind", x."bill_no",
+          GREATEST(${CHANGE}, 0), GREATEST(-${CHANGE}, 0), NULL, o."opening" + SUM(${CHANGE}) OVER w,
+          x."code", x."note", x."docId", x."branchId", x."type"::text, x."sign", x."settlementId"
+        FROM x JOIN o ON o."partyId" = x."partyId" WHERE x."now"
+        WINDOW w AS (PARTITION BY x."partyId" ORDER BY x."at", x."billId", x."ord", x."sign" DESC, x."id" ROWS UNBOUNDED PRECEDING)`;
 
 /** Alamat laporan lain untuk satu pihak, dengan cabang dan tanggal yang sama. */
 function partyLink(slug: string, ctx: ReportCtx, code: unknown, period: boolean) {
@@ -147,7 +177,7 @@ function partyLink(slug: string, ctx: ReportCtx, code: unknown, period: boolean)
   return `/laporan/hutang-piutang/${slug}?${q}`;
 }
 /** Rincian pelunasan, hanya untuk cabang aktif. */
-const settleRow = (d: Debt, r: Record<string, string | number | null>, ctx: ReportCtx): Partial<Row> => ({
+export const settleRow = (d: Debt, r: Record<string, string | number | null>, ctx: ReportCtx): Partial<Row> => ({
   href:
     Number(r.branchId) === ctx.active.id && ctx.can(d.settle.permission)
       ? `${d.settle.path}/${r.settlementId}`
@@ -171,12 +201,12 @@ const money = (field: string, header: string): SqlColumn => ({
   kind: "money",
   sum: true,
 });
-const note = (d: Debt) =>
+export const debtNote = (d: Debt) =>
   `Posisi pada akhir hari yang dipilih: pembayaran, potongan, retur, dan pembatalan sesudah tanggal itu belum dihitung. DP yang belum dipakai di faktur tidak mengurangi ${d.slug}. BG dan cek yang belum cair masih dihitung sebagai ${d.slug}. Jurnal manual ke akun ${d.slug} tidak termasuk.`;
 
-const noteEvents = (d: Debt) =>
+export const noteEvents = (d: Debt) =>
   `Faktur dihitung sebesar bagian yang dihutang saat diposting, tanpa yang langsung dibayar atau dipotong DP. Pembatalan mengurangi kolomnya di tanggal batal. BG dan cek dihitung pada tanggal cairnya. Jurnal manual ke akun ${d.slug} tidak termasuk.`;
-const payFilter = (d: Debt): Filter => ({
+export const payFilter = (d: Debt): Filter => ({
   type: "select",
   name: "cara",
   label: "Cara bayar",
@@ -223,7 +253,7 @@ function receivableBy(group: "sales" | "wilayah"): ReportDef {
       money("over", "Lewat jatuh tempo"),
       money("left", "Total piutang"),
     ],
-    note: `${note(d)} ${sales ? "Faktur dengan beberapa sales dihitung untuk sales pertamanya." : "Wilayah menurut data pelanggan saat ini."} Klik namanya untuk melihat fakturnya.`,
+    note: `${debtNote(d)} ${sales ? "Faktur dengan beberapa sales dihitung untuk sales pertamanya." : "Wilayah menurut data pelanggan saat ini."} Klik namanya untuk melihat fakturnya.`,
     extra: ["key"],
     order: sql`t."key" IS NULL, t."name", t."sub" NULLS FIRST, t."id"`,
     row: (r, ctx) => ({
@@ -275,7 +305,7 @@ function reports(d: Debt): ReportDef[] {
         money("left", `Sisa ${d.slug}`),
         { field: "externalNo", header: "Faktur lama" },
       ],
-      note: `${note(d)} Sudah lunas mencakup uang, potongan, DP terpakai, dan retur.`,
+      note: `${debtNote(d)} Sudah lunas mencakup uang, potongan, DP terpakai, dan retur.`,
       extra: EXTRA,
       order: sql`t."due" NULLS LAST, t."docId"`,
       row: docRow(s),
@@ -296,7 +326,7 @@ function reports(d: Debt): ReportDef[] {
         ...AGES.map(([field, header]) => money(field, header)),
         money("left", `Total ${d.slug}`),
       ],
-      note: `${note(d)} Umur dihitung dari tanggal jatuh tempo. Klik nama ${s.party.toLowerCase()} untuk melihat fakturnya.`,
+      note: `${debtNote(d)} Umur dihitung dari tanggal jatuh tempo. Klik nama ${s.party.toLowerCase()} untuk melihat fakturnya.`,
       order: sql`t."party", t."id"`,
       row: (r, ctx) => ({ href: partyLink(`${d.slug}-beredar`, ctx, r.code, false) }),
       query: (ctx) => sql`
@@ -412,22 +442,7 @@ function reports(d: Debt): ReportDef[] {
       extra: [...EXTRA, "settlementId"],
       order: sql`t."party", t."partyId", t."seq"`,
       row: (r, ctx) => (r.sign === null ? { tone: "head" } : r.settlementId ? settleRow(d, r, ctx) : docRow(s)(r, ctx)),
-      query: (ctx) => sql`
-        WITH x AS MATERIALIZED (${debtEvents(d, ctx)}),
-        o AS (
-          SELECT x."partyId", x."party", COALESCE(SUM(${CHANGE}) FILTER (WHERE NOT x."now"), 0) AS "opening"
-          FROM x GROUP BY x."partyId", x."party" HAVING bool_or(x."now") OR SUM(${CHANGE}) <> 0
-        )
-        SELECT 'O' || o."partyId" AS "id", o."partyId", 0 AS "seq", 'Saldo awal' AS "number", NULL::text AS "day", NULL::text AS "branch", o."party",
-          NULL::text AS "kind", NULL::text AS "bill_no", NULL::numeric AS "plus", NULL::numeric AS "minus", o."opening", o."opening" AS "balance",
-          NULL::text AS "note", NULL::int AS "docId", NULL::int AS "branchId", NULL::text AS "type", NULL::int AS "sign", NULL::int AS "settlementId"
-        FROM o
-        UNION ALL
-        SELECT x."id", x."partyId", ROW_NUMBER() OVER w, x."number", x."day", x."branch", x."party", x."kind", x."bill_no",
-          GREATEST(${CHANGE}, 0), GREATEST(-${CHANGE}, 0), NULL, o."opening" + SUM(${CHANGE}) OVER w,
-          x."note", x."docId", x."branchId", x."type"::text, x."sign", x."settlementId"
-        FROM x JOIN o ON o."partyId" = x."partyId" WHERE x."now"
-        WINDOW w AS (PARTITION BY x."partyId" ORDER BY x."at", x."billId", x."ord", x."sign" DESC, x."id" ROWS UNBOUNDED PRECEDING)`,
+      query: (ctx) => debtBook(d, ctx),
     }),
     sqlReport({
       slug: `${d.slug}-pembayaran`,

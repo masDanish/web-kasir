@@ -12,7 +12,7 @@ type Options = Option[] | ((db: Db, branches: Pick<ReportBranch, "id">[]) => Pro
 /** range = "dari s/d" seperti di iPOS, isinya di values `<name>1` dan `<name>2`; multi = boleh beberapa, dipisah koma; check = "1" bila dicentang. */
 export type Filter =
   | { type: "text"; name: string; label: string; placeholder?: string }
-  | { type: "range"; name: string; label: string; suggest?: (db: Db) => Promise<Option[]> }
+  | { type: "range"; name: string; label: string; input?: "date"; suggest?: (db: Db) => Promise<Option[]> }
   | { type: "multi"; name: string; label: string; all: string; options: Options }
   | { type: "check"; name: string; label: string }
   | {

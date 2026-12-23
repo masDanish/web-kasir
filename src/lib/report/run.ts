@@ -58,7 +58,7 @@ export function runReport(
       return {
         ...read,
         columns: pick(def.columns),
-        summary: { n: summary.n, totals: summary.totals && pick(summary.totals) },
+        summary: { n: summary.n, totals: summary.totals && pick(summary.totals), grand: summary.grand },
         rows: rows.map((r) => ({ ...r, cells: pick(r.cells) })),
         chart,
         current,

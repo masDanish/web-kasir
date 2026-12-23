@@ -22,7 +22,7 @@ const BRANCH: SqlColumn = { field: "branch", header: "Cabang", multi: true };
 const NOTE: SqlColumn = { field: "note", header: "Keterangan" };
 const typeLabel = (v: string) => ACCOUNT_TYPE_LABEL[v as AccountType];
 
-const accounts = sqlReport({
+export const accountList = sqlReport({
   slug: "perkiraan",
   title: "Daftar Perkiraan",
   description: "Semua akun beserta tipe dan induknya.",
@@ -69,7 +69,7 @@ const accounts = sqlReport({
       ${v.status ? sql`AND a."active" = ${v.status === "aktif"}` : none}`,
 });
 
-const cashFilter: Filter = {
+export const cashFilter: Filter = {
   type: "select",
   name: "kas",
   label: "Kas/bank",
@@ -187,7 +187,7 @@ const journal = sqlReport({
 });
 
 /** Seharusnya selalu kosong, karena postJournal menolak jurnal yang tidak seimbang. Gunanya membuktikan data tidak diubah di luar aplikasi. */
-const unbalanced = sqlReport({
+export const unbalancedJournals = sqlReport({
   slug: "jurnal-tidak-seimbang",
   title: "Analisa Jurnal Tidak Seimbang",
   description: "Jurnal yang jumlah debit dan kreditnya berbeda. Seharusnya selalu kosong.",
@@ -221,8 +221,8 @@ const unbalanced = sqlReport({
 });
 
 export const BOOK_REPORTS: ReportDef[] = [
-  unbalanced,
-  accounts,
+  unbalancedJournals,
+  accountList,
   cash({
     type: "IN",
     slug: "kas-masuk",

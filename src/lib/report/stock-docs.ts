@@ -19,7 +19,7 @@ const PAGES: Partial<Record<StockDocType, { path: string; permission: string }>>
   TRANSFER: { path: "/persediaan/transfer", permission: "transfer.view" },
 };
 /** Halaman rincian hanya membuka dokumen cabang aktif; transfer juga terlihat oleh cabang tujuannya. */
-const row = (r: Record<string, string | number | null>, ctx: ReportCtx): Partial<Row> => {
+export const stockRow = (r: Record<string, string | number | null>, ctx: ReportCtx): Partial<Row> => {
   const page = PAGES[r.type as StockDocType];
   const mine = [r.branchId, r.toBranchId].some((id) => Number(id) === ctx.active.id);
   return {
@@ -27,21 +27,21 @@ const row = (r: Record<string, string | number | null>, ctx: ReportCtx): Partial
     tone: r.sign === "-1" ? "minus" : undefined,
   };
 };
-const EXTRA = ["docId", "branchId", "toBranchId", "type", "sign"];
-const ORDER = sql`t."at", t."docId", t."sign" DESC, t."lineId"`;
+export const STOCK_EXTRA = ["docId", "branchId", "toBranchId", "type", "sign"];
+export const STOCK_ORDER = sql`t."at", t."docId", t."sign" DESC, t."lineId"`;
 
 /** Berlaku di tanggal dokumen (1) dan dibatalkan di tanggal batal (-1). */
-const EVENTS = sql`CROSS JOIN LATERAL (VALUES (1, d."date"), (-1, d."voidedAt")) AS e("sign", "at")`;
+export const EVENTS = sql`CROSS JOIN LATERAL (VALUES (1, d."date"), (-1, d."voidedAt")) AS e("sign", "at")`;
 const LINES = sql`JOIN "StockDocumentLine" l ON l."stockDocumentId" = d."id" JOIN "Item" i ON i."id" = l."itemId"
   JOIN "ItemUnit" iu ON iu."id" = l."itemUnitId" JOIN "Unit" u ON u."id" = iu."unitId"`;
 /** Nilai barang baris itu saat diposting. Transfer bergerak dua kali (keluar dan masuk), jadi dibaca satu sisi saja. */
 const value = (side: Sql) => sql`
   CROSS JOIN LATERAL (SELECT COALESCE(SUM(ABS(m."value")), 0) AS "value" FROM "StockMovement" m
     WHERE m."refType" = d."type"::text AND m."refNo" = d."number" AND m."stockLineId" = l."id" AND ${side}) m`;
-const REMARK = sql`CASE WHEN e."sign" = -1 THEN 'Batal: ' || COALESCE(d."voidReason", '-') ELSE d."note" END AS "note"`;
+export const STOCK_REMARK = sql`CASE WHEN e."sign" = -1 THEN 'Batal: ' || COALESCE(d."voidReason", '-') ELSE d."note" END AS "note"`;
 const COLUMNS = sql`l."id" || ':' || e."sign" AS "id", l."id" AS "lineId", d."id" AS "docId", d."branchId", d."type", e."sign", e."at", b."name" AS "branch",
   d."number", ${localText(sql`e."at"`)} AS "day", i."code", i."name" AS "item", u."name" AS "unit", e."sign" * l."qty" AS "qty", e."sign" * m."value" AS "value",
-  ROUND(m."value" / NULLIF(l."qty", 0), 2) AS "cost", ${REMARK}`;
+  ROUND(m."value" / NULLIF(l."qty", 0), 2) AS "cost", ${STOCK_REMARK}`;
 const where = (v: Record<string, string>) => sql`
   ${contains(v.nomor, sql`d."number"`)} ${contains(v.barang, sql`i."code"`, sql`i."name"`)} ${v.jenis ? sql`AND i."categoryId" = ${Number(v.jenis)}` : none}`;
 
@@ -87,9 +87,9 @@ function inOrOut(p: {
       NOTE,
     ],
     note: `${NOTE_VOID} ${p.note}`,
-    extra: EXTRA,
-    order: ORDER,
-    row,
+    extra: STOCK_EXTRA,
+    order: STOCK_ORDER,
+    row: stockRow,
     query: ({ values: v, ...ctx }) => sql`
       SELECT ${COLUMNS}, NULL::int AS "toBranchId", w."name" AS "warehouse", CASE d."type" WHEN 'POINT_REDEEM' THEN 'Tukar poin' ELSE 'Item keluar' END AS "kind"
       FROM ${branchTable(ctx)} JOIN "StockDocument" d ON d."branchId" = b."id" ${EVENTS} JOIN "Warehouse" w ON w."id" = ${p.side} ${LINES} ${value(sql`TRUE`)}
@@ -156,16 +156,16 @@ const opname = sqlReport({
     NOTE,
   ],
   note: `${NOTE_VOID} Jumlah dalam satuan dasar. Stok catatan adalah stok saat barang itu dihitung. Nilai selisih sama dengan yang dijurnal: selisih kurang memakai biaya FIFO, selisih lebih memakai harga pokok.`,
-  extra: EXTRA,
-  order: ORDER,
-  row,
+  extra: STOCK_EXTRA,
+  order: STOCK_ORDER,
+  row: stockRow,
   query: ({ values: v, ...ctx }) => sql`
     SELECT * FROM (
       SELECT l."id" || ':' || e."sign" AS "id", l."id" AS "lineId", d."id" AS "docId", d."branchId", NULL::int AS "toBranchId", d."type", e."sign", e."at", b."name" AS "branch",
         d."number", ${localText(sql`e."at"`)} AS "day", w."name" AS "warehouse", i."code", i."name" AS "item",
         (SELECT n."name" FROM "ItemUnit" iu JOIN "Unit" n ON n."id" = iu."unitId" WHERE iu."itemId" = i."id" AND iu."conversion" = 1 ORDER BY iu."id" LIMIT 1) AS "unit",
         l."systemQty" AS "system", l."qty" * l."conversion" AS "real", e."sign" * (l."qty" * l."conversion" - COALESCE(l."systemQty", 0)) AS "diff",
-        e."sign" * COALESCE((SELECT SUM(m."value") FROM "StockMovement" m WHERE m."refType" = 'OPNAME' AND m."refNo" = d."number" AND m."stockLineId" = l."id"), 0) AS "value", ${REMARK}
+        e."sign" * COALESCE((SELECT SUM(m."value") FROM "StockMovement" m WHERE m."refType" = 'OPNAME' AND m."refNo" = d."number" AND m."stockLineId" = l."id"), 0) AS "value", ${STOCK_REMARK}
       FROM ${branchTable(ctx)} JOIN "StockDocument" d ON d."branchId" = b."id" ${EVENTS}
         JOIN "StockDocumentLine" l ON l."stockDocumentId" = d."id" JOIN "Item" i ON i."id" = l."itemId" LEFT JOIN "Warehouse" w ON w."id" = COALESCE(d."toWarehouseId", d."fromWarehouseId")
       WHERE d."type" = 'OPNAME' AND d."status" <> 'DRAFT' AND e."at" >= b."from" AND e."at" < b."until"
@@ -218,9 +218,9 @@ export const STOCK_DOC_REPORTS: ReportDef[] = [
       NOTE,
     ],
     note: `${NOTE_VOID} Memuat kiriman dari dan ke cabang yang dipilih, menurut tanggal kirimnya. Status adalah keadaan sekarang. Nilai memakai biaya barang saat dikirim.`,
-    extra: EXTRA,
-    order: ORDER,
-    row,
+    extra: STOCK_EXTRA,
+    order: STOCK_ORDER,
+    row: stockRow,
     query: ({ values: v, ...ctx }) => sql`
       SELECT x.*, CASE x."stateCode" ${Prisma.join(
         STATES.map((s) => sql`WHEN ${s.value} THEN ${s.label}::text`),

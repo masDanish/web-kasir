@@ -98,6 +98,7 @@ export function FilterField({ filter: f, values }: { filter: LoadedFilter; value
         label={f.label}
         names={[`${f.name}1`, `${f.name}2`]}
         values={[values[`${f.name}1`], values[`${f.name}2`]]}
+        type={f.input}
         options={f.choices}
       />
     );

@@ -169,7 +169,7 @@ const worksheet = sqlReport({
   description: "Neraca saldo, penyesuaian, laba rugi, dan neraca dalam satu tabel.",
   time: "period",
   branch: true,
-  filters: [],
+  filters: [{ type: "check", name: "ribuan", label: "Angka dibagi 1000" }],
   columns: [
     { field: "code", header: "Kode" },
     { field: "account", header: "Perkiraan" },
@@ -183,8 +183,9 @@ const worksheet = sqlReport({
   order: sql`t."ord", t."code", t."id"`,
   row: (r, ctx) => (r.ord === "2" ? { tone: "total" } : { href: ledgerLink(ctx, String(r.code)) }),
   query: (ctx) => {
+    const by = ctx.values.ribuan ? sql`/ 1000` : Prisma.empty;
     const pair = (v: Sql, f: string) =>
-      sql`GREATEST(${v}, 0) AS ${Prisma.raw(`"${f}D"`)}, GREATEST(-(${v}), 0) AS ${Prisma.raw(`"${f}K"`)}`;
+      sql`GREATEST(${v}, 0) ${by} AS ${Prisma.raw(`"${f}D"`)}, GREATEST(-(${v}), 0) ${by} AS ${Prisma.raw(`"${f}K"`)}`;
     const inProfit = sql`CASE WHEN z."isProfit" THEN z."net" ELSE 0 END`;
     const inSheet = sql`CASE WHEN z."isProfit" THEN 0 ELSE z."net" END`;
     return sql`

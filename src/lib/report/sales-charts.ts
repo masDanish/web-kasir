@@ -6,9 +6,10 @@ import { branchTable } from "./context";
 import { regionFilter, saleKindFilter } from "./documents";
 import { monthText } from "./format";
 import { categoryFilter } from "./master";
+import { idsWhere } from "./parts";
 import { saleLines } from "./sales-summary";
 import { sqlReport, type SqlColumn } from "./sql-report";
-import type { Filter, ReportCtx, ReportDef } from "./types";
+import type { Filter, Option, ReportCtx, ReportDef } from "./types";
 
 const sql = Prisma.sql;
 const none = Prisma.empty;
@@ -56,7 +57,19 @@ const bestItems = sqlReport({
   time: "period",
   branch: true,
   unit: "barang",
-  filters: [measureFilter, limitFilter, categoryFilter, saleKindFilter, returnFilter],
+  filters: [
+    measureFilter,
+    limitFilter,
+    {
+      ...(categoryFilter as { options: Option[] }),
+      type: "multi",
+      name: "jenis",
+      label: "Jenis item",
+      all: "semua jenis",
+    },
+    saleKindFilter,
+    returnFilter,
+  ],
   columns: [
     { field: "name", header: "Nama barang" },
     { field: "code", header: "Kode barang" },
@@ -104,7 +117,7 @@ const daily = sqlReport({
   slug: "grafik-harian",
   title: "Grafik Penjualan Harian",
   description: "Penjualan bersih tiap hari di dalam periode.",
-  time: "period",
+  time: "month",
   branch: true,
   unit: "hari",
   filters: [saleKindFilter, categoryFilter, regionFilter],
@@ -166,9 +179,16 @@ const visits = sqlReport({
   slug: "grafik-kedatangan",
   title: "Grafik Kedatangan Pelanggan",
   description: "Jumlah nota kasir menurut jam, hari, atau tanggal, untuk melihat waktu ramai.",
-  time: "period",
+  time: "month",
   branch: true,
   filters: [
+    {
+      type: "select",
+      name: "tgl",
+      label: "Tanggal",
+      all: "1 Bulan",
+      options: Array.from({ length: 31 }, (_, i) => ({ value: String(i + 1), label: String(i + 1) })),
+    },
     {
       type: "select",
       name: "menurut",
@@ -200,9 +220,15 @@ const visits = sqlReport({
       FROM generate_series(${from}::int, ${to}::int) AS k("n") LEFT JOIN (
         SELECT EXTRACT(${part} FROM d."date" AT TIME ZONE 'UTC' AT TIME ZONE b."tz")::int AS "n", COUNT(*) AS "docs", COUNT(DISTINCT d."customerId") AS "members", SUM(d."total") AS "total"
         FROM ${branchTable(ctx)} JOIN "Document" d ON d."branchId" = b."id" AND d."type" = 'POS_SALE' AND d."status" = 'POSTED' AND d."date" >= b."from" AND d."date" < b."until"
+        WHERE TRUE ${idsWhere(sql`EXTRACT(day FROM d."date" AT TIME ZONE 'UTC' AT TIME ZONE b."tz")::int`, ctx.values.tgl)}
         GROUP BY 1
       ) g ON g."n" = k."n"`;
   },
 });
 
-export const SALES_CHART_REPORTS: ReportDef[] = [bestItems, daily, monthly, visits];
+export const SALES_CHART_REPORTS: ReportDef[] = [
+  { ...bestItems, kind: "Item Terbaik" },
+  { ...daily, kind: "Penjualan Harian" },
+  { ...monthly, kind: "Penjualan Bulanan" },
+  { ...visits, kind: "Kedatangan Pelanggan" },
+];

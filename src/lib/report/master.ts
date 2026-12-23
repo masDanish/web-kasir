@@ -240,7 +240,7 @@ const customers: ReportDef = {
     { header: "NPWP" },
     { header: "Status" },
   ],
-  note: "Wilayah yang dipilih sudah termasuk semua sub wilayahnya. Limit kredit 0 berarti tidak boleh kredit.",
+  note: "Wilayah yang dipilih sudah termasuk semua sub wilayahnya. Limit kredit 0 berarti tanpa limit.",
   summary: async (db, ctx) => ({ n: await db.customer.count({ where: await customerWhere(db, ctx.values) }) }),
   rows: async (db, ctx, page) =>
     (
