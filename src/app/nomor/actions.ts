@@ -4,46 +4,49 @@ import { revalidatePath } from "next/cache";
 import type { Result } from "@/components/action-form";
 import { requirePermission } from "@/lib/core/auth";
 import { AUTO_KINDS, saveAutoFormat } from "@/lib/core/auto-code";
-import { TYPES } from "@/lib/core/numbering";
+import { PIECE_COUNT } from "@/lib/core/number-pattern";
+import { defaultFormat, NumberError, saveNumberFormat } from "@/lib/core/numbering";
 import { prisma } from "@/lib/core/prisma";
 
 const fail = (message: string): Result => ({ ok: false, message });
 
 export async function saveFormat(_prev: Result, form: FormData): Promise<Result> {
   const { branch } = await requirePermission("nomor.update");
-
-  const code = String(form.get("code"));
-  const pattern = String(form.get("pattern") ?? "").trim();
-  const digits = Number(form.get("digits"));
-  const reset = String(form.get("resetPeriod"));
-
-  if (!TYPES.some((t) => t[0] === code)) return fail("Jenis tidak dikenal.");
-  if (!Number.isInteger(digits) || digits < 3 || digits > 10) return fail("Digit 3 sampai 10.");
-  if (!["MONTHLY", "YEARLY", "NEVER"].includes(reset)) return fail("Pilihan ulang tidak valid.");
-  if (!pattern.includes("[CNT]") || !pattern.includes("[DEPT]")) {
-    return fail("Wajib memuat [CNT] dan [DEPT].");
+  const pieces = form.getAll("piece").map(String);
+  if (pieces.length !== PIECE_COUNT) return fail("Formulir tidak lengkap. Muat ulang halaman.");
+  // tidak disentuh = dibiarkan, karena transaksi lain bisa memakai nomor selama formulir terbuka
+  const typed = String(form.get("lastNo") ?? "").trim();
+  const lastNo = typed === String(form.get("seenLastNo")) ? null : /^\d{1,9}$/.test(typed) ? Number(typed) : NaN;
+  const format = {
+    pattern: pieces.join("").trim(),
+    digits: Number(form.get("digits")),
+    reset: String(form.get("resetPeriod")),
+  };
+  try {
+    await prisma.$transaction((tx) => saveNumberFormat(tx, branch, String(form.get("code")), format, lastNo));
+  } catch (e) {
+    if (e instanceof NumberError) return fail(e.message);
+    throw e;
   }
-
-  // tanpa penanda periode, nomor akan kembar setelah diulang
-  const both = pattern.includes("[BLNTHN]");
-  const hasYear = both || pattern.includes("[THN]");
-  const hasMonth = both || pattern.includes("[BLN]");
-  if (reset === "MONTHLY" && !(hasYear && hasMonth)) return fail("Ulang bulanan perlu bulan dan tahun.");
-  if (reset === "YEARLY" && !hasYear) return fail("Ulang tahunan perlu tahun.");
-
-  const same = await prisma.numberFormat.findFirst({
-    where: { branchId: branch.id, pattern, code: { not: code } },
-  });
-  if (same) return fail(`Pola sama dengan jenis ${same.code}.`);
-
-  await prisma.numberFormat.upsert({
-    where: { branchId_code: { branchId: branch.id, code } },
-    update: { pattern, digits, reset },
-    create: { branchId: branch.id, code, pattern, digits, reset },
-  });
-
   revalidatePath("/nomor");
   return { ok: true, message: "Tersimpan." };
+}
+
+/** Reset No Terakhir: hitungan yang sedang berjalan kembali ke 0. Ditolak bila nomornya sudah dipakai dokumen. */
+export async function resetLastNo(_prev: Result, form: FormData): Promise<Result> {
+  const { branch } = await requirePermission("nomor.update");
+  const code = String(form.get("code"));
+  try {
+    await prisma.$transaction(async (tx) => {
+      const saved = await tx.numberFormat.findUnique({ where: { branchId_code: { branchId: branch.id, code } } });
+      await saveNumberFormat(tx, branch, code, saved ?? defaultFormat(code), 0);
+    });
+  } catch (e) {
+    if (e instanceof NumberError) return fail(e.message);
+    throw e;
+  }
+  revalidatePath("/nomor");
+  return { ok: true, message: "No Terakhir kembali ke 0." };
 }
 
 /** Format kode otomatis supplier, pelanggan, dan sales. Berlaku untuk semua cabang. */

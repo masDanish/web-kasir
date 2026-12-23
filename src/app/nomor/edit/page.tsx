@@ -1,96 +1,102 @@
-import { Skeleton } from "@/components/skeleton";
-import { Suspense } from "react";
-import { AppShell } from "@/components/app-shell";
-import { ActionForm } from "@/components/action-form";
-import { requirePermission } from "@/lib/core/auth";
-import { defaultFormat, TYPES } from "@/lib/core/numbering";
-import { prisma } from "@/lib/core/prisma";
-import { AUTO_CODES, AUTO_KINDS, MAX_LAST_NO, readAutoFormats } from "@/lib/core/auto-code";
-import { saveFormat, saveMasterFormat } from "../actions";
 import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { ActionForm } from "@/components/action-form";
+import { AppShell } from "@/components/app-shell";
+import { Skeleton } from "@/components/skeleton";
+import { requirePermission } from "@/lib/core/auth";
+import { AUTO_CODES, AUTO_KINDS, MAX_LAST_NO, readAutoFormats } from "@/lib/core/auto-code";
+import { NUMBER_PIECES } from "@/lib/core/number-pattern";
+import { defaultFormat, lastNumbers, sampleNumber, TYPES } from "@/lib/core/numbering";
+import { prisma } from "@/lib/core/prisma";
+import { saveFormat, saveMasterFormat } from "../actions";
+import { NumberFields } from "./fields";
 
-async function Isi() {
+type SP = Promise<{ jenis?: string | string[] }>;
+
+async function Isi({ searchParams }: { searchParams: SP }) {
   const { branch } = await requirePermission("nomor.update");
-  const saved = await prisma.numberFormat.findMany({ where: { branchId: branch.id } });
-  const auto = await readAutoFormats(prisma);
-  return (
-    <div className="flex flex-col gap-4">
-      <p className="ipos-muted">
-        Perbarui format nomor untuk cabang <strong>{branch.name}</strong>. Simpan setiap jenis transaksi setelah selesai
-        mengubahnya.
-      </p>
-      {TYPES.map(([code, label]) => {
-        const f = saved.find((s) => s.code === code) ?? defaultFormat(code);
-        return (
-          <section className="ipos-card ipos-card-body" key={code}>
-            <ActionForm action={saveFormat} label="Simpan perubahan">
-              <div>
-                <h2 className="ipos-section-title">{label}</h2>
-                <p className="ipos-muted text-xs">Kode transaksi: {code}</p>
-              </div>
-              <div className="ipos-form-grid w-full">
-                <input type="hidden" name="code" value={code} />
-                <label className="ipos-field">
-                  Pola nomor
-                  <input name="pattern" defaultValue={f.pattern} aria-label={`Pola ${label}`} />
-                </label>
-                <label className="ipos-field">
-                  Jumlah digit
-                  <input name="digits" type="number" min={3} max={10} defaultValue={f.digits} />
-                </label>
-                <label className="ipos-field">
-                  Reset nomor
-                  <select name="resetPeriod" defaultValue={f.reset}>
-                    <option value="MONTHLY">Bulanan</option>
-                    <option value="YEARLY">Tahunan</option>
-                    <option value="NEVER">Tidak diulang</option>
-                  </select>
-                </label>
-              </div>
-            </ActionForm>
-          </section>
-        );
-      })}
-      <p className="ipos-muted">
-        Kode otomatis di bawah ini berlaku untuk semua cabang dan dipakai bila kode dikosongkan saat menambah data.
-      </p>
-      {AUTO_KINDS.map((k) => (
-        <section className="ipos-card ipos-card-body" key={k}>
-          <ActionForm action={saveMasterFormat} label="Simpan perubahan">
-            <h2 className="ipos-section-title">Kode {AUTO_CODES[k].label.toLowerCase()}</h2>
+  const { jenis = TYPES[0][0] } = await searchParams;
+  const kind = AUTO_KINDS.find((k) => k === jenis);
+  const type = TYPES.find(([code]) => code === jenis);
+  if (!kind && !type) notFound();
+  if (kind) {
+    const f = (await readAutoFormats(prisma))[kind];
+    return (
+      <section className="ipos-card max-w-3xl">
+        <div className="ipos-card-title">Kode {AUTO_CODES[kind].label.toLowerCase()} otomatis</div>
+        <div className="ipos-card-body">
+          <ActionForm action={saveMasterFormat} label="Simpan" successHref="/nomor" cancelHref="/nomor">
+            <p className="ipos-muted">Berlaku untuk semua cabang, dipakai bila kode dikosongkan saat menambah data.</p>
             <div className="ipos-form-grid w-full">
-              <input type="hidden" name="kind" value={k} />
+              <input type="hidden" name="kind" value={kind} />
               <label className="ipos-field">
                 Pola kode
-                <input name="pattern" defaultValue={auto[k].pattern} maxLength={20} />
+                <input name="pattern" defaultValue={f.pattern} maxLength={20} />
               </label>
               <label className="ipos-field">
-                Jumlah digit
-                <input name="digits" type="number" min={1} max={9} defaultValue={auto[k].digits} />
+                Digit
+                <input name="digits" type="number" min={1} max={9} defaultValue={f.digits} />
               </label>
               <label className="ipos-field">
-                Nomor terakhir
-                <input name="lastNo" type="number" min={0} max={MAX_LAST_NO} defaultValue={auto[k].lastNo} />
+                No Terakhir
+                <input name="lastNo" type="number" min={0} max={MAX_LAST_NO} defaultValue={f.lastNo} />
               </label>
             </div>
           </ActionForm>
-        </section>
-      ))}
-      <Link href="/nomor" className="ipos-btn w-fit">
-        Kembali ke daftar
-      </Link>
+        </div>
+      </section>
+    );
+  }
+  const [code, label] = type!;
+  const saved = await prisma.numberFormat.findUnique({ where: { branchId_code: { branchId: branch.id, code } } });
+  const { pattern, digits, reset } = saved ?? defaultFormat(code);
+  const lastNo = (await lastNumbers(prisma, branch, [{ code, reset }])).get(code)!;
+  const values = Object.fromEntries(
+    NUMBER_PIECES.filter((p) => p.token !== "[CNT]").map(({ token }) => [
+      token,
+      sampleNumber({ pattern: token, digits: 1, reset }, branch, 0),
+    ]),
+  );
+  return (
+    <div className="flex flex-col gap-4">
+      <nav className="flex flex-wrap gap-2" aria-label="Jenis transaksi">
+        {TYPES.map(([c, l]) => (
+          <Link
+            key={c}
+            href={`/nomor/edit?jenis=${c}`}
+            className={c === code ? "ipos-btn ipos-btn-primary" : "ipos-btn"}
+            aria-current={c === code ? "page" : undefined}
+          >
+            {l}
+          </Link>
+        ))}
+      </nav>
+      <section className="ipos-card">
+        <div className="ipos-card-title">
+          {label}, {branch.name}
+        </div>
+        <div className="ipos-card-body">
+          <ActionForm action={saveFormat} label="Simpan" successHref="/nomor" cancelHref="/nomor" cancelLabel="Tutup">
+            <div key={`${code}|${pattern}|${digits}|${reset}|${lastNo}`} className="ipos-form-grid w-full">
+              <input type="hidden" name="code" value={code} />
+              <NumberFields format={{ pattern, digits, reset }} lastNo={lastNo} values={values} />
+            </div>
+          </ActionForm>
+        </div>
+      </section>
     </div>
   );
 }
-export default function Page() {
+export default function Page({ searchParams }: { searchParams: SP }) {
   return (
     <AppShell
       active="/nomor"
       title="Ubah Nomor Transaksi"
-      description="Sesuaikan pola, digit, dan periode reset nomor transaksi."
+      description="Tujuh potongan format, digit, dan nomor terakhir satu jenis transaksi."
     >
       <Suspense fallback={<Skeleton />}>
-        <Isi />
+        <Isi searchParams={searchParams} />
       </Suspense>
     </AppShell>
   );
