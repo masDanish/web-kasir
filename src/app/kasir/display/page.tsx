@@ -10,9 +10,12 @@ export const metadata: Metadata = { title: "Layar pelanggan" };
 
 async function Isi() {
   const { user, branch } = await requirePermission("kasir.create");
-  const { displayType } = await readPosSettings(prisma, branch.id);
+  const s = await readPosSettings(prisma, branch.id);
+  if (!s.displayOn) return <p className="p-6">Layar pelanggan dimatikan di Pengaturan Kasir cabang ini.</p>;
+  const type = await findDisplayType(prisma, s.displayType);
+  const welcome = [s.displayText1, s.displayText2].join("\n").trim();
   // sama dengan storageKey layar kasir, jadi hanya menampilkan transaksi kasir ini
-  return <LiveDisplay channel={`kasir:${branch.id}:${user.id}`} type={await findDisplayType(prisma, displayType)} />;
+  return <LiveDisplay channel={`kasir:${branch.id}:${user.id}`} type={welcome ? { ...type, welcome } : type} />;
 }
 
 export default function Page() {

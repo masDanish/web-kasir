@@ -803,6 +803,7 @@ button { transition: background .18s ease, border-color .18s ease, box-shadow .1
 .ipos-struk[data-paper="80"] { width: 80mm; padding: 2mm 4mm 4mm; font-size: 13px; }
 .ipos-struk header, .ipos-struk footer { text-align: center; }
 .ipos-struk header strong { display: block; font-size: 1.25em; }
+.ipos-struk-logo { display: block; max-width: 100%; height: auto; margin: 0 auto 1mm; }
 .ipos-struk hr { margin: 1.5mm 0; border: 0; border-top: 1px dashed #000; }
 .ipos-struk-text { white-space: pre-line; }
 .ipos-struk-mark { font-weight: 700; text-align: center; }

@@ -67,7 +67,7 @@ async function Isi() {
   const pick = { where: { active: true }, select: { id: true, name: true }, orderBy: { name: "asc" as const } };
   const banks = await prisma.bank.findMany(pick);
   const wallets = await prisma.eMoneyProduct.findMany(pick);
-  const { autoPrint } = await readPosSettings(prisma, branch.id);
+  const { autoPrint, displayOn } = await readPosSettings(prisma, branch.id);
   return (
     <PosLoader
       storageKey={`kasir:${branch.id}:${user.id}`}
@@ -79,6 +79,7 @@ async function Isi() {
       banks={banks}
       wallets={wallets}
       autoPrint={autoPrint}
+      display={displayOn}
       view={viewOptionsOf(await readGeneral())}
       limits={user.role.permissions.includes("*") ? [] : user.role.limits}
     />

@@ -18,17 +18,23 @@ export function Receipt({
   data: d,
   settings: s,
   reprint,
+  logo,
 }: {
   data: ReceiptData;
   settings: PosSettings;
   reprint?: boolean;
+  logo: string | null; // alamat gambar; null = tanpa logo
 }) {
   return (
     <article className="ipos-struk" data-paper={s.paper}>
       <header>
+        {logo && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={logo} alt="" className="ipos-struk-logo" style={{ width: `${s.logoWidth}mm` }} />
+        )}
         <strong>{d.company.name || d.branch}</strong>
         {d.company.name && d.company.name !== d.branch && <div>{d.branch}</div>}
-        {d.company.address && <div>{d.company.address}</div>}
+        {d.company.address && <div className="ipos-struk-text">{d.company.address}</div>}
         {d.company.phone && <div>Telp {d.company.phone}</div>}
         {d.taxMode !== "NONE" && d.company.taxNumber && <div>NPWP {d.company.taxNumber}</div>}
         {s.header && <div className="ipos-struk-text">{s.header}</div>}
@@ -65,7 +71,7 @@ export function Receipt({
       )}
       {Number(d.otherCost ?? 0) !== 0 && <Row label="Biaya lain" value={rp(d.otherCost!)} />}
       {d.taxMode === "EXCLUDE" && <Row label={`Pajak ${num(d.taxRate)}%`} value={rp(d.tax)} />}
-      {Number(d.rounding) !== 0 && <Row label="Pembulatan" value={rp(d.rounding)} />}
+      {Number(d.rounding) !== 0 && <Row label={s.roundingLabel || "Pembulatan"} value={rp(d.rounding)} />}
       <Row label="TOTAL" value={rp(d.total)} strong />
       {d.payments.map((p, i) => (
         <Row key={i} label={p.label} value={rp(p.amount)} />

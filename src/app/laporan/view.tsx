@@ -185,7 +185,7 @@ export async function ReportView({
           <div className="report-kop-name">
             <h2>{def.title}</h2>
             <div className="font-bold">{company.name || "(Nama perusahaan belum diisi)"}</div>
-            {company.address && <div>{company.address}</div>}
+            {company.address && <div className="whitespace-pre-line">{company.address}</div>}
             {company.phone && <div>{company.phone}</div>}
           </div>
           <div className="report-kop-side">

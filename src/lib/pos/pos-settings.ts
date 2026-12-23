@@ -1,5 +1,6 @@
 // Pengaturan kasir per cabang: struk, pajak, dan tipe layar pelanggan. Disimpan di tabel Setting, kunci "pos:<branchId>".
 import type { Prisma } from "../../generated/prisma/client";
+import { COLS } from "./display-layout";
 import { listDisplayTypes } from "./display-types";
 import { PosError } from "./pos-pricing";
 import type { TaxMode } from "../catalog/pricing";
@@ -18,7 +19,29 @@ export type PosSettings = {
   showCustomer: boolean;
   feed: number; // baris kosong di akhir struk, supaya teks terakhir tidak terpotong alat pemotong
   displayType: string; // id tipe layar pelanggan, "" = bawaan
+  displayOn: boolean; // tombol dan jendela layar pelanggan
+  displayText1: string; // dua baris teks saat tidak ada transaksi; keduanya kosong = teks milik tipenya
+  displayText2: string;
+  logo: boolean; // cetak logo struk (AppImage kunci receiptLogoKey)
+  logoWidth: number; // mm; tingginya mengikuti perbandingan gambarnya
+  roundingLabel: string; // tulisan baris pembulatan di struk
 };
+export const LOGO_WIDTH = { min: 10, max: 70 };
+export const receiptLogoKey = (branchId: number) => `struk:${branchId}`;
+
+/** Alamat logo struk cabang ini, atau null bila dimatikan atau belum diunggah. */
+export async function receiptLogo(
+  db: Prisma.TransactionClient,
+  branchId: number,
+  settings: Pick<PosSettings, "logo">,
+): Promise<string | null> {
+  if (!settings.logo) return null;
+  const row = await db.appImage.findUnique({
+    where: { key: receiptLogoKey(branchId) },
+    select: { updatedAt: true },
+  });
+  return row && `/api/perusahaan/logo?struk=1&v=${row.updatedAt.getTime()}`;
+}
 
 export const DEFAULT_POS_SETTINGS: PosSettings = {
   paper: 58,
@@ -32,6 +55,12 @@ export const DEFAULT_POS_SETTINGS: PosSettings = {
   showCustomer: true,
   feed: 0,
   displayType: "",
+  displayOn: true,
+  displayText1: "",
+  displayText2: "",
+  logo: false,
+  logoWidth: 25,
+  roundingLabel: "Pembulatan",
 };
 const MAX_TEXT = 200;
 const MAX_LINES = 5;
@@ -62,9 +91,24 @@ export function parsePosSettings(raw: Record<string, unknown>): PosSettings {
   if (taxMode !== "NONE" && (!/^\d{1,3}(\.\d{1,2})?$/.test(rate) || Number(rate) <= 0 || Number(rate) > 100)) {
     throw new PosError("Tarif pajak harus lebih dari 0 sampai 100, contoh 11.");
   }
+  const line = (v: unknown, label: string, max: number) => {
+    const t = (typeof v === "string" ? v : "").trim();
+    if (t.length > max || /[\r\n]/.test(t)) throw new PosError(`${label} maksimal ${max} huruf dalam satu baris.`);
+    return t;
+  };
+  const logoWidth = Number(raw.logoWidth ?? DEFAULT_POS_SETTINGS.logoWidth);
+  if (!Number.isInteger(logoWidth) || logoWidth < LOGO_WIDTH.min || logoWidth > LOGO_WIDTH.max)
+    throw new PosError(`Lebar logo harus ${LOGO_WIDTH.min} sampai ${LOGO_WIDTH.max} mm.`);
+  const on = (v: unknown) => v === true || v === "on";
   return {
     paper,
     copies,
+    displayOn: on(raw.displayOn),
+    displayText1: line(raw.displayText1, "Teks layar pelanggan", COLS.max),
+    displayText2: line(raw.displayText2, "Teks layar pelanggan", COLS.max),
+    logo: on(raw.logo),
+    logoWidth,
+    roundingLabel: line(raw.roundingLabel, "Label pembulatan", 20) || DEFAULT_POS_SETTINGS.roundingLabel,
     taxMode,
     taxRate: taxMode === "NONE" ? "0" : rate,
     autoPrint: raw.autoPrint === true || raw.autoPrint === "on",

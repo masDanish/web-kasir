@@ -9,7 +9,13 @@ import { PosError } from "../../src/lib/pos/pos-pricing";
 import { allocate } from "../../src/lib/catalog/pricing";
 import { parseSale, postSale } from "../../src/lib/pos/pos-sale";
 import { cashHints, senText, toSen } from "../../src/app/kasir/money";
-import { parsePosSettings, readPosSettings, savePosSettings } from "../../src/lib/pos/pos-settings";
+import {
+  DEFAULT_POS_SETTINGS,
+  parsePosSettings,
+  readPosSettings,
+  receiptLogo,
+  savePosSettings,
+} from "../../src/lib/pos/pos-settings";
 import { readReason, voidSale } from "../../src/lib/pos/pos-void";
 import { prisma } from "../../src/lib/core/prisma";
 import { loadReceipt } from "../../src/lib/pos/receipt";
@@ -447,6 +453,16 @@ async function main() {
     `${set.paper} ${set.copies} ${set.autoPrint} ${set.showSales} ${set.taxMode} ${set.taxRate} ${set.header.length}`,
     "80 2 true false EXCLUDE 11 3",
   );
+  cek(
+    "pengaturan lama tanpa isian baru",
+    await (async () => {
+      const s = parsePosSettings({ ...DEFAULT_POS_SETTINGS, paper: 80 });
+      return `${s.displayOn} ${s.logo} ${s.logoWidth} ${s.roundingLabel}`;
+    })(),
+    "true false 25 Pembulatan",
+  );
+  cek("logo struk dimatikan", await receiptLogo(prisma, cab.id, { logo: false }), null);
+  cek("logo struk belum diunggah", await receiptLogo(prisma, cab.id, { logo: true }), null);
   cek("netTotal semua nota = total - pajak", (await netTidakCocok(cab.id)).join("; "), "");
   cek("pengaturan per cabang", (await readPosSettings(prisma, lain.id)).taxMode, "NONE");
   await tolak("pajak tanpa akun pajak", () => savePosSettings(prisma, lain.id, parsePosSettings(isian)), "Akun pajak");
@@ -459,6 +475,9 @@ async function main() {
     ["taxMode", "X", "pajak"],
     ["footer", "1\n2\n3\n4\n5\n6", "5 baris"],
     ["feed", "99", "0 sampai 15"],
+    ["logoWidth", "5", "10 sampai 70"],
+    ["roundingLabel", "x".repeat(21), "20 huruf"],
+    ["displayText1", "a\nb", "satu baris"],
   ]) {
     await tolak(`pengaturan ${k}=${JSON.stringify(v)}`, async () => parsePosSettings({ ...isian, [k]: v }), pesan);
   }

@@ -109,7 +109,7 @@ export function DocPrint({
       <header className="doc-head">
         <div>
           <div className="text-lg font-bold">{company.name || "(Nama perusahaan belum diisi)"}</div>
-          {company.address && <div className="text-sm">{company.address}</div>}
+          {company.address && <div className="text-sm whitespace-pre-line">{company.address}</div>}
           {company.phone && <div className="text-sm">Telp. {company.phone}</div>}
           {company.taxNumber && <div className="text-sm">NPWP {company.taxNumber}</div>}
         </div>

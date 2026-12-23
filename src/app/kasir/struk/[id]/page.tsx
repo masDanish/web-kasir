@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { can, requirePermission } from "@/lib/core/auth";
-import { readPosSettings } from "@/lib/pos/pos-settings";
+import { readPosSettings, receiptLogo } from "@/lib/pos/pos-settings";
 import { prisma } from "@/lib/core/prisma";
 import { loadReceipt, readCompany, sampleReceipt } from "@/lib/pos/receipt";
 import { Receipt } from "../receipt";
@@ -25,10 +25,11 @@ async function Isi({ params, searchParams }: Props) {
     ? sampleReceipt(await readCompany(prisma, branch), branch.name, { mode: settings.taxMode, rate: settings.taxRate })
     : await loadReceipt(prisma, branch, id, can(user.role.permissions, "kasir.delete") ? undefined : user.id);
   if (!data) notFound();
+  const logo = await receiptLogo(prisma, branch.id, settings);
   return (
     <Sheet paper={settings.paper} auto={cetak === "1"}>
       {Array.from({ length: settings.copies }, (_, i) => (
-        <Receipt key={i} data={data} settings={settings} reprint={ulang === "1"} />
+        <Receipt key={i} data={data} settings={settings} logo={logo} reprint={ulang === "1"} />
       ))}
     </Sheet>
   );

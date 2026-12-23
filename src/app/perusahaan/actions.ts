@@ -18,6 +18,7 @@ export async function saveCompany(_prev: Result, form: FormData): Promise<Result
   const data = {
     name: text("name"),
     address: text("address"),
+    address2: text("address2"),
     phone: text("phone"),
     taxNumber: text("taxNumber"),
     fax: text("fax"),

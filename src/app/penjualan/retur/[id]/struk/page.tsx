@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { requirePermission } from "@/lib/core/auth";
 import { prisma } from "@/lib/core/prisma";
-import { readPosSettings } from "@/lib/pos/pos-settings";
+import { readPosSettings, receiptLogo } from "@/lib/pos/pos-settings";
 import { loadReturnReceipt } from "@/lib/pos/receipt";
 import { Receipt } from "../../../../kasir/struk/receipt";
 import { Sheet } from "../../../../kasir/struk/sheet";
@@ -22,7 +22,7 @@ async function Isi({ params }: Props) {
   const settings = await readPosSettings(prisma, branch.id);
   return (
     <Sheet paper={settings.paper} auto={false}>
-      <Receipt data={data} settings={settings} />
+      <Receipt data={data} settings={settings} logo={await receiptLogo(prisma, branch.id, settings)} />
     </Sheet>
   );
 }

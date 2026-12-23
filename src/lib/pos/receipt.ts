@@ -50,7 +50,12 @@ export async function readCompany(
 ): Promise<ReceiptData["company"]> {
   const v = ((await db.setting.findUnique({ where: { key: "company" } }))?.value ?? {}) as Record<string, unknown>;
   const text = (k: string) => (typeof v[k] === "string" ? (v[k] as string) : "");
-  const company = { name: text("name"), address: text("address"), phone: text("phone"), taxNumber: text("taxNumber") };
+  const company = {
+    name: text("name"),
+    address: [text("address"), text("address2")].filter(Boolean).join("\n"),
+    phone: text("phone"),
+    taxNumber: text("taxNumber"),
+  };
   if ((await generalOf(db)).companySource === "COMPANY") return company;
   const place = await db.warehouse.findFirst({
     where: { branchId: branch.id, isTransit: false, active: true },

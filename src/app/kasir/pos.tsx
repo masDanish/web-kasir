@@ -52,6 +52,7 @@ export type PosProps = {
   banks: Option[];
   wallets: Option[];
   autoPrint: boolean;
+  display: boolean; // layar pelanggan dipakai di cabang ini
   view: ViewOptions;
   limits: string[]; // batasan role; menahan, membuang, dan komisi diperiksa lagi di server
 };
@@ -93,6 +94,7 @@ function PosScreen({
   banks,
   wallets,
   autoPrint,
+  display,
 }: PosProps) {
   const dropLocked = useLimited("kasirhapus");
   const qtyLocked = useLimited("kasirjumlah");
@@ -493,16 +495,18 @@ function PosScreen({
             </select>
           </label>
         )}
-        <button
-          type="button"
-          className="ipos-btn"
-          onClick={() => {
-            if (!openCustomerDisplay())
-              setMessage("Jendela layar pelanggan diblokir browser. Izinkan pop-up untuk situs ini.");
-          }}
-        >
-          <Monitor size={15} /> Layar pelanggan
-        </button>
+        {display && (
+          <button
+            type="button"
+            className="ipos-btn"
+            onClick={() => {
+              if (!openCustomerDisplay())
+                setMessage("Jendela layar pelanggan diblokir browser. Izinkan pop-up untuk situs ini.");
+            }}
+          >
+            <Monitor size={15} /> Layar pelanggan
+          </button>
+        )}
         <button type="button" className="ipos-btn" onClick={() => setDialog("held")}>
           <Pause size={15} /> Ditahan ({held})
         </button>

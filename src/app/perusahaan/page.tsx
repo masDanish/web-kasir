@@ -10,6 +10,7 @@ import { saveCompany } from "./actions";
 const FIELDS = [
   ["name", "Nama perusahaan"],
   ["address", "Alamat"],
+  ["address2", "Alamat baris kedua"],
   ["phone", "Telepon"],
   ["fax", "Fax"],
   ["taxNumber", "NPWP"],

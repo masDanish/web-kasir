@@ -15,7 +15,9 @@ export function Sheet({ paper, auto, children }: { paper: number; auto: boolean;
     const style = document.createElement("style");
     document.head.append(style);
     let alive = true;
-    document.fonts.ready.then(() => {
+    // logo ikut menentukan tinggi struk; gambar yang gagal dimuat tidak menahan cetakan
+    const images = [...(boxRef.current?.querySelectorAll("img") ?? [])].map((i) => i.decode().catch(() => {}));
+    Promise.all([document.fonts.ready, ...images]).then(() => {
       const first = boxRef.current?.querySelector(".ipos-struk");
       if (!alive || !first) return;
       const height = Math.ceil((first.getBoundingClientRect().height * 25.4) / 96) + 2;
