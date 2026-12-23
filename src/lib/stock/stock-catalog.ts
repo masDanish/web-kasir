@@ -31,6 +31,7 @@ export async function stockItems(
   itemIds: number[],
   warehouseId: number | null = null,
   assembly = false,
+  hide: { cost?: boolean; stock?: boolean } = {}, // batasan role: harga pokok dikosongkan, stok tidak disebut
 ): Promise<StockItem[]> {
   const items = await db.item.findMany({
     where: { id: { in: itemIds } },
@@ -55,7 +56,7 @@ export async function stockItems(
     const stock =
       i.type === "ASSEMBLY"
         ? " · rakitan, yang keluar komponennya"
-        : warehouseId === null
+        : warehouseId === null || hide.stock
           ? ""
           : ` · stok ${Number(i.balances[0]?.qty ?? 0).toLocaleString("id-ID", { maximumFractionDigits: 4 })} ${base?.unit.name ?? ""}`;
     return [
@@ -73,7 +74,7 @@ export async function stockItems(
           id: u.id,
           name: u.unit.name,
           conversion: u.conversion.toString(),
-          cost: (u.cost.isZero() ? i.costPrice.mul(u.conversion) : u.cost).toFixed(2),
+          cost: hide.cost ? "" : (u.cost.isZero() ? i.costPrice.mul(u.conversion) : u.cost).toFixed(2),
         })),
         defaultUnitId: base?.id ?? 0,
       },
@@ -81,7 +82,12 @@ export async function stockItems(
   });
 }
 
-export async function stockSearch(q: string, warehouseId: number | null, assembly = false): Promise<StockItem[]> {
+export async function stockSearch(
+  q: string,
+  warehouseId: number | null,
+  assembly = false,
+  hide: { cost?: boolean; stock?: boolean } = {},
+): Promise<StockItem[]> {
   const hits = await searchItems(q, { limit: 20 });
   const byId = new Map(hits.map((h) => [h.itemId, h]));
   return (
@@ -90,6 +96,7 @@ export async function stockSearch(q: string, warehouseId: number | null, assembl
       hits.map((h) => h.itemId),
       warehouseId,
       assembly,
+      hide,
     )
   ).map((i) => {
     const h = byId.get(i.itemId)!;

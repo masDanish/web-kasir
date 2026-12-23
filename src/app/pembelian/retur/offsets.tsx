@@ -1,5 +1,6 @@
 "use client";
 
+import { useLimited } from "@/components/limits";
 import { senText, senView, toSen } from "../../kasir/money";
 import { editable } from "../input";
 
@@ -113,7 +114,7 @@ export function RefundFields({
   banks,
   value,
   onChange,
-  cashAccounts = [],
+  cashAccounts: allCash = [],
 }: {
   label: string;
   banks: { id: number; name: string }[];
@@ -121,6 +122,8 @@ export function RefundFields({
   onChange: (v: RefundBy) => void;
   cashAccounts?: { id: number; name: string }[]; // uang tunai boleh lewat akun kas pilihan
 }) {
+  const accountLocked = useLimited("akun");
+  const cashAccounts = accountLocked ? [] : allCash;
   return (
     <div className="ipos-form-grid">
       <label className="ipos-field">

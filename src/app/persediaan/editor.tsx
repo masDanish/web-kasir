@@ -1,5 +1,6 @@
 "use client";
 
+import { useDateLocked, useLimited } from "@/components/limits";
 import Link from "next/link";
 import { EmptyRow } from "@/components/list-parts";
 import { useEffect, useId, useRef, useState } from "react";
@@ -74,8 +75,12 @@ export function StockEditor({
   const clientKey = useRef<string | null>(null);
   const nextKey = useRef(initial.lines.length);
   const searchRef = useRef<HTMLInputElement>(null);
-  const incoming = type === "ITEM_IN";
-  const transfer = type === "TRANSFER";
+  const hideStockCost = useLimited("pokokmasuk");
+  const hideTransferCost = useLimited("hargatransfer");
+  const incoming = type === "ITEM_IN" && !hideStockCost; // kolom harga pokok; tanpa kolom ini server memakai harga master
+  const transfer = type === "TRANSFER" && !hideTransferCost;
+  const accountLocked = useLimited("akun");
+  const dateLocked = useDateLocked(kind.menu);
 
   const touch = () => {
     setDirty(true);
@@ -232,7 +237,7 @@ export function StockEditor({
                 value={doc.warehouseId}
                 onChange={(e) => {
                   patch({ warehouseId: Number(e.target.value) });
-                  if (!incoming) setRows((rs) => rs.map((r) => ({ ...r, serials: [] }))); // serial milik gudang yang lama
+                  if (type !== "ITEM_IN") setRows((rs) => rs.map((r) => ({ ...r, serials: [] }))); // serial milik gudang yang lama
                 }}
               >
                 {warehouses.map((w) => (
@@ -270,10 +275,11 @@ export function StockEditor({
                 value={doc.date}
                 max={today}
                 required
+                readOnly={dateLocked}
                 onChange={(e) => patch({ date: e.target.value })}
               />
             </label>
-            {type !== "TRANSFER" && (
+            {type !== "TRANSFER" && !accountLocked && (
               <label className="ipos-field">
                 <span>Akun lawan</span>
                 <select
@@ -307,7 +313,7 @@ export function StockEditor({
       <section className="ipos-card">
         <div className="ipos-card-body flex flex-col gap-4">
           <ItemSearch<StockItem>
-            endpoint={`/api/persediaan/item?gudang=${doc.warehouseId}${type === "ITEM_OUT" ? "&rakitan=1" : ""}`}
+            endpoint={`/api/persediaan/item?gudang=${doc.warehouseId}${type === "ITEM_OUT" ? "&rakitan=1" : ""}&jenis=${type}`}
             inputRef={searchRef}
             onPick={add}
           />
@@ -352,7 +358,7 @@ export function StockEditor({
                                 need={serialNeed(readQty(r.qty), unit?.conversion)}
                                 value={r.serials}
                                 source={
-                                  incoming
+                                  type === "ITEM_IN"
                                     ? { kind: "type" }
                                     : { kind: "stock", itemId: r.itemId, warehouseId: doc.warehouseId }
                                 }

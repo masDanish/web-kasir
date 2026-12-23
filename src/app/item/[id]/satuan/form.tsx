@@ -6,7 +6,16 @@ import { submit } from "./actions";
 
 type Row = LoadedItem["units"][number];
 
-export async function UnitForm({ item, editing }: { item: LoadedItem; editing: Row | null }) {
+/** hideCost = batasan role: harga pokok tidak tampil dan tidak bisa diubah. */
+export async function UnitForm({
+  item,
+  editing,
+  hideCost,
+}: {
+  item: LoadedItem;
+  editing: Row | null;
+  hideCost: boolean;
+}) {
   const base = baseUnitOf(item.units);
   const isBase = !!editing && !!base && editing.id === base.id;
   const taken = item.units.map((u) => u.unitId);
@@ -61,17 +70,19 @@ export async function UnitForm({ item, editing }: { item: LoadedItem; editing: R
                 Barcode
                 <input name="barcode" defaultValue={editing?.barcode ?? ""} maxLength={40} autoComplete="off" />
               </label>
-              <label className="ipos-field">
-                Harga pokok satuan (Rp)
-                <input
-                  name="cost"
-                  type="number"
-                  step="0.01"
-                  min={0}
-                  defaultValue={editing?.cost.toString() ?? ""}
-                  placeholder="kosong = harga pokok item × konversi"
-                />
-              </label>
+              {!hideCost && (
+                <label className="ipos-field">
+                  Harga pokok satuan (Rp)
+                  <input
+                    name="cost"
+                    type="number"
+                    step="0.01"
+                    min={0}
+                    defaultValue={editing?.cost.toString() ?? ""}
+                    placeholder="kosong = harga pokok item × konversi"
+                  />
+                </label>
+              )}
               <label className="ipos-field">
                 Komisi sales per satuan (Rp)
                 <input

@@ -24,6 +24,7 @@ import {
   readKey,
   type DocAccounts,
   type MoneyInput,
+  guardAccounts,
 } from "../purchase/purchase";
 import { parseReturnLines, readOffsets, type Offset } from "../purchase/purchase-return";
 import {
@@ -545,6 +546,7 @@ export async function postFreeSalesReturn(
   const { accounts } = input;
   if (accounts.otherCostSeparate && accounts.otherCostFromId === null)
     throw new SalesError("Pilih akun kas yang membayar biaya lain.");
+  guardAccounts(accounts);
   await checkDocAccounts(tx, branch.id, accounts);
   // biaya yang dibayar terpisah tidak masuk total retur, jadi dihitung tanpa biaya lain
   const otherCost = new D(draft.otherCost);
@@ -552,6 +554,7 @@ export async function postFreeSalesReturn(
     timezone: branch.timezone,
     at: new Date(),
     canPrice: ctx.canPrice,
+    canDiscount: ctx.canDiscount,
     menu: "SALE",
   });
   const serial = await tx.item.findFirst({

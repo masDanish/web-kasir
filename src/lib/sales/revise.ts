@@ -4,6 +4,7 @@
 import { randomUUID } from "node:crypto";
 import type { Prisma } from "../../generated/prisma/client";
 import { localDate } from "../core/dates";
+import { withoutLimits } from "../core/limit-scope";
 import { lockSales, SALES_INVOICE, SALES_ORDER, SalesError, storedSalesDraft, type SalesCtx } from "./sales";
 import { saveSalesInvoice, voidSalesInvoice } from "./sales-invoice";
 import { saveSalesOrder, voidSalesOrder } from "./sales-order";
@@ -47,21 +48,22 @@ export async function reviseSalesDoc(
   if (type === "SALE") await voidSalesInvoice(tx, ctx, id, note);
   else await voidSalesOrder(tx, ctx, id, note);
   // angka dokumen lama sudah pernah disetujui, jadi boleh disalin walau pengubah tidak punya hak harga
-  const approved = { ...ctx, canPrice: true };
-  const draft =
+  const approved = { ...ctx, canPrice: true, canDiscount: true };
+  const draft = await withoutLimits(() =>
     type === "SALE"
-      ? await saveSalesInvoice(tx, approved, {
+      ? saveSalesInvoice(tx, approved, {
           id: null,
           clientKey: randomUUID(),
           orderId: doc.sourceId,
           dueDate: doc.dueDate ? localDate(doc.dueDate, tz) : null,
           input,
         })
-      : await saveSalesOrder(tx, approved, {
+      : saveSalesOrder(tx, approved, {
           id: null,
           clientKey: randomUUID(),
           input,
           deliveryDate: doc.deliveryDate ? localDate(doc.deliveryDate, tz) : null,
-        });
+        }),
+  );
   return { id: draft.id, number: draft.number, old: doc.number };
 }

@@ -93,13 +93,18 @@ export type PricedSale = Omit<PricedCart, "lines"> & { otherCost: Dec; lines: Pr
 const sameMoney = (a: string | null, b: string | null) => (a === null || b === null ? a === b : new D(a).eq(b));
 
 /** Tolak harga atau diskon manual dari pengguna tanpa hak, kecuali nilainya sama dengan yang sudah disetujui. */
-function checkRight(input: SalesPricingInput, approved: Approved | undefined) {
-  if (input.discount !== null && !approved?.discounts.includes(input.discount))
+function checkRight(
+  input: SalesPricingInput,
+  approved: Approved | undefined,
+  may: { price: boolean; discount: boolean },
+) {
+  if (!may.discount && input.discount !== null && !approved?.discounts.includes(input.discount))
     throw new SalesError("Anda tidak punya hak mengubah diskon nota.");
   input.lines.forEach((l, i) => {
     const known = approved?.lines.filter((a) => a.itemUnitId === l.itemUnitId) ?? [];
-    if (l.price !== null && !known.some((a) => sameMoney(a.price, l.price)))
+    if (!may.price && l.price !== null && !known.some((a) => sameMoney(a.price, l.price)))
       throw new SalesError(`Baris ${i + 1}: Anda tidak punya hak mengubah harga.`);
+    if (may.discount) return;
     if (l.discount !== null && !known.some((a) => a.discount === l.discount))
       throw new SalesError(`Baris ${i + 1}: Anda tidak punya hak mengubah diskon.`);
     if (
@@ -121,13 +126,14 @@ export async function priceSale(
     timezone: string;
     at: Date;
     canPrice: boolean;
+    canDiscount?: boolean; // kosong = sama dengan canPrice
     approved?: Approved;
     orderLines?: Map<number, OrderPrice>;
     round?: boolean;
     menu: "ORDER" | "SALE"; // cara harga dari Pengaturan Umum, bila menyala
   },
 ): Promise<PricedSale> {
-  if (!ctx.canPrice) checkRight(input, ctx.approved);
+  checkRight(input, ctx.approved, { price: ctx.canPrice, discount: ctx.canDiscount ?? ctx.canPrice });
   const lines = input.lines.map((l, i) => {
     const order = l.sourceLineId === null ? null : ctx.orderLines?.get(l.sourceLineId);
     if (order === undefined) throw new SalesError(`Baris ${i + 1}: baris pesanan tidak ditemukan.`);

@@ -1,5 +1,6 @@
 "use client";
 
+import { Unless } from "@/components/limits";
 import { useId, useRef, useState } from "react";
 import { LoaderCircle, Save } from "lucide-react";
 import { EmptyRow } from "@/components/list-parts";
@@ -132,18 +133,20 @@ export function ScanOpname({
                 ))}
               </select>
             </label>
-            <label className="ipos-field" htmlFor={`${uid}-akun`}>
-              <span>Akun selisih</span>
-              <select
-                id={`${uid}-akun`}
-                className={inputClass}
-                value={accountId}
-                onChange={(e) => setAccountId(e.target.value)}
-              >
-                <option value="">Setting Perkiraan (selisih opname)</option>
-                <AccountOptions accounts={accounts} />
-              </select>
-            </label>
+            <Unless limit="akun">
+              <label className="ipos-field" htmlFor={`${uid}-akun`}>
+                <span>Akun selisih</span>
+                <select
+                  id={`${uid}-akun`}
+                  className={inputClass}
+                  value={accountId}
+                  onChange={(e) => setAccountId(e.target.value)}
+                >
+                  <option value="">Setting Perkiraan (selisih opname)</option>
+                  <AccountOptions accounts={accounts} />
+                </select>
+              </label>
+            </Unless>
           </div>
           <p className="ipos-muted">Stok dihitung sampai saat disimpan. Tiap Simpan Opname langsung mengubah stok.</p>
           <ItemSearch<StockItem>

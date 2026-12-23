@@ -8,6 +8,7 @@ import { TableCard } from "@/components/data-table";
 import { EditLink, RowActions } from "@/components/row-actions";
 import { Skeleton } from "@/components/skeleton";
 import { can, requirePermission } from "@/lib/core/auth";
+import { limitedBy } from "@/lib/core/limits";
 import { baseUnitOf, loadItem } from "@/lib/catalog/item";
 import { submit } from "./actions";
 
@@ -56,7 +57,9 @@ async function Isi({
             cell: (u) => (base?.id === u.id ? "1" : `1 ${u.unit.name} = ${num(u.conversion)} ${base?.unit.name ?? ""}`),
           },
           { header: "Barcode", cell: (u) => <span className="font-mono">{u.barcode ?? "—"}</span> },
-          { header: "Harga pokok", className: "num", cell: (u) => rp(u.cost) },
+          ...(limitedBy(user.role, "pokokitem")
+            ? []
+            : [{ header: "Harga pokok", className: "num", cell: (u: (typeof rows)[number]) => rp(u.cost) }]),
           { header: "Komisi", className: "num", cell: (u) => rp(u.salesCommission) },
           {
             header: "Aksi",

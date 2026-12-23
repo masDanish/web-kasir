@@ -1,5 +1,6 @@
 "use client";
 
+import { useDateLocked } from "@/components/limits";
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { AlertCircle, LoaderCircle, Plus, Trash2 } from "lucide-react";
@@ -33,6 +34,7 @@ export function JournalForm({
   initial?: JournalInitial;
   revise?: { id: number; number: string };
 }) {
+  const dateLocked = useDateLocked("jurnal");
   const [doc, setDoc] = useState({
     date: initial?.date ?? today,
     note: initial?.note ?? "",
@@ -101,6 +103,7 @@ export function JournalForm({
                 type="date"
                 value={doc.date}
                 max={today}
+                readOnly={dateLocked}
                 onChange={(e) => {
                   clear();
                   setDoc({ ...doc, date: e.target.value });

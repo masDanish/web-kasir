@@ -14,7 +14,7 @@ import {
 import { assertPeriodOpen, assertVoidable, postJournal, reverseJournal } from "./journal";
 import { advisoryLock } from "../core/lock";
 import { nextNumber } from "../core/numbering";
-import { documentDate, readKey } from "../purchase/purchase";
+import { inputDate, readKey } from "../purchase/purchase";
 
 const D = Prisma.Decimal;
 type Dec = Prisma.Decimal;
@@ -82,7 +82,8 @@ export async function postCash(
       throw new FinanceError("Transaksi ini sudah dibatalkan. Muat ulang halaman untuk transaksi baru.");
     return { id: twin.id, number: twin.number, total: twin.total };
   }
-  const date = documentDate(input.date, branch.timezone);
+  const from = revisedFromId && (await tx.cashTransaction.findUnique({ where: { id: revisedFromId } }));
+  const date = inputDate(input.date, branch.timezone, from ? from.date : null);
   await assertPeriodOpen(tx, branch, date);
   const [main, ...others] = await pickAccounts(tx, [input.accountId, ...input.lines.map((l) => l.accountId)]);
   if (!main.isCashBank) throw new FinanceError(`Akun ${main.code} ${main.name} bukan akun kas atau bank.`);

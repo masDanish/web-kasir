@@ -9,6 +9,7 @@ import { Skeleton } from "@/components/skeleton";
 import { MODE_LABEL, MODES } from "@/lib/catalog/item-price";
 import { loadSheet, readSheetFilter, sheetParams, sheetRows, sheetWhere } from "@/lib/catalog/price-sheet";
 import { can, requirePermission } from "@/lib/core/auth";
+import { limitedBy } from "@/lib/core/limits";
 import { jumlah, rp } from "@/lib/core/format";
 import { pageInfo, readParams } from "@/lib/core/paging";
 import { prisma } from "@/lib/core/prisma";
@@ -20,6 +21,7 @@ const PATH = "/item/harga-massal";
 
 async function Isi({ searchParams }: { searchParams: SP }) {
   const { user } = await requirePermission("item.view");
+  const hideCost = limitedBy(user.role, "pokokitem");
   const canUpdate = can(user.role.permissions, "item.update");
   const sp = await searchParams;
   const filter = readSheetFilter(sp);
@@ -42,7 +44,7 @@ async function Isi({ searchParams }: { searchParams: SP }) {
             <th>Item</th>
             <th>Satuan</th>
             <th>Berlaku untuk</th>
-            <th className="num">Harga pokok</th>
+            {!hideCost && <th className="num">Harga pokok</th>}
             <th className="num">Harga jual (Rp)</th>
           </tr>
         </thead>
@@ -78,7 +80,7 @@ async function Isi({ searchParams }: { searchParams: SP }) {
                         ? `Mulai ${jumlah(r.minQty)}`
                         : "Semua"}
                   </td>
-                  <td className="num">{rp(r.cost)}</td>
+                  {!hideCost && <td className="num">{rp(r.cost)}</td>}
                   <td className="num">
                     {canUpdate ? (
                       <>

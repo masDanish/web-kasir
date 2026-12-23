@@ -5,6 +5,7 @@ import { AppShell } from "@/components/app-shell";
 import { Skeleton } from "@/components/skeleton";
 import { can, requirePermission } from "@/lib/core/auth";
 import { localDate } from "@/lib/core/dates";
+import { limitedBy } from "@/lib/core/limits";
 import { first } from "@/lib/core/paging";
 import { prisma } from "@/lib/core/prisma";
 import { purchaseAccountOptions } from "@/lib/purchase/account-options";
@@ -92,7 +93,7 @@ async function Isi({ searchParams }: { searchParams: SP }) {
         accounts: { otherCostSeparate: false, otherCostFromId: null, otherCostAccountId: null, taxAccountId: null },
         supplier: order.supplier,
         warehouseId,
-        lines: await receiveLines(branch.id, order.lines, null),
+        lines: await receiveLines(branch.id, order.lines, null, limitedBy(user.role, "pokokbeli")),
       }}
     />
   );

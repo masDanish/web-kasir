@@ -17,7 +17,7 @@ import { nextNumber } from "../core/numbering";
 import { localDate } from "../core/dates";
 import {
   BANK_METHODS,
-  documentDate,
+  inputDate,
   lockDocument,
   moneyAccount,
   parseMoneyInput,
@@ -203,7 +203,7 @@ export async function postSettlement(
   // urutan kunci tetap (id naik), supaya dua pembayaran yang berbagi faktur tidak saling menunggu
   const lines = [...input.lines].sort((a, b) => a.documentId - b.documentId);
   for (const l of lines) await lockDocument(tx, l.documentId);
-  const date = documentDate(input.date, branch.timezone);
+  const date = inputDate(input.date, branch.timezone);
   await assertPeriodOpen(tx, branch, date);
   const docs = new Map(
     (
@@ -308,7 +308,7 @@ export async function clearGiro(
   const head = await lockSettlement(tx, branch.id, side, id);
   if (head.method !== "GIRO") throw new FinanceError("Pembayaran ini bukan BG atau cek.");
   if (head.clearedAt) throw new FinanceError(`BG/Cek ${head.reference} sudah ditandai cair.`);
-  const date = documentDate(day, branch.timezone);
+  const date = inputDate(day, branch.timezone);
   if (localDate(date, branch.timezone) < localDate(head.date, branch.timezone))
     throw new FinanceError("Tanggal cair tidak boleh sebelum tanggal pembayaran.");
   await assertPeriodOpen(tx, branch, date);

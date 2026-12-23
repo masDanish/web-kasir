@@ -6,7 +6,9 @@ import { Building2, LogOut } from "lucide-react";
 import { logout } from "@/app/login/actions";
 import { readGeneral } from "@/lib/core/app-settings";
 import { requireBranch } from "@/lib/core/auth";
+import { limitedBy, menuLimit } from "@/lib/core/limits";
 import { FreshPage } from "@/components/fresh-page";
+import { LimitsProvider } from "@/components/limits";
 import { MobileNavButton } from "@/components/mobile-nav";
 import { QuickFind } from "@/components/quick-find";
 import { SidebarNav, type NavGroup } from "@/components/sidebar-nav";
@@ -32,14 +34,16 @@ async function AppShellInner({ children, active = "/", title, description, actio
   const canSee = (permission?: string) => !permission || permissions.includes("*") || permissions.includes(permission);
 
   // izin diperiksa di server; ke komponen client hanya dikirim menu yang boleh dilihat
-  const groups: NavGroup[] = NAVIGATION.map((group) => ({
-    title: group.title,
-    icon: group.icon,
-    flat: group.flat,
-    links: group.links
-      .filter((link) => canSee(link.permission))
-      .map(({ label, href, icon }) => ({ label, href, icon })),
-  })).filter((group) => group.links.length > 0);
+  const groups: NavGroup[] = NAVIGATION.filter((group) => !limitedBy(user.role, menuLimit(group.title)))
+    .map((group) => ({
+      title: group.title,
+      icon: group.icon,
+      flat: group.flat,
+      links: group.links
+        .filter((link) => canSee(link.permission))
+        .map(({ label, href, icon }) => ({ label, href, icon })),
+    }))
+    .filter((group) => group.links.length > 0);
 
   return (
     <div className="ipos-shell">
@@ -95,7 +99,9 @@ async function AppShellInner({ children, active = "/", title, description, actio
               {actions && <div className="ipos-page-actions">{actions}</div>}
             </div>
           )}
-          <FreshPage>{children}</FreshPage>
+          <LimitsProvider value={permissions.includes("*") ? [] : user.role.limits}>
+            <FreshPage>{children}</FreshPage>
+          </LimitsProvider>
         </main>
         <footer className="ipos-footer">{appName} · Sistem Informasi Penjualan & Persediaan</footer>
       </div>

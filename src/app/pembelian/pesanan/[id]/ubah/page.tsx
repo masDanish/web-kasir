@@ -4,6 +4,7 @@ import { AppShell } from "@/components/app-shell";
 import { Skeleton } from "@/components/skeleton";
 import { can, requirePermission } from "@/lib/core/auth";
 import { localDate } from "@/lib/core/dates";
+import { limitedBy } from "@/lib/core/limits";
 import { prisma } from "@/lib/core/prisma";
 import { PurchaseEditor } from "../../../editor";
 import { editorLines, editorTerms, editorWarehouses, pageId } from "../../../editor-data";
@@ -38,7 +39,7 @@ async function Isi({ params }: { params: Params }) {
         deliveryDate: d.deliveryDate ? localDate(d.deliveryDate, branch.timezone) : "",
         note: d.note ?? "",
         ...editorTerms(d),
-        lines: await editorLines(branch.id, d.lines),
+        lines: await editorLines(branch.id, d.lines, limitedBy(user.role, "pokokpesanan")),
       }}
     />
   );

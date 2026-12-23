@@ -6,7 +6,7 @@ import { PosDialog } from "../kasir/picker";
 import { submit } from "../item/harga-massal/actions";
 import { rupiah } from "./input";
 
-type Row = { key: string; unit: string; label: string; cost: string; price: string };
+type Row = { key: string; unit: string; label: string; cost: string | null; price: string };
 
 /** Ubah harga jual satu item tanpa meninggalkan faktur. Harganya langsung tersimpan di master, terpisah dari fakturnya. */
 export function PriceDialog({ item, onClose }: { item: { id: number; name: string }; onClose: () => void }) {
@@ -51,7 +51,7 @@ export function PriceDialog({ item, onClose }: { item: { id: number; name: strin
                     <tr key={r.key}>
                       <td>{r.unit}</td>
                       <td>{r.label}</td>
-                      <td className="num">{rupiah(r.cost)}</td>
+                      <td className="num">{r.cost === null ? "-" : rupiah(r.cost)}</td>
                       <td className="num">
                         <input type="hidden" name={`o:${r.key}`} value={r.price} />
                         <input

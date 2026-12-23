@@ -1,5 +1,6 @@
 "use client";
 
+import { useDateLocked, useLimited } from "@/components/limits";
 import Link from "next/link";
 import { useState } from "react";
 import { AlertCircle, LoaderCircle } from "lucide-react";
@@ -40,6 +41,8 @@ export function SettleForm({
   today: string;
 }) {
   const t = SETTLE[side];
+  const dateLocked = useDateLocked(t.menu);
+  const accountLocked = useLimited("akun");
   const [pay, setPay] = useState<Record<number, string>>(() =>
     Object.fromEntries(bills.filter((b) => b.id === focus).map((b) => [b.id, editable(b.balance)])),
   );
@@ -212,6 +215,7 @@ export function SettleForm({
                 type="date"
                 value={doc.date}
                 max={today}
+                readOnly={dateLocked}
                 onChange={(e) => {
                   clear();
                   setDoc({ ...doc, date: e.target.value });
@@ -233,7 +237,7 @@ export function SettleForm({
                 ))}
               </select>
             </label>
-            {doc.method === "CASH" && cashAccounts.length > 0 && (
+            {doc.method === "CASH" && !accountLocked && cashAccounts.length > 0 && (
               <label className="ipos-field">
                 <span>Akun kas</span>
                 <select

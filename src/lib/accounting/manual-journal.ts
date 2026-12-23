@@ -4,7 +4,7 @@ import { FinanceError, isId, pickAccounts, readAmount, readNote, record, type Fi
 import { postJournal, reverseJournalById } from "./journal";
 import { MAX_ROWS } from "./journal-view";
 import { advisoryLock } from "../core/lock";
-import { documentDate, readKey } from "../purchase/purchase";
+import { inputDate, readKey } from "../purchase/purchase";
 
 type Tx = Prisma.TransactionClient;
 export type ManualInput = {
@@ -44,7 +44,12 @@ export function parseManual(raw: unknown): ManualInput {
 }
 
 /** Simpan jurnal manual. Keseimbangan dan periode diperiksa postJournal. Aman diulang dengan kunci klien yang sama. */
-export async function postManual(tx: Tx, ctx: FinanceCtx, input: ManualInput): Promise<{ id: number; number: string }> {
+export async function postManual(
+  tx: Tx,
+  ctx: FinanceCtx,
+  input: ManualInput,
+  oldDate: Date | null = null, // tanggal jurnal yang diubah
+): Promise<{ id: number; number: string }> {
   const { branch, userId } = ctx;
   await advisoryLock(tx, `jurnal:${input.clientKey}`);
   const twin = await tx.journal.findUnique({
@@ -62,7 +67,7 @@ export async function postManual(tx: Tx, ctx: FinanceCtx, input: ManualInput): P
   );
   const { journal } = await postJournal(tx, {
     branch,
-    date: documentDate(input.date, branch.timezone),
+    date: inputDate(input.date, branch.timezone, oldDate),
     refType: "MANUAL",
     note: input.note,
     isAdjustment: input.isAdjustment,
@@ -108,7 +113,7 @@ export async function reviseManual(
   await advisoryLock(tx, `jurnaldoc:${fromId}`);
   const old = await tx.journal.findFirst({
     where: { id: fromId, branchId: ctx.branch.id },
-    select: { number: true, refType: true, reversedBy: { select: { id: true } } },
+    select: { number: true, refType: true, date: true, reversedBy: { select: { id: true } } },
   });
   if (!old) throw new FinanceError("Jurnal yang diubah tidak ditemukan.");
   if (old.refType !== "MANUAL")
@@ -121,7 +126,7 @@ export async function reviseManual(
     if (twin) return { ...twin, old: old.number }; // dikirim ulang sesudah berhasil
     throw new FinanceError(`Jurnal ${old.number} sudah dihapus atau diubah.`);
   }
-  const made = await postManual(tx, ctx, input);
+  const made = await postManual(tx, ctx, input, old.date);
   const r = await reverseJournalById(tx, {
     branch: ctx.branch,
     id: fromId,

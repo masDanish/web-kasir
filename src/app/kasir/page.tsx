@@ -77,6 +77,7 @@ async function Isi() {
       banks={banks}
       wallets={wallets}
       autoPrint={autoPrint}
+      limits={user.role.permissions.includes("*") ? [] : user.role.limits}
     />
   );
 }

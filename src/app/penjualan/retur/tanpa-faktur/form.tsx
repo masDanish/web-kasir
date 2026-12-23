@@ -1,5 +1,6 @@
 "use client";
 
+import { Unless, useLimited } from "@/components/limits";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
@@ -51,7 +52,7 @@ export function FreeSalesReturnForm({
   warehouses,
   banks,
   today,
-  canPrice,
+  canPrice: mayPrice,
   tax,
   accounts,
 }: {
@@ -64,6 +65,9 @@ export function FreeSalesReturnForm({
 }) {
   const uid = useId();
   const router = useRouter();
+  const canPrice = !useLimited("harga") && mayPrice;
+  const canDiscount = !useLimited("potongan") && mayPrice;
+  const accountLocked = useLimited("akun");
   const [customer, setCustomer] = useState<Option | null>(null);
   const [picking, setPicking] = useState(false);
   const [doc, setDoc] = useState({
@@ -383,7 +387,7 @@ export function FreeSalesReturnForm({
                         )}
                       </td>
                       <td>
-                        {canPrice ? (
+                        {canDiscount ? (
                           <input
                             className="ipos-input ipos-buy-disc"
                             maxLength={40}
@@ -446,7 +450,7 @@ export function FreeSalesReturnForm({
         <div className="ipos-card-body ipos-buy-foot">
           <div className="flex flex-col gap-4">
             <div className="ipos-form-grid">
-              {canPrice && (
+              {canDiscount && (
                 <label className="ipos-field">
                   <span>Diskon nota (%)</span>
                   <input
@@ -476,7 +480,7 @@ export function FreeSalesReturnForm({
                   />
                 </label>
               )}
-              {doc.taxMode !== "NONE" && (
+              {doc.taxMode !== "NONE" && !accountLocked && (
                 <AccountSelect
                   label="Akun pajak"
                   empty="Bawaan (Setting Perkiraan)"
@@ -495,32 +499,34 @@ export function FreeSalesReturnForm({
                   onChange={(e) => patch({ otherCost: e.target.value })}
                 />
               </label>
-              <label className="ipos-field">
-                <span>Biaya lain</span>
-                <select
-                  value={doc.otherCostSeparate ? "pisah" : "total"}
-                  onChange={(e) => patch({ otherCostSeparate: e.target.value === "pisah" })}
-                >
-                  <option value="total">Ditambahkan ke total (diganti ke pelanggan)</option>
-                  <option value="pisah">Dibayar terpisah (biaya toko)</option>
-                </select>
-              </label>
-              {doc.otherCostSeparate && (
+              <Unless limit="akun">
+                <label className="ipos-field">
+                  <span>Biaya lain</span>
+                  <select
+                    value={doc.otherCostSeparate ? "pisah" : "total"}
+                    onChange={(e) => patch({ otherCostSeparate: e.target.value === "pisah" })}
+                  >
+                    <option value="total">Ditambahkan ke total (diganti ke pelanggan)</option>
+                    <option value="pisah">Dibayar terpisah (biaya toko)</option>
+                  </select>
+                </label>
+                {doc.otherCostSeparate && (
+                  <AccountSelect
+                    label="Dibayar dari kas *"
+                    empty="Pilih akun kas"
+                    options={accounts.cash}
+                    value={doc.otherCostFromId}
+                    onChange={(otherCostFromId) => patch({ otherCostFromId })}
+                  />
+                )}
                 <AccountSelect
-                  label="Dibayar dari kas *"
-                  empty="Pilih akun kas"
-                  options={accounts.cash}
-                  value={doc.otherCostFromId}
-                  onChange={(otherCostFromId) => patch({ otherCostFromId })}
+                  label="Akun biaya lain"
+                  empty="Bawaan (Setting Perkiraan)"
+                  options={accounts.other}
+                  value={doc.otherCostAccountId}
+                  onChange={(otherCostAccountId) => patch({ otherCostAccountId })}
                 />
-              )}
-              <AccountSelect
-                label="Akun biaya lain"
-                empty="Bawaan (Setting Perkiraan)"
-                options={accounts.other}
-                value={doc.otherCostAccountId}
-                onChange={(otherCostAccountId) => patch({ otherCostAccountId })}
-              />
+              </Unless>
             </div>
             {refund > 0 && (
               <RefundFields

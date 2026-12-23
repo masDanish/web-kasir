@@ -9,9 +9,12 @@ type Line = Prisma.DocumentLineGetPayload<object>;
 const qtyText = (q: Prisma.Decimal) => q.toString().replace(".", ",");
 
 /** Baris dokumen tersimpan menjadi isian formulir. */
-export async function editorLines(branchId: number, lines: Line[]): Promise<EditorLine[]> {
+export async function editorLines(branchId: number, lines: Line[], hidePrice = false): Promise<EditorLine[]> {
   const items = new Map(
-    (await purchaseItems(prisma, branchId, [...new Set(lines.map((l) => l.itemId))])).map((i) => [i.itemId, i]),
+    (await purchaseItems(prisma, branchId, [...new Set(lines.map((l) => l.itemId))], hidePrice)).map((i) => [
+      i.itemId,
+      i,
+    ]),
   );
   return lines.map((l) => {
     const { code, name, units, useSerial } = items.get(l.itemId)!;
@@ -38,10 +41,15 @@ const lineDiscount = (l: Line) =>
     : { discount: l.discount ?? "", discountRp: false };
 
 /** Baris pesanan yang masih bersisa. draft = faktur draf yang sedang diubah; tanpa draft semua sisa diusulkan diterima. */
-export async function receiveLines(branchId: number, orderLines: Line[], draft: Line[] | null): Promise<EditorLine[]> {
+export async function receiveLines(
+  branchId: number,
+  orderLines: Line[],
+  draft: Line[] | null,
+  hidePrice = false,
+): Promise<EditorLine[]> {
   const open = orderLines.filter((l) => l.qty.gt(l.fulfilledQty) || draft?.some((x) => x.sourceLineId === l.id));
-  const saved = draft ? await editorLines(branchId, draft) : [];
-  return (await editorLines(branchId, open)).map((line, i) => {
+  const saved = draft ? await editorLines(branchId, draft, hidePrice) : [];
+  return (await editorLines(branchId, open, hidePrice)).map((line, i) => {
     const left = open[i].qty.sub(open[i].fulfilledQty);
     const mine = saved.find((x) => x.sourceLineId === open[i].id);
     return {

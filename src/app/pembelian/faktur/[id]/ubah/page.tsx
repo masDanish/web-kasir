@@ -4,6 +4,7 @@ import { AppShell } from "@/components/app-shell";
 import { Skeleton } from "@/components/skeleton";
 import { can, requirePermission } from "@/lib/core/auth";
 import { localDate } from "@/lib/core/dates";
+import { limitedBy } from "@/lib/core/limits";
 import { prisma } from "@/lib/core/prisma";
 import { purchaseAccountOptions } from "@/lib/purchase/account-options";
 import { PurchaseEditor } from "../../../editor";
@@ -49,8 +50,8 @@ async function Isi({ params }: { params: Params }) {
         ...editorTerms(d),
         accounts: editorAccounts(d),
         lines: d.source
-          ? await receiveLines(branch.id, d.source.lines, d.lines)
-          : await editorLines(branch.id, d.lines),
+          ? await receiveLines(branch.id, d.source.lines, d.lines, limitedBy(user.role, "pokokbeli"))
+          : await editorLines(branch.id, d.lines, limitedBy(user.role, "pokokbeli")),
       }}
     />
   );

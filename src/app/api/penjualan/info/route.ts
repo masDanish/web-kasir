@@ -1,3 +1,4 @@
+import { limitedBy } from "@/lib/core/limits";
 import { prisma } from "@/lib/core/prisma";
 import { customerReceivable } from "@/lib/sales/receivable";
 import { denied, reply } from "../../pembelian/context";
@@ -13,7 +14,8 @@ const int = (v: string | null) => {
  * ?pelanggan=<id>: alamat, kontak, limit, dan piutang semua cabang. ?satuan=<id>: daftar harga per level dan jumlah.
  */
 export async function GET(req: Request) {
-  if (!(await salesContext())) return denied();
+  const ctx = await salesContext();
+  if (!ctx) return denied();
   const params = new URL(req.url).searchParams;
   const customerId = int(params.get("pelanggan"));
   if (customerId !== null) {
@@ -50,7 +52,7 @@ export async function GET(req: Request) {
     });
   }
   const unitId = int(params.get("satuan"));
-  if (unitId !== null) {
+  if (unitId !== null && !limitedBy(ctx.user.role, "jualcari")) {
     const prices = await prisma.itemPrice.findMany({
       where: { itemUnitId: unitId },
       orderBy: [{ level: "asc" }, { minQty: "asc" }],

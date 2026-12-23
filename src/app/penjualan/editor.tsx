@@ -1,5 +1,6 @@
 "use client";
 
+import { useDateLocked, useLimited } from "@/components/limits";
 import Link from "next/link";
 import { EmptyRow } from "@/components/list-parts";
 import { useEffect, useId, useRef, useState } from "react";
@@ -87,7 +88,7 @@ export function SalesEditor({
   initial,
   warehouses,
   today,
-  canPrice,
+  canPrice: mayPrice,
   save,
   history = false,
   buyHistory = false,
@@ -113,6 +114,11 @@ export function SalesEditor({
   const uid = useId(); // halaman lain bisa masih tersimpan di dokumen, jadi id harus unik
   const router = useRouter();
   const [doc, setDoc] = useState(initial);
+  const canPrice = !useLimited("harga") && mayPrice;
+  const canDiscount = !useLimited("potongan") && mayPrice;
+  const accountLocked = useLimited("akun");
+  const hidePrices = useLimited("jualcari");
+  const dateLocked = useDateLocked(invoice ? "penjualan" : "pesananjual");
   const [rows, setRows] = useState<Row[]>(() => initial.lines.map((l, i) => ({ ...l, key: i })));
   const [picking, setPicking] = useState<"pelanggan" | "sales" | null>(null);
   const [quote, setQuote] = useState<{ key: string; data: Quote | null; error: string | null }>({
@@ -189,10 +195,16 @@ export function SalesEditor({
     searchRef.current?.focus();
   };
   const setCustomer = (customer: Party | null) => {
-    if (customer?.id !== doc.customer?.id && !canPrice) {
+    if (customer?.id !== doc.customer?.id && !(canPrice && canDiscount)) {
       // harga khusus disetujui untuk pelanggan lama; tanpa hak, pelanggan baru memakai harga otomatis
-      setRows((rs) => rs.map((r) => ({ ...r, price: "", discount: "", discountRp: false })));
-      patch({ customer, discount: "", ...resetDue() });
+      setRows((rs) =>
+        rs.map((r) => ({
+          ...r,
+          ...(!canPrice && { price: "" }),
+          ...(!canDiscount && { discount: "", discountRp: false }),
+        })),
+      );
+      patch({ customer, ...(!canDiscount && { discount: "" }), ...resetDue() });
     } else patch({ customer, ...resetDue() });
   };
 
@@ -376,6 +388,7 @@ export function SalesEditor({
                 value={doc.date}
                 max={today}
                 required
+                readOnly={dateLocked}
                 onChange={(e) => patch({ date: e.target.value, ...resetDue() })}
               />
             </label>
@@ -610,7 +623,7 @@ export function SalesEditor({
                             isi {Number(unit.conversion).toLocaleString("id-ID")}
                           </small>
                         )}
-                        {unit && (
+                        {unit && !hidePrices && (
                           <small className="block">
                             <PriceLevels unitId={unit.id} unitName={unit.name} />
                           </small>
@@ -637,7 +650,7 @@ export function SalesEditor({
                         )}
                       </td>
                       <td>
-                        {canPrice ? (
+                        {canDiscount ? (
                           <div className="flex gap-1">
                             <select
                               className="ipos-input"
@@ -666,7 +679,7 @@ export function SalesEditor({
                         )}
                         {auto && (
                           <small className="ipos-muted block">
-                            {canPrice && (line.nominal ? `${line.discount} ` : `${line.discount}% `)}
+                            {canDiscount && (line.nominal ? `${line.discount} ` : `${line.discount}% `)}
                             {auto}
                           </small>
                         )}
@@ -697,7 +710,7 @@ export function SalesEditor({
       <section className="ipos-card">
         <div className="ipos-card-body ipos-buy-foot">
           <div className="ipos-form-grid">
-            {canPrice && (
+            {canDiscount && (
               <label className="ipos-field">
                 <span>Diskon nota (%)</span>
                 <input
@@ -752,7 +765,7 @@ export function SalesEditor({
                 />
               </label>
             )}
-            {accounts && accountOptions && (
+            {accounts && accountOptions && !accountLocked && (
               <>
                 {canPrice && (
                   <AccountSelect

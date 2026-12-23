@@ -1,5 +1,6 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { apiContext } from "@/lib/core/auth";
+import { runLimited } from "@/lib/core/limit-scope";
 import { FinanceError, type FinanceCtx } from "@/lib/accounting/finance";
 import { JournalError } from "@/lib/accounting/journal";
 import { PosError } from "@/lib/pos/pos-pricing";
@@ -19,7 +20,10 @@ export async function runFinance<T extends object>(
   const { user, branch } = auth;
   const ctx: FinanceCtx = { branch: { id: branch.id, code: branch.code, timezone: branch.timezone }, userId: user.id };
   try {
-    return { ok: true, ...(await prisma.$transaction((tx) => fn(tx, ctx), { timeout, maxWait: 10_000 })) };
+    const r = await runLimited(user.role, permission, () =>
+      prisma.$transaction((tx) => fn(tx, ctx), { timeout, maxWait: 10_000 }),
+    );
+    return { ok: true, ...r };
   } catch (e) {
     // uang, tanggal, dan bank memakai pembaca yang sama dengan pembelian dan penjualan, jadi kesalahannya juga wajar di sini
     if (e instanceof FinanceError || e instanceof PurchaseError || e instanceof PosError || e instanceof JournalError)

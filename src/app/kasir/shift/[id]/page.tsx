@@ -2,12 +2,13 @@ import Link from "next/link";
 import { Fact, Info } from "@/components/list-parts";
 import { Pager } from "@/components/pager";
 import { rp, selisihText, waktu } from "@/lib/core/format";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { ArrowLeft } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { Skeleton } from "@/components/skeleton";
 import { can, requirePermission } from "@/lib/core/auth";
+import { limitedBy } from "@/lib/core/limits";
 import { pageInfo, readParams, type SP } from "@/lib/core/paging";
 import { prisma } from "@/lib/core/prisma";
 import { shiftSummary } from "@/lib/pos/shift";
@@ -18,6 +19,7 @@ type Params = Promise<{ id: string }>;
 
 async function Isi({ params, searchParams }: { params: Params; searchParams: SP }) {
   const { user, branch } = await requirePermission("kasir.view");
+  if (limitedBy(user.role, "kasirlaporan")) redirect("/ditolak");
   const id = Number((await params).id);
   if (!Number.isInteger(id) || id < 1 || id > 2147483647) notFound();
   const seeAll = can(user.role.permissions, "kasir.delete");

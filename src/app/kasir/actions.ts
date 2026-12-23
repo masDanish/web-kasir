@@ -1,6 +1,9 @@
 "use server";
 
 import { requirePermission } from "@/lib/core/auth";
+import { runLimited } from "@/lib/core/limit-scope";
+import { limitedBy } from "@/lib/core/limits";
+import { guardCommissions } from "@/lib/sales/sales";
 import { JournalError } from "@/lib/accounting/journal";
 import { holdSale, parseHold, removeHeld } from "@/lib/pos/pos-held";
 import { PosError } from "@/lib/pos/pos-pricing";
@@ -28,6 +31,7 @@ export async function pay(raw: unknown): Promise<PayResult> {
   const cab = { id: branch.id, code: branch.code, timezone: branch.timezone };
   try {
     const input = parseSale(raw);
+    await runLimited(user.role, "kasir.create", async () => guardCommissions(input));
     const r = await prisma.$transaction(
       async (tx) => {
         const { taxMode, taxRate } = await readPosSettings(tx, branch.id);
@@ -57,9 +61,11 @@ export type SimpleResult = { ok: true } | { ok: false; message: string };
 /** Tahan keranjang sebagai DRAFT. */
 export async function hold(raw: unknown): Promise<SimpleResult> {
   const { user, branch } = await requirePermission("kasir.create");
+  if (limitedBy(user.role, "kasirpending")) return { ok: false, message: "Role Anda tidak boleh menahan transaksi." };
   const cab = { id: branch.id, code: branch.code, timezone: branch.timezone };
   try {
     const input = parseHold(raw);
+    await runLimited(user.role, "kasir.create", async () => guardCommissions(input));
     await prisma.$transaction(
       async (tx) => {
         const { taxMode, taxRate } = await readPosSettings(tx, branch.id);
@@ -76,6 +82,8 @@ export async function hold(raw: unknown): Promise<SimpleResult> {
 
 export async function dropHeld(id: unknown): Promise<SimpleResult> {
   const { user, branch } = await requirePermission("kasir.create");
+  if (limitedBy(user.role, "kasirhapus"))
+    return { ok: false, message: "Role Anda tidak boleh membuang transaksi yang ditahan." };
   if (typeof id !== "number" || !Number.isInteger(id) || id < 1 || id > 2147483647)
     return { ok: false, message: "Transaksi tidak valid." };
   try {

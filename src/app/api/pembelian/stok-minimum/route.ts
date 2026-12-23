@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/core/prisma";
 import { purchaseItems } from "@/lib/purchase/purchase-catalog";
 import { listLowStock } from "@/lib/stock/stock-report";
+import { limitedBy } from "@/lib/core/limits";
 import { denied, purchaseContext, reply } from "../context";
 
 const MAX = 200;
@@ -28,6 +29,7 @@ export async function GET(req: Request) {
         prisma,
         ctx.branch.id,
         rows.map((r) => r.id),
+        limitedBy(ctx.user.role, "pokokpesanan"),
       )
     ).map((i) => [i.itemId, i]),
   );

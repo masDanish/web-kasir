@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useLimited } from "@/components/limits";
 import type { AccountOption } from "@/lib/purchase/account-options";
 
 const TRANSFER = [{ value: "TRANSFER", label: "Transfer bank" }];
@@ -24,6 +25,7 @@ export function MoneyFields({
   cashAccounts?: AccountOption[]; // diisi = tunai boleh dari akun kas lain, seperti "Kode Akun" di iPOS
 }) {
   const [method, setMethod] = useState("CASH");
+  const accountLocked = useLimited("akun");
   return (
     <div className="ipos-form-grid">
       <label className="ipos-field">
@@ -50,7 +52,7 @@ export function MoneyFields({
           ))}
         </select>
       </label>
-      {method === "CASH" && cashAccounts && cashAccounts.length > 0 && (
+      {method === "CASH" && !accountLocked && cashAccounts && cashAccounts.length > 0 && (
         <label className="ipos-field">
           <span>Akun kas</span>
           <select name="cashAccountId" defaultValue="">

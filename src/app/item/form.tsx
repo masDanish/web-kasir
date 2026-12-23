@@ -4,7 +4,15 @@ import { prisma } from "@/lib/core/prisma";
 import { ACCOUNT_FIELDS, baseUnitOf, ITEM_TYPES, TAX_KINDS, TYPE_LABEL, type LoadedItem } from "@/lib/catalog/item";
 import { submit } from "./actions";
 
-export async function ItemForm({ editing, copy = null }: { editing: LoadedItem | null; copy?: LoadedItem | null }) {
+export async function ItemForm({
+  editing,
+  copy = null,
+  hideCost = false,
+}: {
+  editing: LoadedItem | null;
+  copy?: LoadedItem | null;
+  hideCost?: boolean; // batasan role: harga pokok tidak tampil dan tidak bisa diubah
+}) {
   const source = editing ?? copy; // asal nilai awal isian
   const current = source as unknown as Record<string, number | null> | null;
   const accountIds = ACCOUNT_FIELDS.map((f) => current?.[f.field] ?? 0);
@@ -147,16 +155,18 @@ export async function ItemForm({ editing, copy = null }: { editing: LoadedItem |
                   </select>
                 )}
               </label>
-              <label className="ipos-field">
-                Harga pokok (Rp)
-                <input
-                  name="costPrice"
-                  type="number"
-                  step="0.01"
-                  min={0}
-                  defaultValue={source?.costPrice.toString() ?? "0"}
-                />
-              </label>
+              {!hideCost && (
+                <label className="ipos-field">
+                  Harga pokok (Rp)
+                  <input
+                    name="costPrice"
+                    type="number"
+                    step="0.01"
+                    min={0}
+                    defaultValue={source?.costPrice.toString() ?? "0"}
+                  />
+                </label>
+              )}
               <label className="ipos-field">
                 Stok minimum (barang)
                 <input
@@ -179,16 +189,18 @@ export async function ItemForm({ editing, copy = null }: { editing: LoadedItem |
                     Harga jual (Rp)
                     <input name="price" type="number" step="0.01" min={0} placeholder="boleh diisi nanti" />
                   </label>
-                  <label className="ipos-field">
-                    Markup (%)
-                    <input
-                      name="markupPercent"
-                      type="number"
-                      step="0.01"
-                      min={0}
-                      placeholder="harga jual kosong = harga pokok + markup"
-                    />
-                  </label>
+                  {!hideCost && (
+                    <label className="ipos-field">
+                      Markup (%)
+                      <input
+                        name="markupPercent"
+                        type="number"
+                        step="0.01"
+                        min={0}
+                        placeholder="harga jual kosong = harga pokok + markup"
+                      />
+                    </label>
+                  )}
                   <label className="ipos-field">
                     Komisi sales per satuan (Rp)
                     <input name="salesCommission" type="number" step="0.01" min={0} defaultValue="0" />

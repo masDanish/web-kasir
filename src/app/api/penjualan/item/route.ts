@@ -1,5 +1,6 @@
 import { posSearch } from "@/lib/pos/pos-catalog";
 import { prisma } from "@/lib/core/prisma";
+import { limitedBy } from "@/lib/core/limits";
 import { denied, reply } from "../../pembelian/context";
 import { salesContext } from "../context";
 
@@ -18,14 +19,18 @@ export async function GET(req: Request) {
     (await prisma.warehouse.count({ where: { id: wh, branchId: ctx.branch.id } })) > 0;
   if (!ok) return Response.json({ message: "Gudang tidak valid." }, { status: 400 });
   const items = await posSearch(params.get("q") ?? "", wh);
+  const hidePrice = limitedBy(ctx.user.role, "jualcari");
+  const hideStock = limitedBy(ctx.user.role, "stokcari");
   return reply({
     items: items.map((i) => {
       const unit = i.units.find((u) => u.id === i.unitId) ?? i.units[0];
       return {
         ...i,
+        units: hidePrice ? i.units.map((u) => ({ ...u, price: null })) : i.units,
+        stock: hideStock ? null : i.stock,
         info: [
-          unit.price === null ? "harga belum diatur" : `Rp${angka(unit.price)} / ${unit.name}`,
-          i.stock !== null && `stok ${angka(i.stock)}`,
+          hidePrice ? unit.name : unit.price === null ? "harga belum diatur" : `Rp${angka(unit.price)} / ${unit.name}`,
+          !hideStock && i.stock !== null && `stok ${angka(i.stock)}`,
         ]
           .filter(Boolean)
           .join(" · "),

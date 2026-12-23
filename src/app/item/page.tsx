@@ -13,6 +13,7 @@ import { can, requirePermission } from "@/lib/core/auth";
 import { baseUnitOf, ITEM_TYPES, TYPE_LABEL } from "@/lib/catalog/item";
 import { first, pageInfo, readParams } from "@/lib/core/paging";
 import { countItems, ITEM_SORTS, pageItemIds, type ItemSort } from "@/lib/catalog/item-search";
+import { limitedBy } from "@/lib/core/limits";
 import { prisma } from "@/lib/core/prisma";
 import { submit } from "./actions";
 
@@ -157,7 +158,9 @@ async function Isi({ searchParams }: { searchParams: SP }) {
             className: "num",
             cell: (r) => (r.type === "GOODS" ? jumlah(stock.get(r.id) ?? 0) : "—"),
           },
-          { header: "Harga pokok", className: "num", cell: (r) => rp(r.costPrice) },
+          ...(limitedBy(user.role, "pokokitem")
+            ? []
+            : [{ header: "Harga pokok", className: "num", cell: (r: (typeof rows)[number]) => rp(r.costPrice) }]),
           {
             header: "Kelola",
             cell: (r) => (

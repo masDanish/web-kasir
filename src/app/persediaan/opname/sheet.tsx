@@ -1,5 +1,6 @@
 "use client";
 
+import { Unless } from "@/components/limits";
 import { memo, useCallback, useEffect, useId, useRef, useState, useTransition } from "react";
 import { EmptyRow } from "@/components/list-parts";
 import { Barcode, LoaderCircle, RotateCcw, Trash2 } from "lucide-react";
@@ -207,13 +208,15 @@ export function CountSheet({
               <ActionForm action={postingOpname} label="Posting opname">
                 <input type="hidden" name="id" value={id} />
                 <input type="hidden" name="seen" value={countStamp(lines)} />
-                <label className="ipos-field max-w-md">
-                  <span>Akun lawan selisih</span>
-                  <select name="counterAccountId" defaultValue="">
-                    <option value="">Ikut Setting Perkiraan</option>
-                    <AccountOptions accounts={accounts} />
-                  </select>
-                </label>
+                <Unless limit="akun">
+                  <label className="ipos-field max-w-md">
+                    <span>Akun lawan selisih</span>
+                    <select name="counterAccountId" defaultValue="">
+                      <option value="">Ikut Setting Perkiraan</option>
+                      <AccountOptions accounts={accounts} />
+                    </select>
+                  </label>
+                </Unless>
               </ActionForm>
             </>
           )}

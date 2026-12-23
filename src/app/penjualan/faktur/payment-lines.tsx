@@ -1,5 +1,6 @@
 "use client";
 
+import { useLimited } from "@/components/limits";
 import { Plus, Trash2 } from "lucide-react";
 import { senText, toSen } from "../../kasir/money";
 import { editable } from "../../pembelian/input";
@@ -46,7 +47,7 @@ export function PaymentLines({
   wallets,
   rest,
   onChange,
-  cashAccounts = [],
+  cashAccounts: allCash = [],
 }: {
   lines: PayLine[];
   banks: Option[];
@@ -55,6 +56,8 @@ export function PaymentLines({
   rest: number;
   onChange: (lines: PayLine[]) => void;
 }) {
+  const accountLocked = useLimited("akun");
+  const cashAccounts = accountLocked ? [] : allCash;
   const optionsOf = (method: string) => (method === "CASH" ? cashAccounts : method === "EMONEY" ? wallets : banks);
   const patch = (key: number, p: Partial<PayLine>) => onChange(lines.map((l) => (l.key === key ? { ...l, ...p } : l)));
   return (

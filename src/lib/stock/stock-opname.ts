@@ -4,6 +4,7 @@ import { Prisma } from "../../generated/prisma/client";
 import { postJournal } from "../accounting/journal";
 import { advisoryLock } from "../core/lock";
 import { nextNumber } from "../core/numbering";
+import { guardAccounts } from "../purchase/purchase";
 import { lockSerials, serialsIn, serialsOut } from "./serial";
 import { lockStock, openDocument, StockError, stockIn, stockOut } from "./stock";
 import { checkStockItem, counterOf, lockStockDraft, ownWarehouse, STOCK_DOC, type StockCtx } from "./stock-doc";
@@ -272,6 +273,7 @@ export async function postOpname(
   counterAccountId: number | null = null,
 ): Promise<{ number: string; changed: number }> {
   const { branch } = ctx;
+  guardAccounts({ counterAccountId });
   const doc = await lockStockDraft(tx, ctx, "OPNAME", id);
   const counted = doc.lines.filter((l) => l.countedAt !== null);
   if (counted.length === 0) throw new StockError("Belum ada barang yang dihitung.");

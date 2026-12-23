@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import type { Result } from "@/components/action-form";
 import { checkPostableAccount } from "@/lib/accounting/account-check";
 import { requirePermission } from "@/lib/core/auth";
+import { limitedBy } from "@/lib/core/limits";
 import { ACCOUNT_FIELDS, checkItemCode, idOrNull, ITEM_TYPES, TAX_KINDS, type BasicType } from "@/lib/catalog/item";
 import { createItem, ItemError } from "@/lib/catalog/item-create";
 import { detectImage, MAX_IMAGE_BYTES } from "@/lib/catalog/item-image";
@@ -18,7 +19,8 @@ export async function submit(_prev: Result, form: FormData): Promise<Result> {
   const id = Number(form.get("id")) || 0;
 
   if (intent === "save") {
-    await requirePermission(id ? "item.update" : "item.create");
+    const { user } = await requirePermission(id ? "item.update" : "item.create");
+    const hideCost = limitedBy(user.role, "pokokitem");
 
     const name = String(form.get("name") ?? "").trim();
     const type = String(form.get("type") ?? "") as BasicType;
@@ -69,6 +71,16 @@ export async function submit(_prev: Result, form: FormData): Promise<Result> {
     const existing = id ? await prisma.item.findUnique({ where: { id } }) : null;
     if (id && !existing) return fail("Data tidak ditemukan.");
 
+    // harga pokok yang tidak boleh dilihat tidak diambil dari browser: tetap yang lama, atau milik item yang disalin
+    let costPrice = costText;
+    if (hideCost) {
+      const copyFrom = idOrNull(form.get("copyFrom"));
+      const from =
+        existing ??
+        (copyFrom ? await prisma.item.findUnique({ where: { id: copyFrom }, select: { costPrice: true } }) : null);
+      costPrice = from?.costPrice.toFixed(2) ?? "0";
+    }
+
     // akun per item: hanya yang relevan untuk jenisnya, harus akun detail
     const accounts: Record<string, number | null> = {};
     for (const f of ACCOUNT_FIELDS) {
@@ -87,7 +99,7 @@ export async function submit(_prev: Result, form: FormData): Promise<Result> {
       supplierId,
       rack: rack || null,
       description: description || null,
-      costPrice: costText,
+      costPrice,
       taxKind: taxKind || null,
       taxCode: taxCode || null,
       forSale: form.get("forSale") === "on",

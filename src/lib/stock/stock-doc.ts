@@ -6,7 +6,8 @@ import { controlAccounts } from "../accounting/finance";
 import { advisoryLock } from "../core/lock";
 import { nextNumber } from "../core/numbering";
 import { localDate } from "../core/dates";
-import { documentDate, readMoney } from "../purchase/purchase";
+import { isLimited } from "../core/limit-scope";
+import { documentDate, guardAccounts, inputDate, readMoney } from "../purchase/purchase";
 import { explodeAssembly } from "../catalog/assembly";
 import { loadAssemblyParts } from "../catalog/assembly-parts";
 import { readSerials } from "./serial";
@@ -211,6 +212,20 @@ export async function lockStockDraft(tx: Tx, ctx: StockCtx, type: StockDocType, 
   return doc;
 }
 
+/** Role yang tidak boleh melihat harga pokok tidak mengisinya: dipakai harga draf lama, atau harga pokok master. */
+async function fillCosts(tx: Tx, lines: StockLineInput[], before: StockDoc | null): Promise<void> {
+  const units = await tx.itemUnit.findMany({
+    where: { id: { in: lines.map((l) => l.itemUnitId) } },
+    include: { item: { select: { costPrice: true } } },
+  });
+  for (const l of lines) {
+    const u = units.find((x) => x.id === l.itemUnitId);
+    const old = before?.lines.find((x) => x.itemUnitId === l.itemUnitId);
+    if (old) l.cost = old.cost.toFixed(2);
+    else if (u) l.cost = (u.cost.isZero() ? u.item.costPrice.mul(u.conversion) : u.cost).toFixed(2);
+  }
+}
+
 /** Simpan draf baru atau ganti isi draf lama. Kunci klien yang sama mengembalikan dokumen yang sudah tersimpan. */
 export async function saveStockDraft(
   tx: Tx,
@@ -219,6 +234,7 @@ export async function saveStockDraft(
   p: { id: number | null; clientKey: string; input: StockDraftInput },
 ): Promise<{ id: number; number: string }> {
   const { input } = p;
+  let before: StockDoc | null = null;
   if (p.id === null) {
     await advisoryLock(tx, `stok:${p.clientKey}`);
     const old = await tx.stockDocument.findUnique({
@@ -230,13 +246,15 @@ export async function saveStockDraft(
         throw new StockError("Kunci dokumen sudah dipakai, muat ulang halaman.");
       return { id: old.id, number: old.number };
     }
-  } else await lockStockDraft(tx, ctx, type, p.id);
+  } else before = await lockStockDraft(tx, ctx, type, p.id);
 
-  const date = documentDate(input.date, ctx.branch.timezone);
+  const date = inputDate(input.date, ctx.branch.timezone, before?.date);
   await ownWarehouse(tx, ctx.branch.id, input.warehouseId);
   if (type === "TRANSFER") await targetWarehouse(tx, input.warehouseId, input.toWarehouseId!);
   const counterAccountId = input.counterAccountId ?? null;
+  guardAccounts({ counterAccountId }, { counterAccountId: before?.counterAccountId });
   if (counterAccountId !== null) await checkCounter(tx, ctx.branch.id, counterAccountId);
+  if (type === "ITEM_IN" && isLimited("pokokmasuk")) await fillCosts(tx, input.lines, before);
   const loaded = await loadStockLines(tx, input.lines, { assembly: type === "ITEM_OUT" });
   const lines = input.lines.map((l, i) => ({
     itemId: loaded[i].itemId,

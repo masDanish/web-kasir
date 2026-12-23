@@ -1,5 +1,7 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { apiContext, can } from "@/lib/core/auth";
+import { runLimited } from "@/lib/core/limit-scope";
+import { limitedBy } from "@/lib/core/limits";
 import { JournalError } from "@/lib/accounting/journal";
 import { PosError } from "@/lib/pos/pos-pricing";
 import { prisma } from "@/lib/core/prisma";
@@ -21,12 +23,15 @@ export async function runSales<T extends object>(
   const ctx: SalesCtx = {
     branch: { id: branch.id, code: branch.code, timezone: branch.timezone },
     userId: user.id,
-    canPrice: allow("hargajual.update"),
+    canPrice: allow("hargajual.update") && !limitedBy(user.role, "harga"),
+    canDiscount: allow("hargajual.update") && !limitedBy(user.role, "potongan"),
   };
   try {
     return {
       ok: true,
-      ...(await prisma.$transaction((tx) => fn(tx, ctx, allow), { timeout: 30_000, maxWait: 10_000 })),
+      ...(await runLimited(user.role, permission, () =>
+        prisma.$transaction((tx) => fn(tx, ctx, allow), { timeout: 30_000, maxWait: 10_000 }),
+      )),
     };
   } catch (e) {
     // isian uang, tanggal, dan alasan batal memakai pembaca yang sama dengan pembelian, jadi PurchaseError juga wajar di sini

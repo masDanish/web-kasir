@@ -31,6 +31,8 @@ import {
   type DraftInput,
   type MoneyInput,
   type PurchaseCtx,
+  guardAccounts,
+  guardDiscounts,
 } from "./purchase";
 import { payableOf } from "./purchase-invoice";
 import { computePurchase } from "./purchase-pricing";
@@ -401,6 +403,8 @@ export async function postFreeReturn(
     input.offsets.map((o) => o.documentId),
   );
   const { draft } = input;
+  guardAccounts(draft.accounts);
+  guardDiscounts(draft);
   await checkDocAccounts(tx, ctx.branch.id, draft.accounts);
   const priced = await priceDraft(tx, ctx, draft);
   return writeReturn(

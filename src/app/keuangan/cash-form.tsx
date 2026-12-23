@@ -1,5 +1,6 @@
 "use client";
 
+import { useDateLocked } from "@/components/limits";
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { AlertCircle, LoaderCircle, Plus, Trash2 } from "lucide-react";
@@ -55,6 +56,7 @@ export function CashForm({
 }) {
   const k = CASH_PAGE[type];
   const transfer = type === "TRANSFER";
+  const dateLocked = useDateLocked(k.menu);
   const [doc, setDoc] = useState({
     date: initial?.date ?? today,
     accountId: initial?.accountId ?? cash[0]?.id ?? 0,
@@ -120,6 +122,7 @@ export function CashForm({
                 type="date"
                 value={doc.date}
                 max={today}
+                readOnly={dateLocked}
                 onChange={(e) => {
                   clear();
                   setDoc({ ...doc, date: e.target.value });

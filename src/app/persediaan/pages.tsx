@@ -15,6 +15,7 @@ import { StatusBadge } from "@/components/status-badge";
 import { Prisma } from "@/generated/prisma/client";
 import { can, requirePermission } from "@/lib/core/auth";
 import { localDate } from "@/lib/core/dates";
+import { limitedBy } from "@/lib/core/limits";
 import { pageInfo, readParams, type SP } from "@/lib/core/paging";
 import { prisma } from "@/lib/core/prisma";
 import { draftStamp, stockItems } from "@/lib/stock/stock-catalog";
@@ -305,6 +306,7 @@ export async function DocDetail({
         : null
       : moves.filter((m) => m.stockLineId === lineId).reduce((s, m) => s.add(m.value.abs()), new D(0));
   const values = d.lines.map((l, i) => valueOf(l.id, i));
+  const hideCost = limitedBy(user.role, type === "TRANSFER" ? "hargatransfer" : "pokokmasuk");
   const journal =
     !draft && allow("jurnal.view")
       ? await prisma.journal.findFirst({
@@ -373,8 +375,12 @@ export async function DocDetail({
                 <tr>
                   <th>Item</th>
                   <th className="text-right">Jumlah</th>
-                  <th className="text-right">Harga pokok per satuan (Rp)</th>
-                  <th className="text-right">Nilai (Rp)</th>
+                  {!hideCost && (
+                    <>
+                      <th className="text-right">Harga pokok per satuan (Rp)</th>
+                      <th className="text-right">Nilai (Rp)</th>
+                    </>
+                  )}
                 </tr>
               </thead>
               <tbody>
@@ -407,8 +413,12 @@ export async function DocDetail({
                       {angka(l.qty)} {l.itemUnit.unit.name}
                       {!l.conversion.eq(1) && <small className="ipos-muted block">isi {angka(l.conversion)}</small>}
                     </td>
-                    <td className="num">{values[i] ? rp(values[i].div(l.qty)) : "saat posting"}</td>
-                    <td className="num">{values[i] ? rp(values[i]) : "-"}</td>
+                    {!hideCost && (
+                      <>
+                        <td className="num">{values[i] ? rp(values[i].div(l.qty)) : "saat posting"}</td>
+                        <td className="num">{values[i] ? rp(values[i]) : "-"}</td>
+                      </>
+                    )}
                   </tr>
                 ))}
               </tbody>
@@ -420,12 +430,16 @@ export async function DocDetail({
                   <td className="num">
                     <b>{angka(d.lines.reduce<Prisma.Decimal>((s, l) => s.add(l.qty), new D(0)))}</b>
                   </td>
-                  <td className="text-right">{values.every((v) => v !== null) && <b>Total nilai</b>}</td>
-                  <td className="num">
-                    {values.every((v) => v !== null) && (
-                      <b>{rp(values.reduce<Prisma.Decimal>((s, v) => s.add(v!), new D(0)))}</b>
-                    )}
-                  </td>
+                  {!hideCost && (
+                    <>
+                      <td className="text-right">{values.every((v) => v !== null) && <b>Total nilai</b>}</td>
+                      <td className="num">
+                        {values.every((v) => v !== null) && (
+                          <b>{rp(values.reduce<Prisma.Decimal>((s, v) => s.add(v!), new D(0)))}</b>
+                        )}
+                      </td>
+                    </>
+                  )}
                 </tr>
               </tfoot>
             </table>
@@ -566,7 +580,8 @@ export async function DocNew({ type }: { type: FormType }) {
 }
 
 export async function DocEdit({ type, params }: { type: FormType; params: Params }) {
-  const { branch } = await requirePermission(`${KINDS[type].menu}.update`);
+  const { user, branch } = await requirePermission(`${KINDS[type].menu}.update`);
+  const hide = { cost: limitedBy(user.role, type === "TRANSFER" ? "hargatransfer" : "pokokmasuk") };
   const id = pageId((await params).id);
   if (id === null) notFound();
   const d = await prisma.stockDocument.findFirst({
@@ -577,7 +592,7 @@ export async function DocEdit({ type, params }: { type: FormType; params: Params
   if (d.status !== "DRAFT") redirect(`${KINDS[type].path}/${id}`);
   const warehouseId = (type === "ITEM_IN" ? d.toWarehouseId : d.fromWarehouseId) ?? 0;
   const items = new Map(
-    (await stockItems(prisma, [...new Set(d.lines.map((l) => l.itemId))], null, type === "ITEM_OUT")).map((i) => [
+    (await stockItems(prisma, [...new Set(d.lines.map((l) => l.itemId))], null, type === "ITEM_OUT", hide)).map((i) => [
       i.itemId,
       i,
     ]),
@@ -607,7 +622,7 @@ export async function DocEdit({ type, params }: { type: FormType; params: Params
             baseUnit,
             itemUnitId: l.itemUnitId,
             qty: l.qty.toString().replace(".", ","),
-            cost: editable(l.cost.toFixed(2)),
+            cost: hide.cost ? "" : editable(l.cost.toFixed(2)),
             useSerial,
             serials: l.serialNos,
           };

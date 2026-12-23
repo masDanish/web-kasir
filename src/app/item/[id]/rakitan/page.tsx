@@ -9,6 +9,7 @@ import { EditLink, RowActions } from "@/components/row-actions";
 import { Skeleton } from "@/components/skeleton";
 import { Prisma } from "@/generated/prisma/client";
 import { can, requirePermission } from "@/lib/core/auth";
+import { limitedBy } from "@/lib/core/limits";
 import { baseUnitOf, TYPE_LABEL } from "@/lib/catalog/item";
 import { loadAssembly } from "@/lib/catalog/item-assembly";
 import { submit } from "./actions";
@@ -18,6 +19,7 @@ type P = Promise<{ id: string }>;
 
 async function Isi({ params, searchParams }: { params: P; searchParams: Promise<{ saved?: Raw }> }) {
   const { user } = await requirePermission("item.view");
+  const hideCost = limitedBy(user.role, "pokokitem");
   const canUpdate = can(user.role.permissions, "item.update");
   const n = Number((await params).id);
   const item = Number.isInteger(n) && n > 0 ? await loadAssembly(n) : null;
@@ -53,7 +55,15 @@ async function Isi({ params, searchParams }: { params: P; searchParams: Promise<
           { header: "Jenis", cell: (p) => TYPE_LABEL[p.component.type] ?? p.component.type },
           { header: "Jumlah", className: "num", cell: (p) => String(Number(p.qty.toString())) },
           { header: "Satuan dasar", cell: (p) => baseUnitOf(p.component.units)?.unit.name ?? "—" },
-          { header: "Harga pokok", className: "num", cell: (p) => rp(p.component.costPrice) },
+          ...(hideCost
+            ? []
+            : [
+                {
+                  header: "Harga pokok",
+                  className: "num",
+                  cell: (p: (typeof item.components)[number]) => rp(p.component.costPrice),
+                },
+              ]),
           {
             header: "Aksi",
             className: "text-right",

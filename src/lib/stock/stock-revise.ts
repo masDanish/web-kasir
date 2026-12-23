@@ -5,6 +5,7 @@
 import { randomUUID } from "node:crypto";
 import type { Prisma } from "../../generated/prisma/client";
 import { localDate } from "../core/dates";
+import { withoutLimits } from "../core/limit-scope";
 import { StockError } from "./stock";
 import { lockStockDoc, saveStockDraft, STOCK_DOC, voidStockDoc, type FormType, type StockCtx } from "./stock-doc";
 import { voidTransfer } from "./stock-send";
@@ -43,6 +44,6 @@ export async function reviseStockDoc(
   const note = `Batal untuk diubah: ${reason}`;
   if (type === "TRANSFER") await voidTransfer(tx, ctx, id, note);
   else await voidStockDoc(tx, ctx, type, id, note);
-  const draft = await saveStockDraft(tx, ctx, type, { id: null, clientKey: randomUUID(), input });
+  const draft = await withoutLimits(() => saveStockDraft(tx, ctx, type, { id: null, clientKey: randomUUID(), input }));
   return { id: draft.id, number: draft.number, old: doc.number };
 }

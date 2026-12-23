@@ -1,5 +1,6 @@
 "use client";
 
+import { useLimited } from "@/components/limits";
 import { senText, toSen } from "./money";
 
 /** Sales di keranjang atau faktur; manual = sistem komisinya tidak aktif, jadi nilainya diketik. */
@@ -17,7 +18,8 @@ export function commissionsOf(sales: SalesPick[]): string[] | null {
 export const COMMISSION_ERROR = "Komisi sales belum benar. Contoh: 5000 atau 5.000";
 
 export function CommissionInput({ sales, onChange }: { sales: SalesPick; onChange: (text: string) => void }) {
-  if (!sales.manual) return null;
+  const locked = useLimited("komisi");
+  if (!sales.manual || locked) return null;
   return (
     <input
       inputMode="decimal"

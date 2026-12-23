@@ -3,13 +3,14 @@
 // Saat diposting, `price` dan `discount` diisi nilai yang benar-benar dipakai.
 import { Prisma } from "../../generated/prisma/client";
 import type { BranchRef } from "../accounting/journal";
+import { isLimited } from "../core/limit-scope";
 import { advisoryLock } from "../core/lock";
 import { netTotals } from "../catalog/pricing";
 import { nextNumber } from "../core/numbering";
 import { localDate } from "../core/dates";
 import { PosError } from "../pos/pos-pricing";
 import { readCommissions, readSales } from "../pos/pos-sale";
-import { checkAccount, documentDate, lockDocument } from "../purchase/purchase";
+import { checkAccount, guardAccounts, inputDate, lockDocument } from "../purchase/purchase";
 import {
   parseSalesPricing,
   priceSale,
@@ -24,8 +25,8 @@ export { SalesError } from "./sales-pricing";
 
 type Tx = Prisma.TransactionClient;
 
-/** canPrice = hak hargajual.update. */
-export type SalesCtx = { branch: BranchRef; userId: number; canPrice: boolean };
+/** canPrice = hak hargajual.update; canDiscount hanya berbeda bila role dibatasi pada harga atau potongan saja. */
+export type SalesCtx = { branch: BranchRef; userId: number; canPrice: boolean; canDiscount?: boolean };
 export type SalesDraftInput = SalesPricingInput & {
   warehouseId: number;
   date: string; // YYYY-MM-DD menurut zona waktu cabang
@@ -153,6 +154,19 @@ export function storedSalesDraft(doc: SalesDoc, timezone: string): SalesDraftInp
   };
 }
 
+/** Tolak komisi yang diketik role yang komisinya dikunci, kecuali sama dengan yang sudah tersimpan untuk sales itu. */
+export function guardCommissions(
+  input: { sales: number[]; commissions?: string[] },
+  old: { sales: { salespersonId: number; commission: Prisma.Decimal }[] } | null = null,
+): void {
+  if (!isLimited("komisi")) return;
+  input.sales.forEach((id, i) => {
+    const value = new Prisma.Decimal(input.commissions?.[i] ?? "0");
+    const saved = old?.sales.find((s) => s.salespersonId === id)?.commission ?? 0;
+    if (!value.isZero() && !value.eq(saved)) throw new SalesError("Role Anda tidak boleh mengisi komisi sales.");
+  });
+}
+
 async function checkHeader(tx: Tx, ctx: SalesCtx, kind: SalesKind, input: SalesDraftInput) {
   if (kind.needCustomer && input.customerId === null) throw new SalesError("Pilih pelanggan.");
   const warehouse = await tx.warehouse.findFirst({
@@ -191,6 +205,7 @@ export async function saveSalesDraft(
 ): Promise<{ id: number; number: string }> {
   const { branch, userId } = ctx;
   const approved: Approved = { discounts: [], lines: [] };
+  let before: SalesDoc | null = null;
   if (p.id === null) {
     await advisoryLock(tx, `jual:${p.clientKey}`);
     const twin = await tx.document.findUnique({
@@ -205,6 +220,7 @@ export async function saveSalesDraft(
   } else {
     const old = await lockSales(tx, ctx, kind, p.id);
     if (old.status !== "DRAFT") throw new SalesError(`Hanya ${kind.label.toLowerCase()} draf yang bisa diubah.`);
+    before = old;
     // harga khusus yang dulu diisi pemegang hak tidak hilang saat draf diubah pengguna lain, selama pelanggannya sama
     const stored = storedSalesDraft(old, branch.timezone);
     if (stored.customerId === p.input.customerId) {
@@ -213,7 +229,9 @@ export async function saveSalesDraft(
     }
   }
   const { input } = p;
-  const date = documentDate(input.date, branch.timezone);
+  const date = inputDate(input.date, branch.timezone, before?.date);
+  guardAccounts(input.accounts ?? {}, before ? salesAccountsOf(before) : {});
+  guardCommissions(input, before);
   await checkHeader(tx, ctx, kind, input);
   const extra = await p.extra?.(date);
   if (extra?.order) approved.discounts.push(extra.order.discount); // diskon nota pesanan boleh ikut ke faktur
@@ -221,6 +239,7 @@ export async function saveSalesDraft(
     timezone: branch.timezone,
     at: date,
     canPrice: ctx.canPrice,
+    canDiscount: ctx.canDiscount,
     approved,
     round: kind.type === "SALE",
     menu: kind.type === "SALE" ? "SALE" : "ORDER",

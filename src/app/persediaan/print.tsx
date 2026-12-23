@@ -12,6 +12,7 @@ import {
 } from "@/components/doc-print";
 import { Prisma } from "@/generated/prisma/client";
 import { requirePermission } from "@/lib/core/auth";
+import { limitedBy } from "@/lib/core/limits";
 import { rp, tanggal, waktu } from "@/lib/core/format";
 import { prisma } from "@/lib/core/prisma";
 import { readCompany } from "@/lib/pos/receipt";
@@ -85,6 +86,8 @@ export async function DocPrintPage({
     total: values[i] ?? undefined,
     extra: l.serialNos.length > 0 ? `No. seri: ${l.serialNos.join(", ")}` : null,
   }));
+  // role yang tidak boleh melihat harga pokok mencetaknya tanpa nilai
+  const hideCost = limitedBy(user.role, "pokokmasuk");
   const allValued = values.every((v) => v !== null);
   const wh = (w: typeof d.fromWarehouse) => (w ? `${w.name}${cross ? ` (${w.branch.name})` : ""}` : null);
 
@@ -114,6 +117,8 @@ export async function DocPrintPage({
       {transfer ? (
         // kolom kosong untuk dicentang saat barang diperiksa di gudang tujuan
         <PrintLines lines={lines} money={false} extraHead={{ title: "Diperiksa", cell: () => "" }} />
+      ) : hideCost ? (
+        <PrintLines lines={lines} money={false} />
       ) : (
         <PrintLines
           lines={lines}

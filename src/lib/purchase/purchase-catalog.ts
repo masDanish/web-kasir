@@ -26,7 +26,13 @@ export async function lastPrices(db: Tx, branchId: number, itemUnitIds: number[]
 }
 
 /** Item untuk layar pembelian, urut sesuai itemIds. */
-export async function purchaseItems(db: Tx, branchId: number, itemIds: number[]): Promise<PurchaseItem[]> {
+/** hidePrice = role tidak boleh melihat harga beli terakhir: kolom harga dikosongkan. */
+export async function purchaseItems(
+  db: Tx,
+  branchId: number,
+  itemIds: number[],
+  hidePrice = false,
+): Promise<PurchaseItem[]> {
   const items = await db.item.findMany({
     where: { id: { in: itemIds } },
     include: { units: { include: { unit: true }, orderBy: [{ conversion: "asc" }, { id: "asc" }] } },
@@ -58,7 +64,7 @@ export async function purchaseItems(db: Tx, branchId: number, itemIds: number[])
           id: u.id,
           name: u.unit.name,
           conversion: u.conversion.toString(),
-          price: prices.get(u.id) ?? u.cost.toFixed(2),
+          price: hidePrice ? "" : (prices.get(u.id) ?? u.cost.toFixed(2)),
         })),
         defaultUnitId: (i.units.find((u) => u.conversion.eq(1)) ?? i.units[0])?.id ?? null,
       },
@@ -66,7 +72,7 @@ export async function purchaseItems(db: Tx, branchId: number, itemIds: number[])
   });
 }
 
-export async function purchaseSearch(branchId: number, q: string): Promise<PurchaseItem[]> {
+export async function purchaseSearch(branchId: number, q: string, hidePrice = false): Promise<PurchaseItem[]> {
   const hits = await searchItems(q, { limit: 20 });
   const scanned = new Map(hits.map((h) => [h.itemId, h.scannedUnitRowId]));
   return (
@@ -74,6 +80,7 @@ export async function purchaseSearch(branchId: number, q: string): Promise<Purch
       prisma,
       branchId,
       hits.map((h) => h.itemId),
+      hidePrice,
     )
   ).map((i) => ({ ...i, defaultUnitId: scanned.get(i.itemId) ?? i.defaultUnitId }));
 }

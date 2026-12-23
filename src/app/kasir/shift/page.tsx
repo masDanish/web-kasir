@@ -9,6 +9,7 @@ import { Skeleton } from "@/components/skeleton";
 import { StatusBadge } from "@/components/status-badge";
 import { can, requirePermission } from "@/lib/core/auth";
 import { pageInfo, readParams, type SP } from "@/lib/core/paging";
+import { limitedBy } from "@/lib/core/limits";
 import { prisma } from "@/lib/core/prisma";
 import { findOpenShift, shiftSummary } from "@/lib/pos/shift";
 import { submit } from "./actions";
@@ -158,7 +159,7 @@ async function Isi({ searchParams }: { searchParams: SP }) {
                       <td className="text-right">{r.closingCash ? rp(r.closingCash) : "-"}</td>
                       <td>{r.closingCash && r.expectedCash ? selisihText(r.closingCash.sub(r.expectedCash)) : "-"}</td>
                       <td>
-                        <DetailLink href={`/kasir/shift/${r.id}`} />
+                        {limitedBy(user.role, "kasirlaporan") ? "-" : <DetailLink href={`/kasir/shift/${r.id}`} />}
                       </td>
                     </tr>
                   ))

@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ItemImage } from "@/components/item-image";
+import { LimitsProvider, useLimited } from "@/components/limits";
 import { SerialDialog } from "@/components/serial-field";
 import type { PosItem, Quote } from "@/lib/pos/pos-catalog";
 import { hold, pay } from "./actions";
@@ -51,6 +52,7 @@ export type PosProps = {
   banks: Option[];
   wallets: Option[];
   autoPrint: boolean;
+  limits: string[]; // batasan role; menahan, membuang, dan komisi diperiksa lagi di server
 };
 
 const rp = (v: string | null | undefined) =>
@@ -70,7 +72,15 @@ async function fetchItems(q: string, warehouseId: number, signal?: AbortSignal):
   return data.items;
 }
 
-export function Pos({
+export function Pos(props: PosProps) {
+  return (
+    <LimitsProvider value={props.limits}>
+      <PosScreen {...props} />
+    </LimitsProvider>
+  );
+}
+
+function PosScreen({
   storageKey,
   branchName,
   cashier,
@@ -81,6 +91,10 @@ export function Pos({
   wallets,
   autoPrint,
 }: PosProps) {
+  const dropLocked = useLimited("kasirhapus");
+  const qtyLocked = useLimited("kasirjumlah");
+  const holdLocked = useLimited("kasirpending");
+  const exitLocked = useLimited("kasirtutup");
   const [cart, setCart] = useState<CartState>(() =>
     loadCart(
       storageKey,
@@ -194,6 +208,7 @@ export function Pos({
       const text = q;
       const times = /^(\d+(?:[.,]\d+)?)\*/.exec(text); // "3*kode" = 3 buah
       const qty = times ? clean(times[1]) : "1";
+      if (qtyLocked && qty !== "1") return setMessage("Role Anda tidak boleh mengganti jumlah barang.");
       if (!isQty(qty)) return setMessage("Jumlah sebelum tanda * tidak valid.");
       if (cursor >= 0 && items[cursor]) {
         add(items[cursor], qty);
@@ -277,6 +292,7 @@ export function Pos({
 
   // ---------- aksi keranjang ----------
   const remove = (i: number) => {
+    if (dropLocked) return setMessage("Role Anda tidak boleh menghapus barang dari keranjang.");
     setRows(rows.filter((_, x) => x !== i));
     setActiveId((rows[i + 1] ?? rows[i - 1])?.itemUnitId ?? null);
     toSearch();
@@ -401,7 +417,7 @@ export function Pos({
     else if (e.key === "F7") {
       if (cart.sales.length < MAX_SALES) setDialog("sales");
       else setMessage(`Maksimal ${MAX_SALES} sales per nota.`);
-    } else if (ctrl && e.key.toLowerCase() === "s") askHold();
+    } else if (ctrl && e.key.toLowerCase() === "s" && !holdLocked) askHold();
     else if (ctrl && e.key.toLowerCase() === "o") setDialog("held");
     else if (e.key === "F4" && row) focus(qtyRef.current);
     else if (e.key === "F6" && row && row.units.length > 1)
@@ -409,7 +425,7 @@ export function Pos({
     else if (e.key === "F8" && row?.useSerial) setDialog("serial");
     else if (e.key === "PageDown" && rows.length) setActive((at + 1) % rows.length);
     else if (e.key === "PageUp" && rows.length) setActive((at - 1 + rows.length) % rows.length);
-    else if (e.key === "Delete" && e.ctrlKey && e.shiftKey && rows.length) setDialog("clear");
+    else if (e.key === "Delete" && e.ctrlKey && e.shiftKey && rows.length && !dropLocked) setDialog("clear");
     else if (e.key === "Delete" && e.ctrlKey && !e.shiftKey && row) remove(at);
     else if (!["F2", "F4", "F6"].includes(e.key)) return;
     e.preventDefault();
@@ -441,9 +457,11 @@ export function Pos({
   return (
     <div className="ipos-pos">
       <header className="ipos-pos-top">
-        <Link href="/" className="ipos-btn">
-          <ArrowLeft size={15} /> Keluar kasir
-        </Link>
+        {!exitLocked && (
+          <Link href="/" className="ipos-btn">
+            <ArrowLeft size={15} /> Keluar kasir
+          </Link>
+        )}
         <strong>Kasir</strong>
         <span className="ipos-muted">
           {branchName} · {cashier} · shift sejak {shiftSince}
@@ -686,6 +704,7 @@ export function Pos({
                         <input
                           ref={i === at ? qtyRef : undefined}
                           className="ipos-input ipos-pos-qty"
+                          readOnly={qtyLocked}
                           inputMode="decimal"
                           value={r.qty}
                           maxLength={14}
@@ -728,15 +747,17 @@ export function Pos({
                         <b>{rp(l?.net)}</b>
                       </td>
                       <td>
-                        <button
-                          type="button"
-                          className="ipos-icon-btn ipos-icon-danger"
-                          aria-label={`Hapus ${r.name}`}
-                          tabIndex={-1}
-                          onClick={() => remove(i)}
-                        >
-                          <Trash2 size={15} />
-                        </button>
+                        {!dropLocked && (
+                          <button
+                            type="button"
+                            className="ipos-icon-btn ipos-icon-danger"
+                            aria-label={`Hapus ${r.name}`}
+                            tabIndex={-1}
+                            onClick={() => remove(i)}
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        )}
                       </td>
                     </tr>
                   );
@@ -793,12 +814,12 @@ export function Pos({
               <button
                 type="button"
                 className="ipos-btn"
-                disabled={rows.length === 0}
+                disabled={rows.length === 0 || dropLocked}
                 onClick={() => setDialog("clear")}
               >
                 <Trash2 size={15} /> Kosongkan
               </button>
-              <button type="button" className="ipos-btn" disabled={!request} onClick={askHold}>
+              <button type="button" className="ipos-btn" disabled={!request || holdLocked} onClick={askHold}>
                 <Pause size={15} /> Tahan
               </button>
               <button

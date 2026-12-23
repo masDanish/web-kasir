@@ -3,6 +3,7 @@ import { Prisma } from "../../generated/prisma/client";
 import { checkDiscount } from "../catalog/discount";
 import { controlAccounts } from "../accounting/finance";
 import type { BranchRef } from "../accounting/journal";
+import { dateLocked, isLimited } from "../core/limit-scope";
 import { advisoryLock } from "../core/lock";
 import { nextNumber } from "../core/numbering";
 import { readSerials } from "../stock/serial";
@@ -176,6 +177,45 @@ export function documentDate(text: string, timezone: string, now = new Date()): 
   if (day > now) throw new PurchaseError("Tanggal tidak boleh melewati hari ini.");
   const next = startOfLocalDay(localDate(new Date(day.getTime() + 36 * 3_600_000), timezone), timezone)!;
   return new Date(next.getTime() - 1000);
+}
+
+/** Tanggal yang diketik pengguna. Role yang tanggalnya dikunci hanya boleh memakai hari ini atau tanggal lama dokumennya. */
+export function inputDate(text: string, timezone: string, old: Date | null = null): Date {
+  if (dateLocked() && text !== localDate(new Date(), timezone) && (!old || text !== localDate(old, timezone)))
+    throw new PurchaseError("Role Anda tidak boleh mengubah tanggal transaksi. Pakai tanggal hari ini.");
+  return documentDate(text, timezone);
+}
+
+/** Tolak akun pilihan dari role yang akunnya dikunci, kecuali sama dengan yang sudah tersimpan. */
+export function guardAccounts(next: object, old: object = {}): void {
+  if (!isLimited("akun")) return;
+  const before = old as Record<string, unknown>;
+  if (Object.entries(next).some(([k, v]) => (v || null) !== (before[k] || null)))
+    throw new PurchaseError("Role Anda tidak boleh memilih akun transaksi. Kosongkan pilihan akunnya.");
+}
+
+type Discounts = Pick<PricingInput, "discount"> & {
+  lines: Pick<DraftLine, "itemUnitId" | "discount" | "discountPerUnit">[];
+};
+/** Tolak potongan dari role yang potongannya dikunci, kecuali sama dengan draf lama atau pesanannya. */
+export function guardDiscounts(next: Discounts, approved: Discounts[] = []): void {
+  if (!isLimited("potongan")) return;
+  const empty = (v: string | null | undefined) => !v || !/[1-9]/.test(v);
+  const same = (a: string | null | undefined, b: string | null | undefined) =>
+    (empty(a) && empty(b)) || a === b || (!empty(a) && !empty(b) && Number(a) === Number(b));
+  const known = approved.flatMap((a) => a.lines);
+  if (!empty(next.discount) && !approved.some((a) => same(a.discount, next.discount)))
+    throw new PurchaseError("Role Anda tidak boleh mengisi diskon nota.");
+  next.lines.forEach((l, i) => {
+    if (empty(l.discount) && empty(l.discountPerUnit)) return;
+    if (
+      !known.some(
+        (k) =>
+          k.itemUnitId === l.itemUnitId && same(k.discount, l.discount) && same(k.discountPerUnit, l.discountPerUnit),
+      )
+    )
+      throw new PurchaseError(`Baris ${i + 1}: role Anda tidak boleh mengisi potongan.`);
+  });
 }
 
 /** Jatuh tempo pilihan pengguna, atau tanggal faktur + lama kredit bila kosong. */
@@ -364,13 +404,26 @@ export async function saveDraft(
         throw new PurchaseError("Kunci dokumen sudah dipakai, muat ulang halaman.");
       return { id: twin.id, number: twin.number };
     }
-  } else if ((await lockDraft(tx, ctx, kind, p.id)).status !== "DRAFT") {
+  }
+  const old = p.id === null ? null : await lockDraft(tx, ctx, kind, p.id);
+  if (old && old.status !== "DRAFT")
     throw new PurchaseError(`Hanya ${kind.label.toLowerCase()} draf yang bisa diubah.`);
+  guardAccounts(p.input.accounts, old ? storedAccounts(old) : {});
+  if (isLimited("potongan")) {
+    const lineIds = p.input.lines.flatMap((l) => (l.sourceLineId ? [l.sourceLineId] : []));
+    const orders = await tx.document.findMany({
+      where: { type: "PURCHASE_ORDER", branchId: branch.id, lines: { some: { id: { in: lineIds } } } },
+      include: { lines: true },
+    });
+    guardDiscounts(
+      p.input,
+      [...(old ? [old] : []), ...orders].map((d) => storedDraft(d, branch.timezone)),
+    );
   }
   if (kind.type === "PURCHASE_ORDER" && hasAccounts(p.input.accounts))
     throw new PurchaseError("Pilihan akun dan biaya lain terpisah hanya ada di faktur.");
   await checkDocAccounts(tx, branch.id, p.input.accounts);
-  const date = documentDate(p.input.date, branch.timezone);
+  const date = inputDate(p.input.date, branch.timezone, old?.date);
   const { head, lines } = draftData(p.input, await priceDraft(tx, ctx, p.input), date);
   const data = {
     ...head,
@@ -443,12 +496,14 @@ export function parseMoneyInput(
   if (method !== "CASH" && !isId(r.bankId)) throw new PurchaseError("Pilih bank.");
   const amount = readMoney(r.amount, "Jumlah uang");
   if (new D(amount).isZero()) throw new PurchaseError("Jumlah uang harus lebih dari 0.");
+  const cashAccountId = method === "CASH" && opts.cashAccount ? readAccount(r.cashAccountId, "Akun kas") : null;
+  guardAccounts({ cashAccountId });
   return {
     method,
     amount,
     bankId: method === "CASH" ? null : (r.bankId as number),
     reference: typeof r.reference === "string" ? r.reference.trim().slice(0, 60) || null : null,
-    cashAccountId: method === "CASH" && opts.cashAccount ? readAccount(r.cashAccountId, "Akun kas") : null,
+    cashAccountId,
   };
 }
 

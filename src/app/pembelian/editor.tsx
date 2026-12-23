@@ -1,5 +1,6 @@
 "use client";
 
+import { useDateLocked, useLimited } from "@/components/limits";
 import Link from "next/link";
 import { EmptyRow } from "@/components/list-parts";
 import { useEffect, useId, useRef, useState } from "react";
@@ -98,6 +99,11 @@ export function PurchaseEditor({
   const uid = useId(); // halaman lain bisa masih tersimpan di dokumen, jadi id harus unik
   const router = useRouter();
   const [doc, setDoc] = useState(initial);
+  const dateLocked = useDateLocked(initial.dueDate === undefined ? "pesananbeli" : "pembelian");
+  const discountLocked = useLimited("potongan");
+  const accountLocked = useLimited("akun");
+  const hidePrices = useLimited(initial.dueDate === undefined ? "pokokpesanan" : "pokokbeli"); // tanpa usulan harga
+  const sellLocked = useLimited("jualbeli");
   const [rows, setRows] = useState<Row[]>(() => initial.lines.map((l, i) => ({ ...l, key: i })));
   const [picking, setPicking] = useState(false);
   const [filling, setFilling] = useState(false); // dialog stok minimum
@@ -203,6 +209,7 @@ export function PurchaseEditor({
     for (const [i, r] of rows.entries()) {
       if (!used.includes(r)) continue;
       if (readQty(r.qty) === null) return `Baris ${i + 1}: jumlah belum benar. Contoh: 1000 atau 1,5`;
+      if (hidePrices && r.price.trim() === "") return `Baris ${i + 1}: isi harga belinya.`;
       if (readPrice(r.price) === null) return `Baris ${i + 1}: harga belum benar. Contoh: 12500 atau 12.500`;
       if (r.discountRp) {
         if (r.discount.trim() !== "" && readPrice(r.discount) === null)
@@ -362,6 +369,7 @@ export function PurchaseEditor({
                 value={doc.date}
                 max={today}
                 required
+                readOnly={dateLocked}
                 onChange={(e) => patch({ date: e.target.value, ...resetDue() })}
               />
             </label>
@@ -414,7 +422,11 @@ export function PurchaseEditor({
             </p>
           ) : (
             <>
-              <ItemSearch<PurchaseItem> endpoint="/api/pembelian/item" inputRef={searchRef} onPick={add} />
+              <ItemSearch<PurchaseItem>
+                endpoint={`/api/pembelian/item${invoice ? "" : "?untuk=pesanan"}`}
+                inputRef={searchRef}
+                onPick={add}
+              />
               {(!invoice || canNewItem) && (
                 <div className="flex flex-wrap gap-2">
                   {!invoice && (
@@ -477,7 +489,7 @@ export function PurchaseEditor({
                               </a>
                             </>
                           )}
-                          {invoice && canPrice && (
+                          {invoice && canPrice && !sellLocked && (
                             <>
                               {" "}
                               ·{" "}
@@ -559,6 +571,7 @@ export function PurchaseEditor({
                           <select
                             className="ipos-input"
                             aria-label={`Jenis diskon baris ${i + 1}`}
+                            disabled={discountLocked}
                             value={r.discountRp ? "rp" : "persen"}
                             onChange={(e) => patchRow(r.key, { discountRp: e.target.value === "rp", discount: "" })}
                           >
@@ -572,6 +585,7 @@ export function PurchaseEditor({
                             inputMode={r.discountRp ? "decimal" : undefined}
                             placeholder={r.discountRp ? "500" : "10+5"}
                             aria-label={`Diskon baris ${i + 1}`}
+                            readOnly={discountLocked}
                             value={r.discount}
                             onChange={(e) => patchRow(r.key, { discount: e.target.value })}
                             onKeyDown={(e) => next(e, null)}
@@ -608,6 +622,7 @@ export function PurchaseEditor({
               <span>Diskon nota (%)</span>
               <input
                 value={doc.discount}
+                readOnly={discountLocked}
                 maxLength={40}
                 placeholder="10+5"
                 onChange={(e) => patch({ discount: e.target.value })}
@@ -642,7 +657,7 @@ export function PurchaseEditor({
                 />
               </label>
             )}
-            {accounts && accountOptions && (
+            {accounts && accountOptions && !accountLocked && (
               <>
                 {doc.taxMode !== "NONE" && (
                   <AccountSelect

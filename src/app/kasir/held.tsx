@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Trash2 } from "lucide-react";
 import type { HeldRow } from "@/lib/pos/pos-held";
+import { useLimited } from "@/components/limits";
 import { dropHeld } from "./actions";
 import { PosDialog } from "./picker";
 
@@ -76,6 +77,7 @@ export function HeldDialog({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
+  const dropLocked = useLimited("kasirhapus");
 
   useEffect(() => {
     listRef.current?.focus();
@@ -117,7 +119,7 @@ export function HeldDialog({
     if (e.key === "ArrowDown") setCursor((c) => (c + 1) % rows.length);
     else if (e.key === "ArrowUp") setCursor((c) => (c - 1 + rows.length) % rows.length);
     else if (e.key === "Enter") run(() => onResume(rows[cursor].id));
-    else if (e.key === "Delete") {
+    else if (e.key === "Delete" && !dropLocked) {
       if (asking === rows[cursor].id) drop(rows[cursor].id);
       else return setAsking(rows[cursor].id);
     } else return;
@@ -162,7 +164,7 @@ export function HeldDialog({
               type="button"
               className={asking === r.id ? "ipos-btn ipos-btn-danger" : "ipos-icon-btn ipos-icon-danger"}
               aria-label={asking === r.id ? "Ya, hapus" : "Hapus"}
-              disabled={busy}
+              disabled={busy || dropLocked}
               onClick={() => (asking === r.id ? drop(r.id) : setAsking(r.id))}
             >
               {asking === r.id ? "Yakin hapus?" : <Trash2 size={15} />}

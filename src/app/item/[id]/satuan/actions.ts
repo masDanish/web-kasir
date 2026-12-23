@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { Result } from "@/components/action-form";
 import { requirePermission } from "@/lib/core/auth";
+import { limitedBy } from "@/lib/core/limits";
 import { idOrNull } from "@/lib/catalog/item";
 import { checkBarcode } from "@/lib/catalog/item-create";
 import { Prisma } from "@/generated/prisma/client";
@@ -17,7 +18,8 @@ export async function submit(_prev: Result, form: FormData): Promise<Result> {
   const intent = String(form.get("intent") ?? "");
   const id = Number(form.get("id")) || 0; // id baris satuan item (ItemUnit)
   const itemId = idOrNull(form.get("itemId"));
-  await requirePermission("item.update");
+  const { user } = await requirePermission("item.update");
+  const hideCost = limitedBy(user.role, "pokokitem");
   if (!itemId) return fail("Item tidak valid.");
   const item = await prisma.item.findUnique({ where: { id: itemId }, include: { units: true } });
   if (!item) return fail("Item tidak ditemukan.");
@@ -48,8 +50,13 @@ export async function submit(_prev: Result, form: FormData): Promise<Result> {
       if (conversion.lte(0)) return fail("Konversi harus lebih dari 0.");
       if (conversion.eq(1)) return fail("Konversi 1 hanya untuk satuan dasar.");
     }
-    // harga pokok satuan kosong = harga pokok item x konversi
-    const cost = costText ? new D(costText) : new D(item.costPrice).mul(conversion).toDecimalPlaces(2, D.ROUND_HALF_UP);
+    // harga pokok satuan kosong = harga pokok item x konversi; role yang tidak boleh melihatnya tidak mengubahnya
+    const cost =
+      hideCost && existing
+        ? existing.cost
+        : costText && !hideCost
+          ? new D(costText)
+          : new D(item.costPrice).mul(conversion).toDecimalPlaces(2, D.ROUND_HALF_UP);
 
     if (existing) {
       if (!isBase && !conversion.eq(existing.conversion)) {
