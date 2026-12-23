@@ -13,30 +13,46 @@ import { SALES_SUMMARY_REPORTS } from "./sales-summary";
 import { STATEMENT_REPORTS } from "./statements";
 import { STOCK_DOC_REPORTS } from "./stock-docs";
 import { SERIAL_REPORTS } from "./stock-serials";
-import type { ReportGroup } from "./types";
+import type { ReportDef, ReportGroup, ReportMenu } from "./types";
+
+/** Laporan menu iPOS dan laporan tambahan digabung; laporan yang dipakai di keduanya hanya dimuat sekali. */
+const group = (g: Omit<ReportGroup, "reports">, extra: ReportDef[]): ReportGroup => ({
+  ...g,
+  reports: [...new Set([...g.menus.flatMap((m) => ("kinds" in m ? m.kinds : [])), ...extra])],
+});
+const none: ReportMenu[] = [];
 
 export const REPORT_GROUPS: ReportGroup[] = [
-  {
-    slug: "master",
-    title: "Laporan Master Data",
-    description: "Barang, supplier, pelanggan, dan sales.",
-    permission: "lapmaster.view",
-    reports: MASTER_REPORTS,
-  },
-  {
-    slug: "pembelian",
-    title: "Laporan Pembelian",
-    description: "Pesanan, faktur, dan retur pembelian, serta rekap per item.",
-    permission: "lappembelian.view",
-    reports: [...PURCHASE_REPORTS, purchaseDaily, purchasePerItem],
-  },
-  {
-    slug: "penjualan",
-    title: "Laporan Penjualan",
-    description:
-      "Pesanan, nota kasir, faktur, dan retur penjualan, rekap per item, supplier, dan wilayah, laba kotor, grafik, poin, komisi sales, pembayaran kartu, serta kasir per shift.",
-    permission: "lappenjualan.view",
-    reports: [
+  group(
+    {
+      slug: "master",
+      title: "Laporan Master Data",
+      description: "Barang, supplier, pelanggan, dan sales.",
+      permission: "lapmaster.view",
+      menus: none,
+    },
+    MASTER_REPORTS,
+  ),
+  group(
+    {
+      slug: "pembelian",
+      title: "Laporan Pembelian",
+      description: "Pesanan, faktur, dan retur pembelian, serta rekap per item.",
+      permission: "lappembelian.view",
+      menus: none,
+    },
+    [...PURCHASE_REPORTS, purchaseDaily, purchasePerItem],
+  ),
+  group(
+    {
+      slug: "penjualan",
+      title: "Laporan Penjualan",
+      description:
+        "Pesanan, nota kasir, faktur, dan retur penjualan, rekap per item, supplier, dan wilayah, laba kotor, grafik, poin, komisi sales, pembayaran kartu, serta kasir per shift.",
+      permission: "lappenjualan.view",
+      menus: none,
+    },
+    [
       ...SALES_REPORTS,
       ...SALES_SUMMARY_REPORTS,
       ...SALES_GROUP_REPORTS,
@@ -44,29 +60,38 @@ export const REPORT_GROUPS: ReportGroup[] = [
       ...SALES_MONEY_REPORTS,
       shiftReport,
     ],
-  },
-  {
-    slug: "hutang-piutang",
-    title: "Laporan Hutang Piutang",
-    description: "Hutang dan piutang beredar, umur, mutasi, buku bantu, dan pembayarannya.",
-    permission: "laphutangpiutang.view",
-    reports: DEBT_REPORTS,
-  },
-  {
-    slug: "persediaan",
-    title: "Laporan Persediaan",
-    description: "Item masuk, item keluar, opname, transfer gudang, mutasi stok, dan nomor seri.",
-    permission: "lappersediaan.view",
-    reports: [...STOCK_DOC_REPORTS, ...SERIAL_REPORTS],
-  },
-  {
-    slug: "akuntansi",
-    title: "Laporan Akuntansi",
-    description:
-      "Daftar perkiraan, kas masuk, kas keluar, transfer kas, jurnal, buku besar, neraca saldo, neraca lajur, laba rugi, dan neraca.",
-    permission: "lapakuntansi.view",
-    reports: [...BOOK_REPORTS, ...LEDGER_REPORTS, ...STATEMENT_REPORTS],
-  },
+  ),
+  group(
+    {
+      slug: "hutang-piutang",
+      title: "Laporan Hutang Piutang",
+      description: "Hutang dan piutang beredar, umur, mutasi, buku bantu, dan pembayarannya.",
+      permission: "laphutangpiutang.view",
+      menus: none,
+    },
+    DEBT_REPORTS,
+  ),
+  group(
+    {
+      slug: "persediaan",
+      title: "Laporan Persediaan",
+      description: "Item masuk, item keluar, opname, transfer gudang, mutasi stok, dan nomor seri.",
+      permission: "lappersediaan.view",
+      menus: none,
+    },
+    [...STOCK_DOC_REPORTS, ...SERIAL_REPORTS],
+  ),
+  group(
+    {
+      slug: "akuntansi",
+      title: "Laporan Akuntansi",
+      description:
+        "Daftar perkiraan, kas masuk, kas keluar, transfer kas, jurnal, buku besar, neraca saldo, neraca lajur, laba rugi, dan neraca.",
+      permission: "lapakuntansi.view",
+      menus: none,
+    },
+    [...BOOK_REPORTS, ...LEDGER_REPORTS, ...STATEMENT_REPORTS],
+  ),
 ];
 
 export const findGroup = (slug: string) => REPORT_GROUPS.find((g) => g.slug === slug);
@@ -75,3 +100,9 @@ export function findReport(group: string, report: string) {
   const def = g?.reports.find((r) => r.slug === report);
   return g && def ? { group: g, def } : null;
 }
+
+/** Semua Jenis Laporan di menu yang memuat laporan ini. */
+export const kindsOf = (g: ReportGroup, def: ReportDef): ReportDef[] =>
+  g.menus.flatMap((m) => ("kinds" in m && m.kinds.includes(def) ? m.kinds : []));
+/** Laporan yang tidak ada di menu iPOS. */
+export const extraReports = (g: ReportGroup) => g.reports.filter((d) => kindsOf(g, d).length === 0);

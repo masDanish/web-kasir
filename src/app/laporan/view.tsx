@@ -1,6 +1,7 @@
 // Tampilan satu laporan: saringan, tabel layar, dan cetakan A4.
 import Link from "next/link";
 import { ArrowLeft, Download, Printer, RotateCcw, Search } from "lucide-react";
+import { ItemImage } from "@/components/item-image";
 import { EmptyRow } from "@/components/list-parts";
 import { Pager } from "@/components/pager";
 import { PrintButton } from "@/components/print-button";
@@ -9,9 +10,11 @@ import { ReportChart } from "@/components/report-chart";
 import { waktu } from "@/lib/core/format";
 import { prisma } from "@/lib/core/prisma";
 import { readCompany } from "@/lib/pos/receipt";
-import { cellText, dayText, isNumber } from "@/lib/report/format";
+import { cellText, dayText, isNumber, monthText } from "@/lib/report/format";
 import { CSV_ROWS, PRINT_ROWS, SCREEN_ROWS, type ReportResult } from "@/lib/report/run";
 import type { Column, ReportDef, Row } from "@/lib/report/types";
+
+import { FilterField, PeriodFields } from "./filters";
 
 const angka = (n: number) => n.toLocaleString("id-ID");
 
@@ -27,7 +30,7 @@ function ReportTable({
   const { columns } = result;
   const cls = (c: Column) => (isNumber(c.kind) ? "num" : undefined);
   const content = (r: Row, i: number) => {
-    const text = cellText(r.cells[i], columns[i].kind);
+    const text = r.wide ? r.cells[0] : cellText(r.cells[i], columns[i].kind);
     if (i === 0 && r.href && !print)
       return (
         <Link href={r.href} className="ipos-link">
@@ -54,11 +57,12 @@ function ReportTable({
         ) : (
           result.rows.map((r) => (
             <tr key={r.id} className={r.tone && `report-row-${r.tone}`}>
-              {columns.map((c, i) => (
+              {(r.wide ? columns.slice(0, 1) : columns).map((c, i) => (
                 <td
                   key={c.header}
+                  colSpan={r.wide ? columns.length : undefined}
                   className={
-                    cls(c) ??
+                    (r.wide ? "report-wide" : cls(c)) ??
                     (i > 0 && (r.cells[i]?.length ?? 0) > 10 && c.kind !== "date" ? "ipos-cell-long" : undefined)
                   }
                   style={r.level && i === 0 ? { paddingLeft: 12 + r.level * 18 } : undefined}
@@ -85,15 +89,56 @@ function ReportTable({
   );
 }
 
+/** Satu kartu per barang dengan gambarnya, seperti Katalog Bergambar di iPOS. */
+function Catalog({ result }: { result: Pick<ReportResult, "columns" | "rows"> }) {
+  if (result.rows.length === 0) return <p className="ipos-muted">Tidak ada data untuk saringan ini.</p>;
+  return (
+    <div className="report-catalog">
+      {result.rows.map((r) => (
+        <article key={r.id}>
+          {r.image && (
+            <ItemImage itemId={r.image.itemId} version={r.image.version} name={r.cells[1] ?? ""} size={110} />
+          )}
+          <dl>
+            {result.columns.map((c, i) => (
+              <div key={c.header}>
+                <dt>{c.header}</dt>
+                <dd>{cellText(r.cells[i], c.kind) || "-"}</dd>
+              </div>
+            ))}
+          </dl>
+        </article>
+      ))}
+    </div>
+  );
+}
+
+function Grand({ list }: { list: ReportResult["summary"]["grand"] }) {
+  if (!list) return null;
+  return (
+    <dl className="report-grand" aria-label="Total keseluruhan">
+      <div className="report-grand-title">Total Keseluruhan</div>
+      {list.map((g) => (
+        <div key={g.label}>
+          <dt>{g.label}</dt>
+          <dd>{cellText(g.value, g.kind)}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 export async function ReportView({
   path,
   back,
   def,
+  kinds,
   result,
   print,
   stamp,
 }: {
   path: string;
+  kinds: { label: string; href: string; current: boolean }[]; // Jenis Laporan lain di menu yang sama
   back: { href: string; label: string };
   def: ReportDef;
   result: ReportResult;
@@ -116,8 +161,10 @@ export async function ReportView({
     const company = await readCompany(prisma);
     const period =
       def.time === "period"
-        ? `Periode: ${dayText(ctx.from)} sampai ${dayText(ctx.to)}`
-        : def.time === "date" && `Per tanggal: ${dayText(ctx.to)}`;
+        ? `Periode: ${dayText(ctx.from)} s/d ${dayText(ctx.to)}`
+        : def.time === "month"
+          ? `Periode: ${monthText(ctx.from)}`
+          : def.time === "date" && `Periode sampai: ${dayText(ctx.to)}`;
     return (
       <div className="report">
         <style>{reportCss + (result.columns.length > 8 ? "@media print { @page { size: A4 landscape; } }" : "")}</style>
@@ -144,7 +191,8 @@ export async function ReportView({
             <ReportChart chart={result.chart} />
           </div>
         )}
-        <ReportTable def={def} result={result} print />
+        {def.layout === "catalog" ? <Catalog result={result} /> : <ReportTable def={def} result={result} print />}
+        <Grand list={summary.grand} />
         <p className="mt-2 text-sm">
           {count}.
           {summary.n > PRINT_ROWS &&
@@ -163,80 +211,78 @@ export async function ReportView({
       <section className="ipos-card ipos-card-body flex flex-col gap-4">
         {warning}
         {/* key: isian ikut kosong saat Reset ditekan */}
-        <form key={JSON.stringify(query)} className="flex flex-col gap-4" role="search">
-          <div className="ipos-report-filter">
-            {def.time === "period" && (
-              <label className="ipos-field">
-                <span>Dari tanggal</span>
-                <input name="dari" type="date" defaultValue={ctx.from} />
-              </label>
-            )}
-            {def.time !== "none" && (
-              <label className="ipos-field">
-                <span>{def.time === "date" ? "Per tanggal" : "Sampai tanggal"}</span>
-                <input name="sampai" type="date" defaultValue={ctx.to} />
-              </label>
-            )}
-            {result.branchChoice && result.branchChoice.choices.length > 1 && (
-              <label className="ipos-field">
-                <span>Cabang</span>
-                <select name="cabang" defaultValue={result.branchChoice.value}>
-                  {result.branchChoice.choices.map((o) => (
-                    <option key={o.value} value={o.value}>
-                      {o.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-            {result.filters.map((f) => (
-              <label key={f.name} className="ipos-field">
-                <span>{f.label}</span>
-                {f.type === "text" ? (
-                  <input name={f.name} defaultValue={f.value} maxLength={100} placeholder={f.placeholder} />
-                ) : (
-                  <select name={f.name} defaultValue={f.value}>
-                    {f.all !== undefined && <option value="">{f.all}</option>}
-                    {f.choices.map((o) => (
+        <form key={JSON.stringify(query)} className="ipos-report-form" role="search">
+          <div className="flex flex-col gap-4 min-w-0">
+            <div className="ipos-report-filter">
+              <PeriodFields def={def} ctx={ctx} query={query} />
+              {result.branchChoice && result.branchChoice.choices.length > 1 && (
+                <label className="ipos-field">
+                  <span>Cabang</span>
+                  <select name="cabang" defaultValue={result.branchChoice.value}>
+                    {result.branchChoice.choices.map((o) => (
                       <option key={o.value} value={o.value}>
                         {o.label}
                       </option>
                     ))}
                   </select>
-                )}
-              </label>
-            ))}
+                </label>
+              )}
+              {result.filters.map((f) => (
+                <FilterField key={f.name} filter={f} values={ctx.values} />
+              ))}
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+              <button type="submit" className="ipos-btn ipos-btn-primary">
+                <Search size={14} /> Tampilkan
+              </button>
+              <Link href={path} className="ipos-btn">
+                <RotateCcw size={13} /> Reset
+              </Link>
+              {summary.n > 0 && (
+                <>
+                  <Link href={link(path, { cetak: "1" })} className="ipos-btn">
+                    <Printer size={14} /> Cetak
+                  </Link>
+                  {summary.n <= CSV_ROWS ? (
+                    <>
+                      <a href={link(`/api${path}`, { format: "xlsx" })} className="ipos-btn" download>
+                        <Download size={14} /> Ekspor Excel
+                      </a>
+                      <a href={link(`/api${path}`)} className="ipos-btn" download>
+                        <Download size={14} /> Ekspor CSV
+                      </a>
+                    </>
+                  ) : (
+                    <span className="ipos-muted">
+                      Persempit saringan untuk ekspor (maksimal {angka(CSV_ROWS)} baris).
+                    </span>
+                  )}
+                </>
+              )}
+              <span className="ipos-table-count">{count}</span>
+            </div>
           </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <button type="submit" className="ipos-btn ipos-btn-primary">
-              <Search size={14} /> Tampilkan
-            </button>
-            <Link href={path} className="ipos-btn">
-              <RotateCcw size={13} /> Reset
-            </Link>
-            {summary.n > 0 && (
-              <>
-                <Link href={link(path, { cetak: "1" })} className="ipos-btn">
-                  <Printer size={14} /> Cetak
-                </Link>
-                {summary.n <= CSV_ROWS ? (
-                  <a href={link(`/api${path}`)} className="ipos-btn" download>
-                    <Download size={14} /> Ekspor CSV
-                  </a>
-                ) : (
-                  <span className="ipos-muted">
-                    Persempit saringan untuk ekspor (maksimal {angka(CSV_ROWS)} baris).
-                  </span>
-                )}
-              </>
-            )}
-            <span className="ipos-table-count">{count}</span>
-          </div>
+          {kinds.length > 1 && (
+            <fieldset className="ipos-report-kinds">
+              <legend>Jenis Laporan</legend>
+              {/* tombol kirim dengan alamat sendiri, supaya saringan yang sudah diisi ikut terbawa */}
+              {kinds.map((k) => (
+                <button key={k.href} type="submit" formAction={k.href} aria-current={k.current ? "true" : undefined}>
+                  {k.label}
+                </button>
+              ))}
+            </fieldset>
+          )}
         </form>
         {result.chart && <ReportChart chart={result.chart} />}
         <div className="ipos-table-wrap ipos-table-scroll">
-          <ReportTable def={def} result={result} print={false} />
+          {def.layout === "catalog" ? (
+            <Catalog result={result} />
+          ) : (
+            <ReportTable def={def} result={result} print={false} />
+          )}
         </div>
+        <Grand list={summary.grand} />
         {def.note && <p className="ipos-muted">{def.note}</p>}
         <Pager
           current={result.current}

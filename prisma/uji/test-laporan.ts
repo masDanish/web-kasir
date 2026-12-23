@@ -114,7 +114,7 @@ async function main() {
   );
 
   const awal = await baca(dua.id, {});
-  cek("periode bawaan bulan ini", `${awal.ctx.from}..${awal.ctx.to}/${awal.badPeriod}`, "2026-12-01..2026-12-14/false");
+  cek("periode bawaan bulan ini", `${awal.ctx.from}..${awal.ctx.to}/${awal.badPeriod}`, "2026-12-01..2026-12-31/false");
   for (const [dari, sampai] of [
     ["2026-12-31", "2026-12-01"],
     ["2026-02-30", "2026-03-01"],
@@ -194,16 +194,17 @@ async function main() {
     for (let p = 1, pages = 1; p <= Math.min(pages, 5); p++) {
       const x = await runReport(admin, A, def, raw, "screen", p);
       pages = x.pages;
-      lihat.push(...x.rows.map((b) => b.id));
+      lihat.push(...x.rows.filter((b) => !b.made).map((b) => b.id));
     }
     const jauh = await runReport(admin, A, def, raw, "screen", 99999);
+    const isi = csv.rows.filter((b) => !b.made);
     const ok =
-      csv.rows.length === csv.summary.n &&
+      isi.length === csv.summary.n &&
       csv.rows.every((b) => b.cells.length === csv.columns.length) &&
       (csv.summary.totals?.length ?? csv.columns.length) === csv.columns.length &&
       new Set(csv.rows.map((b) => b.id)).size === csv.rows.length &&
       lihat.join() ===
-        csv.rows
+        isi
           .slice(0, lihat.length)
           .map((b) => b.id)
           .join() &&

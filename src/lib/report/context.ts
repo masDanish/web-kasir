@@ -2,7 +2,6 @@
 import { Prisma } from "../../generated/prisma/client";
 import { localDate, startOfLocalDay } from "../core/dates";
 import { first } from "../core/paging";
-import { addDays } from "../stock/stock-card";
 import type { Db, Filter, Option, ReportBranch, ReportCtx, ReportDef } from "./types";
 
 const sql = Prisma.sql;
@@ -20,6 +19,10 @@ export type ReadReport = {
 
 const ALL = "semua";
 const validDay = (v: string) => startOfLocalDay(v, "UTC") !== null && v >= "2000-01-01" && v < "2100-01-01";
+
+/** Hari terakhir bulan yang memuat tanggal itu. */
+export const monthEnd = (day: string) =>
+  new Date(Date.UTC(Number(day.slice(0, 4)), Number(day.slice(5, 7)), 0)).toISOString().slice(0, 10);
 
 export async function readReport(
   db: Db,
@@ -60,32 +63,76 @@ export async function readReport(
 
   const today = localDate(now, active.timezone);
   const monthStart = `${today.slice(0, 8)}01`;
-  let [from, to] = [first(raw.dari) || monthStart, first(raw.sampai) || today];
-  if (def.time === "date") from = to;
-  const badPeriod = def.time !== "none" && !(validDay(from) && validDay(to) && from <= to);
-  if (badPeriod) [from, to] = def.time === "date" ? [today, today] : [monthStart, today];
+  // bawaannya seperti iPOS: tanggal 1 sampai akhir bulan
+  let [from, to] = [first(raw.dari) || monthStart, first(raw.sampai) || monthEnd(today)];
+  if (def.time === "date") from = to = first(raw.sampai) || today;
+  if (def.time === "month") {
+    // tautan dari laporan lain membawa `sampai`, formulirnya sendiri membawa bulan dan tahun
+    const near = validDay(first(raw.sampai)) ? first(raw.sampai) : today;
+    from = `${first(raw.tahun) || near.slice(0, 4)}-${(first(raw.bulan) || near.slice(5, 7)).padStart(2, "0")}-01`;
+    to = validDay(from) ? monthEnd(from) : from;
+  }
+  let badPeriod = def.time !== "none" && !(validDay(from) && validDay(to) && from <= to);
+  if (badPeriod) [from, to] = def.time === "date" ? [today, today] : [monthStart, monthEnd(today)];
   if (def.time === "period") query.dari = from;
-  if (def.time !== "none") query.sampai = to;
+  if (def.time === "month") Object.assign(query, { bulan: from.slice(5, 7), tahun: from.slice(0, 4) });
+  else if (def.time !== "none") query.sampai = to;
+  // jam menurut zona waktu tiap cabang; menit "sampai" ikut dihitung penuh
+  const clock = [first(raw.jam1), first(raw.jam2)].map((v) =>
+    def.clock && /^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? v : "",
+  );
+  const minutes = (v: string) => Number(v.slice(0, 2)) * 60 + Number(v.slice(3));
+  let [early, late] = [clock[0] ? minutes(clock[0]) : 0, clock[1] ? minutes(clock[1]) + 1 : 1440];
+  if (from === to && early >= late) {
+    badPeriod = true;
+    [early, late, clock[0], clock[1]] = [0, 1440, "", ""];
+  }
+  if (clock[0]) query.jam1 = clock[0];
+  if (clock[1]) query.jam2 = clock[1];
+  if (clock[0] || clock[1]) labels.push(`Jam: ${clock[0] || "00:00"} s/d ${clock[1] || "23:59"}`);
+  const plus = (d: Date, n: number) => new Date(d.getTime() + n * 60_000);
   const branches: ReportBranch[] = chosen.map((b) => ({
     ...b,
-    from: startOfLocalDay(from, b.timezone)!,
-    until: startOfLocalDay(addDays(to, 1)!, b.timezone)!,
+    from: plus(startOfLocalDay(from, b.timezone)!, early),
+    until: plus(startOfLocalDay(to, b.timezone)!, late),
   }));
 
   const values: Record<string, string> = {};
   const filters: LoadedFilter[] = [];
   for (const f of def.filters) {
-    const text = first(raw[f.name]).trim().slice(0, 100);
+    const read = (name: string) => first(raw[name]).trim().slice(0, 100);
+    const text = read(f.name);
     if (f.type === "text") {
       filters.push({ ...f, value: text, choices: [] });
       values[f.name] = text;
       if (text) labels.push(`${f.label}: "${text}"`);
+    } else if (f.type === "range") {
+      const [a, z] = [read(`${f.name}1`), read(`${f.name}2`)];
+      filters.push({ ...f, value: "", choices: f.suggest ? await f.suggest(db) : [] });
+      Object.assign(values, { [`${f.name}1`]: a, [`${f.name}2`]: z });
+      if (a) query[`${f.name}1`] = a;
+      if (z) query[`${f.name}2`] = z;
+      if (a || z) labels.push(`${f.label}: ${a || "awal"} s/d ${z || "akhir"}`);
+      continue;
+    } else if (f.type === "check") {
+      values[f.name] = text === "1" ? "1" : "";
+      filters.push({ ...f, value: values[f.name], choices: [] });
+      if (values[f.name]) labels.push(f.label);
     } else {
       const choices = typeof f.options === "function" ? await f.options(db, branches) : f.options;
-      const found = choices.find((o) => o.value === text) ?? (f.all === undefined ? choices[0] : undefined);
-      filters.push({ ...f, value: found?.value ?? "", choices });
-      values[f.name] = found?.value ?? "";
-      if (found) labels.push(`${f.label}: ${found.label}`);
+      if (f.type === "multi") {
+        // kotak centang mengirim nama yang sama berkali-kali; halaman berikutnya memakai satu teks berpemisah koma
+        const asked = [raw[f.name] ?? []].flat().flatMap((v) => v.split(","));
+        const found = choices.filter((o) => asked.includes(o.value));
+        values[f.name] = found.length === choices.length ? "" : found.map((o) => o.value).join(",");
+        filters.push({ ...f, value: values[f.name], choices });
+        if (values[f.name]) labels.push(`${f.label}: ${found.map((o) => o.label).join(", ")}`);
+      } else {
+        const found = choices.find((o) => o.value === text) ?? (f.all === undefined ? choices[0] : undefined);
+        filters.push({ ...f, value: found?.value ?? "", choices });
+        values[f.name] = found?.value ?? "";
+        if (found) labels.push(`${f.label}: ${found.label}`);
+      }
     }
     if (values[f.name]) query[f.name] = values[f.name];
   }
@@ -116,3 +163,13 @@ export const localText = (column: Prisma.Sql, time = false, tz = sql`b."tz"`) =>
 
 /** Pola ILIKE "mengandung teks ini"; tanda % dan _ dari pengguna dicari apa adanya. */
 export const likeText = (q: string) => `%${q.replace(/[\\%_]/g, "\\$&")}%`;
+
+/** Rentang kode "dari s/d" (saringan jenis range); huruf besar kecil sama saja, urutannya menurut karakter. Kosong = tidak dibatasi. */
+export function between(v: Record<string, string>, name: string, column: Prisma.Sql): Prisma.Sql {
+  const [a, z] = [v[`${name}1`], v[`${name}2`]];
+  const side = (op: Prisma.Sql, x: string | undefined) =>
+    x ? sql`AND upper(${column}) COLLATE "C" ${op} upper(${x}) COLLATE "C"` : Prisma.empty;
+  return sql`${side(sql`>=`, a)} ${side(sql`<=`, z)}`;
+}
+/** Isi saringan jenis multi sebagai daftar angka id. */
+export const idList = (v: string | undefined) => (v ? v.split(",").map(Number) : []);

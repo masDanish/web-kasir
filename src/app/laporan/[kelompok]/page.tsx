@@ -4,35 +4,68 @@ import { Suspense } from "react";
 import { AppShell } from "@/components/app-shell";
 import { Skeleton } from "@/components/skeleton";
 import { requirePermission } from "@/lib/core/auth";
-import { findGroup } from "@/lib/report/registry";
-import type { ReportGroup } from "@/lib/report/types";
+import { extraReports, findGroup } from "@/lib/report/registry";
+import type { ReportDef, ReportGroup } from "@/lib/report/types";
 
-async function Daftar({ group }: { group: ReportGroup }) {
-  await requirePermission(group.permission);
+type Entry = { title: string; href: string; description: string };
+
+function Daftar({ title, entries }: { title: string; entries: Entry[] }) {
   return (
-    <section className="ipos-card ipos-card-body">
-      <div className="ipos-table-wrap ipos-table-scroll">
-        <table className="ipos-table" aria-label={group.title}>
-          <thead>
-            <tr>
-              <th>Laporan</th>
-              <th>Isi</th>
+    <div className="ipos-table-wrap ipos-table-scroll">
+      <table className="ipos-table" aria-label={title}>
+        <thead>
+          <tr>
+            <th>{title}</th>
+            <th>Jenis laporan dan isinya</th>
+          </tr>
+        </thead>
+        <tbody>
+          {entries.map((r) => (
+            <tr key={r.href}>
+              <td>
+                <Link href={r.href} className="ipos-link">
+                  {r.title}
+                </Link>
+              </td>
+              <td>{r.description}</td>
             </tr>
-          </thead>
-          <tbody>
-            {group.reports.map((r) => (
-              <tr key={r.slug}>
-                <td>
-                  <Link href={`/laporan/${group.slug}/${r.slug}`} className="ipos-link">
-                    {r.title}
-                  </Link>
-                </td>
-                <td>{r.description}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+async function Isi({ group }: { group: ReportGroup }) {
+  const { user } = await requirePermission(group.permission);
+  const can = (p: string) => user.role.permissions.includes("*") || user.role.permissions.includes(p);
+  const own = (d: ReportDef) => `/laporan/${group.slug}/${d.slug}`;
+  const sections = new Map<string, Entry[]>();
+  for (const m of group.menus) {
+    if ("href" in m && !can(m.permission)) continue;
+    const entry =
+      "href" in m
+        ? m
+        : {
+            title: m.title,
+            href: own(m.kinds[0]),
+            description: m.kinds.length > 1 ? m.kinds.map((k) => k.kind).join(", ") : m.kinds[0].description,
+          };
+    const section = m.section ?? group.title;
+    sections.set(section, [...(sections.get(section) ?? []), entry]);
+  }
+  const extra = extraReports(group).map((d) => ({ title: d.title, href: own(d), description: d.description }));
+  return (
+    <section className="ipos-card ipos-card-body flex flex-col gap-6">
+      {[...sections].map(([title, entries]) => (
+        <Daftar key={title} title={title} entries={entries} />
+      ))}
+      {extra.length > 0 && (
+        <details className="ipos-report-extra">
+          <summary>Laporan tambahan ({extra.length}), tidak ada di menu iPOS</summary>
+          <Daftar title="Laporan tambahan" entries={extra} />
+        </details>
+      )}
     </section>
   );
 }
@@ -43,7 +76,7 @@ async function Halaman({ params }: { params: Promise<{ kelompok: string }> }) {
   return (
     <AppShell active={`/laporan/${group.slug}`} title={group.title} description={group.description}>
       <Suspense fallback={<Skeleton />}>
-        <Daftar group={group} />
+        <Isi group={group} />
       </Suspense>
     </AppShell>
   );

@@ -5,7 +5,7 @@ import { Skeleton } from "@/components/skeleton";
 import { requirePermission } from "@/lib/core/auth";
 import { first, readParams } from "@/lib/core/paging";
 import type { RawParams } from "@/lib/report/context";
-import { findReport } from "@/lib/report/registry";
+import { findReport, kindsOf } from "@/lib/report/registry";
 import { runReport } from "@/lib/report/run";
 import { ReportView } from "../../view";
 
@@ -29,6 +29,11 @@ async function Isi({ found: { group, def }, searchParams }: { found: Found; sear
       path={`/laporan/${group.slug}/${def.slug}`}
       back={{ href: `/laporan/${group.slug}`, label: group.title }}
       def={def}
+      kinds={kindsOf(group, def).map((k) => ({
+        label: k.kind ?? k.title,
+        href: `/laporan/${group.slug}/${k.slug}`,
+        current: k === def,
+      }))}
       result={result}
       print={print}
       stamp={{ username: user.username, timezone: branch.timezone }}
