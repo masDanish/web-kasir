@@ -194,7 +194,7 @@ async function main() {
           )
         ).filter(Boolean),
       );
-      const SENDIRI = ["/", "/akun", "/pilih-cabang"];
+      const SENDIRI = ["/", "/akun", "/pilih-cabang", "/informasi"];
       cek(
         "tanpa hak: semua halaman menu ditolak",
         (

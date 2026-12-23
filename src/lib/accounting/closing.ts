@@ -32,6 +32,14 @@ export const previousPeriod = (p: string) => {
   return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, "0")}`;
 };
 export const isYearEnd = (p: string) => p.endsWith("-12");
+/** Dua belas bulan tahun buku yang memuat periode berjalan, dengan statusnya. */
+export const yearPeriods = (now: string, last: string | null) =>
+  Array.from({ length: 12 }, (_, i) => {
+    const period = `${now.slice(0, 4)}-${String(i + 1).padStart(2, "0")}`;
+    const status =
+      last && period <= last ? "Terkunci" : period === now ? "Berjalan" : period < now ? "Terbuka" : "Belum mulai";
+    return { period, status };
+  });
 const at = (d: Date) => sql`${d.toISOString().replace("Z", "")}::timestamp`;
 const startOf = (period: string, b: BranchRef) => startOfLocalDay(`${period}-01`, b.timezone)!;
 /** Semua cabang, termasuk yang nonaktif: transaksi lamanya tetap ikut ditutup. */

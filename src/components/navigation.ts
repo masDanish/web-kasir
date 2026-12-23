@@ -166,10 +166,13 @@ export const NAVIGATION: NavSection[] = [
       { label: "Data Perusahaan", href: "/perusahaan", icon: "company", permission: "perusahaan.view" },
       { label: "Cabang", href: "/cabang", icon: "branch", permission: "cabang.view" },
       { label: "Nomor Transaksi", href: "/nomor", icon: "transactionNumber", permission: "nomor.view" },
+      { label: "Periode Transaksi", href: "/pengaturan/periode", icon: "period", permission: "tutupbuku.view" },
+      { label: "Ke Excel", href: "/import/ekspor", icon: "exportExcel", permission: "import.view" },
       { label: "Import Excel", href: "/import", icon: "importExcel", permission: "import.view" },
       { label: "Import iPos 3.x", href: "/import/ipos3", icon: "importIpos", permission: "import.view" },
       { label: "Backup & Restore", href: "/backup", icon: "backup", permission: "backup.view" },
       { label: "Pengaturan Database", href: "/database", icon: "database", permission: "database.view" },
+      { label: "Informasi", href: "/informasi", icon: "about" },
     ],
   },
 ];

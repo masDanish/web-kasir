@@ -1,6 +1,8 @@
 // Uji menu Pengaturan ikut iPOS: hapus pengguna, halaman pertama sesudah masuk.   npx tsx prisma/uji/test-pengaturan.ts
 // Memakai database dari DATABASE_URL; semua data berawalan UJISET dihapus lagi di akhir.
 import "dotenv/config";
+import { yearPeriods } from "../../src/lib/accounting/closing";
+import { ACCENTS } from "../../src/lib/core/appearance";
 import { prisma } from "../../src/lib/core/prisma";
 import { landingPage } from "../../src/lib/core/landing";
 import { mayGive } from "../../src/lib/core/limits";
@@ -282,6 +284,34 @@ async function tampilan() {
     ).map((i) => i.unitId);
   cek("satu baris per item", baris("ITEM"), [11, 21, 32]);
   cek("satu baris tiap satuan, yang dipindai tetap satu", baris("UNIT"), [11, 12, 21, 32]);
+
+  const status = (last: string | null) =>
+    yearPeriods("2026-03", last)
+      .map((p) => p.status[0] + p.status[2])
+      .join(" ");
+  cek("status bulan sebelum ada yang ditutup", status(null), "Tr Tr Br Bl Bl Bl Bl Bl Bl Bl Bl Bl");
+  cek(
+    "status bulan sesudah Januari ditutup",
+    yearPeriods("2026-03", "2026-01")
+      .slice(0, 3)
+      .map((p) => p.status),
+    ["Terkunci", "Terbuka", "Berjalan"],
+  );
+  cek("tahun lalu ditutup tidak mengunci tahun ini", yearPeriods("2026-03", "2025-12")[0].status, "Terbuka");
+  const kontras = (hex: string) => {
+    const [r, g, b] = [1, 3, 5].map((i) => {
+      const v = parseInt(hex.slice(i, i + 2), 16) / 255;
+      return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+    });
+    return 1.05 / (0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05);
+  };
+  cek(
+    "teks putih terbaca di semua warna tema",
+    Object.values(ACCENTS)
+      .filter((a) => kontras(a.light) < 4.5 || kontras(a.dark) < 3.5)
+      .map((a) => a.label),
+    [],
+  );
 
   const cabang = await prisma.branch.findFirstOrThrow({ where: { code: { startsWith: P } }, orderBy: { id: "asc" } });
   await denganUmum({ companySource: "BRANCH" }, async (t) => {

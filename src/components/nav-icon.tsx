@@ -14,6 +14,9 @@ import {
   Building2,
   Calculator,
   CalendarCheck,
+  CalendarRange,
+  Info as InfoIcon,
+  Sheet,
   ChartColumn,
   ClipboardCheck,
   ClipboardList,
@@ -165,6 +168,9 @@ const ICONS = {
   importIpos: MonitorDown,
   backup: DatabaseBackup,
   database: Server,
+  period: CalendarRange,
+  exportExcel: Sheet,
+  about: InfoIcon,
 } satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof ICONS;

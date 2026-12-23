@@ -13,6 +13,12 @@ export const ACCENTS = {
   jingga: { label: "Jingga", light: "#a3480f", dark: "#c45f20" },
   merah: { label: "Merah", light: "#a12a3a", dark: "#cf4a5c" },
   ungu: { label: "Ungu", light: "#6a3fa0", dark: "#8a60c4" },
+  langit: { label: "Biru langit", light: "#0369a1", dark: "#2b86bd" },
+  nila: { label: "Nila", light: "#3c46a8", dark: "#6570d8" },
+  muda: { label: "Merah muda", light: "#a62670", dark: "#c94f92" },
+  emas: { label: "Emas", light: "#7a5a00", dark: "#a07a1a" },
+  zaitun: { label: "Zaitun", light: "#566312", dark: "#78862a" },
+  cokelat: { label: "Cokelat", light: "#7a4a2b", dark: "#a56a45" },
   abu: { label: "Abu-abu", light: "#475569", dark: "#64748b" },
 } as const;
 export type Accent = keyof typeof ACCENTS;
