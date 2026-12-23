@@ -31,7 +31,9 @@ export async function accountUsage(db: Db, id: number) {
     db.accountMapping.count({ where: { accountId: id } }),
     db.stockDocument.count({ where: { counterAccountId: id } }),
     db.document.count({
-      where: { OR: [{ otherCostFromId: id }, { otherCostAccountId: id }, { taxAccountId: id }, { discountAccountId: id }] },
+      where: {
+        OR: [{ otherCostFromId: id }, { otherCostAccountId: id }, { taxAccountId: id }, { discountAccountId: id }],
+      },
     }),
     db.payment.count({ where: { cashAccountId: id } }),
   ]);
@@ -77,13 +79,15 @@ export async function saveAccount(db: Db, input: AccountInput): Promise<{ id: nu
   if (current) {
     if (current.isGroup && !input.header) {
       const children = await db.account.count({ where: { parentId: id } });
-      if (children > 0) throw new AccountError(`Perkiraan ini punya ${children} perkiraan di bawahnya, harus tetap header.`);
+      if (children > 0)
+        throw new AccountError(`Perkiraan ini punya ${children} perkiraan di bawahnya, harus tetap header.`);
     }
     if (!current.isGroup && input.header && (await accountUsage(db, id)) > 0)
       throw new AccountError("Perkiraan ini sudah dipakai, tidak bisa dijadikan header.");
     if (current.type !== type) {
       const children = await db.account.count({ where: { parentId: id } });
-      if (children > 0) throw new AccountError("Kelompok perkiraan yang punya perkiraan di bawahnya tidak bisa diganti.");
+      if (children > 0)
+        throw new AccountError("Kelompok perkiraan yang punya perkiraan di bawahnya tidak bisa diganti.");
     }
   }
 

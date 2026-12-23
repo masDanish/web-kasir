@@ -12,7 +12,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { can, requirePermission } from "@/lib/core/auth";
 import { localDate } from "@/lib/core/dates";
 import { OPENING_DEBT } from "@/lib/accounting/opening-balance";
-import { pageInfo, readParams } from "@/lib/core/paging";
+import { first, pageInfo, readParams } from "@/lib/core/paging";
 import { prisma } from "@/lib/core/prisma";
 import { livePayments, payableFrom, payableSelect } from "@/lib/purchase/purchase-invoice";
 import type { Side } from "@/lib/accounting/settlement";
@@ -21,7 +21,8 @@ import type { ListSP, Params } from "../keuangan/settlements";
 import { SETTLE } from "../keuangan/sides";
 import { pageId } from "../pembelian/editor-data";
 import { DebtForm } from "./debt-form";
-import { batalFakturLama } from "./opening-actions";
+import { DebtImport } from "./debt-import";
+import { batalFakturLama, hapusDetailFakturLama, hapusPerPihak } from "./opening-actions";
 
 const direction = (side: Side) => (side === "hutang" ? "OUT" : "IN");
 
@@ -73,21 +74,20 @@ export async function DebtList({ side, searchParams }: { side: Side; searchParam
         />
         <div className="ipos-table-toolbar-end">
           <span className="ipos-table-count">{total.toLocaleString("id-ID")} faktur lama</span>
-          {can(user.role.permissions, `saldo${side}.create`) && (
-            <AddLink href={`${path}/baru`} label="Tambah faktur lama" />
-          )}
+          {can(user.role.permissions, `saldo${side}.create`) && <AddLink href={`${path}/baru`} label="Tambah" />}
         </div>
       </div>
+      {can(user.role.permissions, `saldo${side}.create`) && <DebtImport side={side} />}
       <div className="ipos-table-wrap ipos-table-scroll">
         <table className="ipos-table" aria-label={s.label}>
           <thead>
             <tr>
               <th>Nomor</th>
-              <th>Faktur lama</th>
+              <th>No Transaksi</th>
               <th>{s.party}</th>
               <th>Tanggal</th>
-              <th>Jatuh tempo</th>
-              <th className="text-right">Saldo awal (Rp)</th>
+              <th>Tanggal JT</th>
+              <th className="text-right">Jumlah (Rp)</th>
               <th className="text-right">Sisa (Rp)</th>
               <th>Status</th>
               <th>Aksi</th>
@@ -132,31 +132,126 @@ export async function DebtList({ side, searchParams }: { side: Side; searchParam
 
 export type NewSP = Promise<{ pihak?: string | string[] }>;
 
-/** ?pihak=<id>: supplier atau pelanggan yang sudah dipilih dari daftarnya. */
+/** Formulir per pihak seperti iPOS; ?pihak=<id> = supplier atau pelanggan yang dipilih. */
 export async function DebtNew({ side, searchParams }: { side: Side; searchParams: NewSP }) {
-  const { branch } = await requirePermission(`saldo${side}.create`);
-  const id = Number((await searchParams).pihak ?? 0);
+  const s = OPENING_DEBT[side];
+  const { user, branch } = await requirePermission(`saldo${side}.create`);
+  const allow = (x: string) => can(user.role.permissions, x);
+  const id = Number(first((await searchParams).pihak) || 0);
   const find = { where: { id, active: true }, select: { id: true, name: true } };
   const party =
     Number.isInteger(id) && id > 0 && id < 2 ** 31
       ? await (side === "hutang" ? prisma.supplier.findFirst(find) : prisma.customer.findFirst(find))
       : null;
+  const mapping = await prisma.accountMapping.findUnique({
+    where: { branchId_key: { branchId: branch.id, key: s.debtKey } },
+    include: { account: { select: { code: true, name: true } } },
+  });
+  const docs = party
+    ? await prisma.document.findMany({
+        where: { branchId: branch.id, type: s.type, status: "POSTED", [s.partyKey]: party.id },
+        orderBy: { id: "asc" },
+        select: {
+          ...payableSelect,
+          id: true,
+          number: true,
+          externalNo: true,
+          date: true,
+          dueDate: true,
+        },
+      })
+    : [];
+  const account = mapping ? `${mapping.account.code} ${mapping.account.name}` : "Belum diatur di Setting Perkiraan";
   return (
     <div className="flex flex-col gap-5">
       <Link href={`/saldo-awal/${side}`} className="ipos-back-link">
         <ArrowLeft size={15} /> Kembali ke daftar
       </Link>
+      {party && (
+        <section className="ipos-card">
+          <div className="ipos-card-title flex flex-wrap items-center justify-between gap-3">
+            <span>
+              Faktur lama {party.name} yang berlaku ({docs.length})
+            </span>
+            {docs.length > 0 && allow(`saldo${side}.delete`) && (
+              <ActionForm
+                action={hapusPerPihak}
+                label={`Hapus per ${s.party}`}
+                itemKind={`Saldo awal ${side}`}
+                itemName={party.name}
+                confirmMessage={`Semua faktur lama ${party.name} di cabang ini dibatalkan. Ditolak bila ada yang sudah dibayar.`}
+              >
+                <input type="hidden" name="side" value={side} />
+                <input type="hidden" name="partyId" value={party.id} />
+              </ActionForm>
+            )}
+          </div>
+          <div className="ipos-card-body">
+            <div className="ipos-table-wrap ipos-table-scroll">
+              <table className="ipos-table" aria-label="Faktur lama yang berlaku">
+                <thead>
+                  <tr>
+                    <th>No Transaksi</th>
+                    <th>Nomor</th>
+                    <th>Tanggal</th>
+                    <th>Tanggal JT</th>
+                    <th>Kode Akun</th>
+                    <th className="text-right">Jumlah (Rp)</th>
+                    <th className="text-right">Sisa (Rp)</th>
+                    <th>Aksi</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {docs.length === 0 ? (
+                    <EmptyRow span={8}>Belum ada faktur lama untuk {party.name}.</EmptyRow>
+                  ) : (
+                    docs.map((d) => (
+                      <tr key={d.id}>
+                        <td>{d.externalNo}</td>
+                        <td>
+                          <Link href={`/saldo-awal/${side}/${d.id}`} className="ipos-link">
+                            {d.number}
+                          </Link>
+                        </td>
+                        <td>{tanggal(d.date, branch.timezone)}</td>
+                        <td>{d.dueDate ? tanggal(d.dueDate, branch.timezone) : "-"}</td>
+                        <td className="ipos-muted">{account}</td>
+                        <td className="num">{rp(d.total)}</td>
+                        <td className="num">{rp(payableFrom(d, direction(side)).balance)}</td>
+                        <td>
+                          {allow(`saldo${side}.delete`) && (
+                            <ActionForm
+                              action={hapusDetailFakturLama}
+                              label="Hapus Detail"
+                              iconOnly
+                              itemKind="Faktur lama"
+                              itemName={d.externalNo ?? d.number}
+                            >
+                              <input type="hidden" name="side" value={side} />
+                              <input type="hidden" name="id" value={d.id} />
+                            </ActionForm>
+                          )}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      )}
       <DebtForm
-        key={party?.id}
+        key={`${party?.id ?? 0}:${docs.length}`}
         side={side}
-        label={OPENING_DEBT[side].party}
+        label={s.party}
         today={localDate(new Date(), branch.timezone)}
-        initial={party}
+        party={party}
+        account={account}
       />
     </div>
   );
 }
-
 export async function DebtDetail({ side, params }: { side: Side; params: Params }) {
   const s = OPENING_DEBT[side];
   const t = SETTLE[side];

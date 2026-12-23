@@ -6,6 +6,16 @@ import { randomUUID } from "node:crypto";
 import { accountTree, AccountError, saveAccount } from "../../src/lib/accounting/account-form";
 import { parseCash, postCash, reviseCash, voidCash } from "../../src/lib/accounting/cash";
 import { deleteManual, parseManual, postManual, reviseManual } from "../../src/lib/accounting/manual-journal";
+import {
+  parseOpeningDebtBatch,
+  postOpeningDebts,
+  readDebtSheet,
+  sheetDate,
+  voidPartyOpeningDebts,
+} from "../../src/lib/accounting/opening-debt-batch";
+import { voidOpeningDebt } from "../../src/lib/accounting/opening-balance";
+import { readXlsx } from "../../src/lib/xlsx/read";
+import { writeXlsx } from "../../src/lib/xlsx/write";
 import { localDate } from "../../src/lib/core/dates";
 import { siapkanKeuangan } from "./uji-keuangan-data";
 import { bersihkan, saldo, tx } from "./uji-stok-data";
@@ -224,13 +234,122 @@ async function ujiJurnal() {
   cek("Hapus dua kali tidak membuat pembalik lagi", (await tx((t) => deleteManual(t, c.ctx, e.id))).created, false);
 }
 
+async function ujiSaldoHutang() {
+  console.log("== Saldo Awal Hutang per supplier dan Import Excel ==");
+  const d = await siapkanKeuangan(`${P}H`);
+  const c = d.A;
+  const A = c.ctx.branch.id;
+  const hutang = c.akun.BELI_KREDIT;
+  const baris = (no: string, total: string, date = "2026-11-01") => ({
+    externalNo: no,
+    date,
+    dueDate: "",
+    total,
+    note: "",
+  });
+  const kirim = (rows: object[]) => ({ clientKey: randomUUID(), partyId: d.supplier, rows });
+  const satu = kirim([baris("LAMA-1", "100000"), baris("LAMA-2", "50000.5")]);
+  const h = await tx((t) => postOpeningDebts(t, c.ctx, "hutang", parseOpeningDebtBatch(satu, "hutang")));
+  cek("dua faktur lama sekaligus", `${h.length} ${await saldo(A, hutang)}`, "2 -150000.50");
+  const ulang = await tx((t) => postOpeningDebts(t, c.ctx, "hutang", parseOpeningDebtBatch(satu, "hutang")));
+  cek(
+    "dikirim ulang tidak dobel",
+    `${ulang.map((x) => x.id).join()} ${await saldo(A, hutang)}`,
+    `${h.map((x) => x.id).join()} -150000.50`,
+  );
+  await tolak(
+    "No Transaksi dua kali di satu kiriman",
+    async () => parseOpeningDebtBatch(kirim([baris("X", "1"), baris("x", "2")]), "hutang"),
+    "diisi dua kali",
+  );
+  await tolak(
+    "baris salah menolak semuanya",
+    () =>
+      tx((t) =>
+        postOpeningDebts(
+          t,
+          c.ctx,
+          "hutang",
+          parseOpeningDebtBatch(kirim([baris("LAMA-3", "5"), baris("LAMA-1", "7")]), "hutang"),
+        ),
+      ),
+    "Baris 2 (LAMA-1)",
+  );
+  cek("tidak ada yang tersimpan dari kiriman yang ditolak", await saldo(A, hutang), "-150000.50");
+  await tx((t) => voidOpeningDebt(t, c.ctx, "hutang", h[0].id, "Hapus Detail"));
+  cek("Hapus Detail", await saldo(A, hutang), "-50000.50");
+  const n = await tx((t) => voidPartyOpeningDebts(t, c.ctx, "hutang", d.supplier, "Hapus per Supplier"));
+  cek("Hapus per Supplier", `${n} ${await saldo(A, hutang)}`, "1 0.00");
+  await tolak(
+    "Hapus per Supplier tanpa faktur",
+    () => tx((t) => voidPartyOpeningDebts(t, c.ctx, "hutang", d.supplier, "x")),
+    "Tidak ada saldo awal",
+  );
+
+  cek(
+    "tanggal Excel: angka, ISO, dd/mm/yyyy, salah",
+    [
+      sheetDate({ kind: "number", value: "46357" }),
+      sheetDate({ kind: "text", value: "2026-12-31" }),
+      sheetDate({ kind: "text", value: "5/1/2026" }),
+      sheetDate({ kind: "text", value: "31/02/2026" }),
+    ].join(" "),
+    "2026-12-01 2026-12-31 2026-01-05 salah",
+  );
+  const kode = (await prisma.supplier.findUniqueOrThrow({ where: { id: d.supplier } })).code;
+  const lembar = (rows: (string | null)[][]) =>
+    readXlsx(
+      new Uint8Array(
+        writeXlsx(
+          "Saldo awal hutang",
+          ["Kode Supplier *", "No Transaksi *", "Tanggal *", "Tanggal JT", "Jumlah *", "Keterangan"].map((header) => ({
+            header,
+          })),
+          rows,
+        ),
+      ),
+      100,
+    );
+  const salah = await readDebtSheet(
+    prisma,
+    "hutang",
+    lembar([
+      ["TIDAKADA", "A-1", "2026-11-01", null, "1000", null],
+      [kode, "A-2", "kemarin", null, "-5", null],
+    ]),
+  );
+  cek(
+    "kesalahan Excel dikumpulkan",
+    salah.errors.map((e) => `${e.row}:${e.column}`).join(" "),
+    "2:Kode Supplier 3:Tanggal 3:Jumlah",
+  );
+  const benar = await readDebtSheet(
+    prisma,
+    "hutang",
+    lembar([
+      [kode, "A-1", "2026-11-01", "2026-12-01", "1000", "x"],
+      [kode.toLowerCase(), "A-2", "02/11/2026", null, "2500,5", null],
+    ]),
+  );
+  cek(
+    "Excel benar: dikelompokkan per supplier",
+    `${benar.errors.length} ${benar.count} ${[...benar.groups.values()].map((g) => g.map((r) => `${r.externalNo}/${r.date}/${r.total}`).join(",")).join("|")}`,
+    "0 2 A-1/2026-11-01/1000,A-2/2026-11-02/2500.5",
+  );
+  for (const [partyId, rows] of benar.groups)
+    await tx((t) => postOpeningDebts(t, c.ctx, "hutang", { clientKey: randomUUID(), partyId, rows }));
+  cek("Import Excel tersimpan", await saldo(A, hutang), "-3500.50");
+}
+
 async function main() {
   await bersihkan(P);
   try {
     await ujiDaftarPerkiraan();
     await ujiKas();
     await ujiJurnal();
+    await ujiSaldoHutang();
   } finally {
+    await bersihkan(`${P}H`);
     await bersihkan(P);
     await bersihkan(`${P}J`);
   }
