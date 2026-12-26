@@ -1,133 +1,188 @@
-![Web Kasir](docs/images/banner.png)
+<div align="center">
 
-# Kasirin
+<img src="docs/images/banner.svg" alt="Kasirin: kasir, stok, dan pembukuan toko untuk banyak cabang" width="100%">
 
-Aplikasi kasir (POS) dan manajemen toko berbasis web untuk usaha dengan beberapa cabang dan gudang. Dibangun dengan Next.js, Prisma, dan PostgreSQL.
+<br><br>
 
-## Fitur
+![Next.js](https://img.shields.io/badge/Next.js_16-000000?logo=nextdotjs&logoColor=white)
+![React](https://img.shields.io/badge/React_19-20232A?logo=react&logoColor=61DAFB)
+![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
+![Prisma](https://img.shields.io/badge/Prisma_7-2D3748?logo=prisma&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white)
+![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS_4-06B6D4?logo=tailwindcss&logoColor=white)
 
-- **Multi-cabang.** Satu pengguna bisa punya akses ke beberapa cabang. Akses cabang diperiksa ulang pada setiap request.
-- **Autentikasi.** Password di-hash dengan bcrypt. Sesi memakai token acak yang disimpan sebagai hash SHA-256, berlaku 8 jam, dan dikirim lewat cookie `httpOnly`.
-- **Role dan hak akses.** Permission per modul (misalnya `supplier.view`, `bank.create`), atau `*` untuk akses penuh. Menu menyesuaikan hak pengguna.
-- **Master data.** Supplier, Pelanggan, Sales, Grup Pelanggan, Wilayah, Gudang, Satuan, Jenis, Merek, Bank, dan E-Money.
-- **Item.** Satuan konversi, harga bertingkat, diskon, rakitan, gambar, dan promo.
-- **Pembelian dan penjualan.** Pesanan dengan uang muka, faktur, retur, pembayaran hutang dan piutang, limit kredit, dan history harga.
-- **Kasir.** Layar POS, shift, tahan transaksi, struk 58/80 mm, dan layar pelanggan.
-- **Persediaan.** HPP FIFO, item masuk dan keluar, transfer antar gudang dan cabang, opname, kartu stok, mutasi, dan stok minimum.
-- **Akuntansi.** Daftar akun, Setting Perkiraan per cabang, kas, jurnal otomatis dan manual, saldo awal, serta proses bulanan dan tahunan.
-- **Nomor transaksi.** Format bisa diatur, misalnya `[CNT]/KSR/[DEPT]/[BLNTHN]`, dengan reset bulanan.
-- **Laporan.** 67 laporan dengan cetak dan ekspor CSV.
-- **Utilitas.** Nama aplikasi, tema dan background, import Excel, backup dan restore, serta beberapa database usaha.
-- **Cetak.** Daftar master bisa dicetak dari halamannya.
+[**Fitur**](#fitur) &nbsp;•&nbsp; [**Tampilan**](#tampilan) &nbsp;•&nbsp; [**Mulai cepat**](#mulai-cepat) &nbsp;•&nbsp; [**Arsitektur**](#arsitektur) &nbsp;•&nbsp; [**Pengujian**](#pengujian) &nbsp;•&nbsp; [**Dokumen**](#dokumen)
 
-## Tampilan
+</div>
 
-Tangkapan layar aplikasi dengan data contoh.
+**Kasirin** adalah aplikasi kasir (POS) dan manajemen toko berbasis web untuk usaha dengan banyak cabang dan gudang. Setiap transaksi yang disimpan langsung mengubah stok, menghitung HPP, dan membuat jurnalnya, jadi laporan laba rugi dan neraca selalu mengikuti kejadian di toko.
 
-![Halaman login](docs/images/login.png)
+<div align="center">
+
+| 170 | 60 | 71 | 6 |
+| :---: | :---: | :---: | :---: |
+| jenis laporan | tabel database | skrip uji | cara bayar di kasir |
+
+</div>
 
 ![Dashboard](docs/images/dashboard.png)
 
-![Daftar item](docs/images/master.png)
+## Fitur
 
-Setiap modul master memakai pola yang sama:
+| | Modul | Yang bisa dilakukan |
+| :---: | --- | --- |
+| 🛒 | **Kasir** | Layar POS, shift dan kas laci, tahan transaksi, struk 58/80 mm, layar pelanggan, tukar poin |
+| 📦 | **Master data** | Item dengan satuan konversi, harga bertingkat, diskon, promo, rakitan, dan gambar; supplier, pelanggan, sales, gudang, bank |
+| 🚚 | **Pembelian** | Pesanan dengan uang muka, faktur, retur, pembayaran hutang, BG/cek, history harga beli |
+| 🧾 | **Penjualan** | Penawaran, pesanan, faktur, retur, limit kredit, komisi sales, pembayaran piutang, faktur pajak |
+| 🏬 | **Persediaan** | HPP FIFO, transfer antar gudang dan cabang, opname, kartu stok, stok minimum, nomor seri |
+| 📒 | **Akuntansi** | Jurnal otomatis dan manual, kas, saldo awal, tutup bulan dan tahun |
+| 📊 | **Laporan** | Penjualan, hutang piutang, stok, buku besar, laba rugi, neraca; cetak, CSV, dan Excel |
+| ⚙️ | **Pengaturan** | Pengguna dan role, format nomor transaksi, tema, import Excel, backup dan restore |
 
-```text
-/modul              daftar, dengan pencarian dan pagination
-/modul/tambah       form tambah
-/modul/[id]/edit    form ubah
+<details>
+<summary><b>Fitur tambahan yang patut dicoba</b></summary>
+<br>
+
+- **Poin pelanggan**: dikumpulkan dari belanja, ditukar dengan potongan di kasir atau barang hadiah.
+- **Label barcode**: rancang ukuran sendiri, cetak ke printer label rol atau kertas lembaran.
+- **Opname tanpa menutup toko**: posting hanya menambahkan selisih, jadi penjualan boleh tetap berjalan.
+- **Transaksi bertanggal mundur**: HPP transaksi sesudahnya dihitung ulang, dengan [beberapa batasan](docs/keterbatasan.md).
+- **Beberapa database usaha**: setiap usaha punya data terpisah dan bisa diganti dari aplikasi.
+
+</details>
+
+## Tampilan
+
+> Tangkapan layar diambil sebelum aplikasi bernama Kasirin, jadi masih bertuliskan "Web Kasir".
+
+| Daftar item | Halaman login |
+| :---: | :---: |
+| ![Daftar item](docs/images/master.png) | ![Halaman login](docs/images/login.png) |
+
+## Mulai cepat
+
+**Yang diperlukan:** Node.js 24 (versi yang dipakai saat pengembangan), npm, dan PostgreSQL.
+
+**1. Ambil kode dan pasang dependency**
+
+```bash
+git clone https://github.com/masDanish/web-kasir.git
+cd web-kasir
+npm install
 ```
+
+**2. Buat file `.env` di root proyek**
+
+```env
+DATABASE_URL="postgresql://USER:PASSWORD@localhost:5432/webkasir"
+SEED_ADMIN_PASSWORD="isi-password-admin"
+BACKUP_SECRET="minimal-32-karakter-acak"
+# boleh kosong: BACKUP_DIR (bawaan folder backup), PG_BIN (folder bin PostgreSQL)
+```
+
+> [!IMPORTANT]
+> Simpan salinan `BACKUP_SECRET`. Nilai ini menandatangani berkas backup, dan tanpa nilai yang sama berkasnya tidak bisa di-restore. Backup memakai `pg_dump` dan `pg_restore`, dan akun database perlu hak `CREATEDB`.
+
+**3. Siapkan database**
+
+```bash
+npx prisma generate --config prisma7.config.ts
+npx prisma migrate deploy --config prisma7.config.ts
+npx tsx prisma/seed.ts
+```
+
+`seed.ts` aman dijalankan berulang. Isinya cabang `UTM`, gudang `GD`, role dan pengguna `admin`, serta 29 akun awal bila daftar akun masih kosong.
+
+**4. Jalankan**
+
+```bash
+npm run dev
+```
+
+Buka <http://localhost:3000>, lalu masuk sebagai `admin` dengan password dari `SEED_ADMIN_PASSWORD`. 🎉
+
+<details>
+<summary><b>Ingin langsung ada isinya? Pasang data contoh</b></summary>
+<br>
+
+Jalankan berurutan, hanya di database pengembangan:
+
+```bash
+npx tsx prisma/data-contoh.ts      # barang, pelanggan, dan cabang kedua (kode CTH...)
+npx tsx prisma/data-demo.ts        # pengguna demo-kasir, demo-gudang, demo-akuntansi
+npx tsx prisma/data-transaksi.ts   # transaksi tiga cabang, sekitar 5 menit, sekali per database
+```
+
+`data-demo.ts` memerlukan `DEMO_PASSWORD` di `.env`.
+
+</details>
 
 ## Arsitektur
 
-![Arsitektur](docs/images/arch.png)
+```mermaid
+flowchart LR
+    B["🌐 Browser"] -->|"halaman & formulir"| N
+    subgraph N["Next.js 16, App Router"]
+        direction TB
+        A["Server Components<br/>dan Server Actions"] --> P["Hak akses<br/>dan batas cabang"]
+        P --> L["Logika bisnis<br/>src/lib"]
+    end
+    N --> O["Prisma 7"] --> D[("PostgreSQL")]
+```
 
-- Halaman dirender di server dengan Server Components, dan perubahan data memakai Server Actions. Tidak ada REST API terpisah.
-- Prisma 7 dengan `@prisma/adapter-pg` mengakses PostgreSQL.
-- Uang disimpan sebagai `Decimal(18,2)` dan kuantitas sebagai `Decimal(18,4)`. Stok disimpan dalam satuan dasar.
-- `requirePermission()` memeriksa login, cabang aktif, dan hak akses di setiap halaman. Jika gagal, pengguna diarahkan ke `/login`, `/pilih-cabang`, atau `/ditolak`.
+- **Satu transaksi database** untuk stok, pembayaran, dan jurnal: semuanya tersimpan atau tidak sama sekali.
+- **Dihitung di server.** Harga, diskon, dan total dari browser tidak dipercaya.
+- **Tanpa float.** Uang dan jumlah barang memakai `Decimal`, stok disimpan dalam satuan dasar.
+- **Dokumen yang sudah diposting tidak diedit.** Koreksi lewat pembatalan dengan jurnal pembalik.
+- **Keamanan.** Password di-hash dengan bcrypt. Sesi berlaku 8 jam, tokennya disimpan sebagai hash SHA-256 dan dikirim lewat cookie `httpOnly`.
 
-### Model data
-
-![Model data](docs/images/erd.png)
-
-Diagram ini ringkasan. Skema lengkap ada di `prisma/schema.prisma`.
+Route di `src/app/api` hanya melayani kebutuhan layar, seperti pencarian, hitungan, dan ekspor.
 
 ### HPP FIFO
 
+Barang yang masuk lebih dulu, keluar lebih dulu. Bila stok habis dan penjualan tetap berjalan, dipakai harga pokok master item.
+
 ![HPP FIFO](docs/images/fifo.png)
 
-Stok keluar memakai lapisan masuk tertua lebih dulu. Stok boleh minus; jika lapisan habis, dipakai harga pokok master item. Angka pada diagram hanya contoh.
+<details>
+<summary><b>Model data (ringkas)</b></summary>
+<br>
 
-## Menjalankan
-
-Prasyarat: Node.js 20 atau lebih baru, npm, dan PostgreSQL.
-
-1. Pasang dependency.
-
-   ```bash
-   npm install
-   ```
-
-2. Buat file `.env` di root proyek.
-
-   ```env
-   DATABASE_URL="postgresql://USER:PASSWORD@localhost:5432/webkasir"
-   SEED_ADMIN_PASSWORD="isi-password-admin"
-   BACKUP_SECRET="minimal-32-karakter-acak"
-   # boleh kosong: BACKUP_DIR (bawaan folder backup), PG_BIN (folder bin PostgreSQL)
-   ```
-
-   `BACKUP_SECRET` menandatangani berkas backup. Tanpa nilai yang sama, berkasnya tidak bisa di-restore, jadi simpan salinannya. Backup memakai `pg_dump` dan `pg_restore`, dan akun database perlu hak `CREATEDB`.
-
-3. Siapkan database. Berkas konfigurasi Prisma di proyek ini bernama `prisma7.config.ts`, jadi perintah Prisma memakai opsi `--config`.
-
-   ```bash
-   npx prisma generate --config prisma7.config.ts
-   npx prisma migrate deploy --config prisma7.config.ts
-   npx tsx prisma/seed.ts
-   ```
-
-   Jika berkas diganti namanya menjadi `prisma.config.ts`, opsi `--config` tidak perlu lagi.
-
-4. Jalankan server pengembangan.
-
-   ```bash
-   npm run dev
-   ```
-
-Buka <http://localhost:3000> dan masuk dengan username `admin` dan password sesuai `SEED_ADMIN_PASSWORD`.
-
-Skrip lain: `npm run build`, `npm run start`, `npm run lint`, `npm run format`, `npm run uji`.
-
-### Data awal
-
-`prisma/seed.ts` aman dijalankan berulang. Skrip ini membuat cabang `UTM` (Cabang Utama), gudang `GD`, role `Admin` dengan permission `*`, pengguna `admin`, serta 29 akun awal dengan Setting Perkiraannya (hanya bila daftar akun masih kosong).
-
-### Skrip uji
-
-```bash
-npm run uji                  # semua skrip uji
-npm run uji -- kas jurnal    # sebagian
-npm run build && npm run uji:akses  # hak akses lewat HTTP: semua halaman, API, dan aksi server
-npx tsx prisma/data-contoh.ts  # isi data contoh (kode CTH...)
-npx tsx prisma/data-demo.ts    # pengguna demo-kasir, demo-gudang, demo-akuntansi (perlu DEMO_PASSWORD)
+```mermaid
+erDiagram
+    Branch ||--o{ Document : memiliki
+    Customer |o--o{ Document : membeli
+    Supplier |o--o{ Document : memasok
+    Document ||--o{ DocumentLine : berisi
+    Item ||--o{ DocumentLine : dicatat
+    Document ||--o{ PaymentAllocation : dilunasi
+    Payment ||--o{ PaymentAllocation : dibagi
+    Item ||--o{ StockMovement : bergerak
+    Item ||--o{ StockLayer : berlapis
+    StockMovement ||--o{ StockLayerUsage : memakai
+    StockLayer |o--o{ StockLayerUsage : terpakai
+    Branch ||--o{ Journal : mencatat
+    Journal ||--o{ JournalLine : berisi
+    Account ||--o{ JournalLine : didebit_dikredit
 ```
 
-Jalankan hanya pada database pengembangan. Data uji dihapus otomatis setelah selesai.
+Skema lengkapnya ada di [`prisma/schema.prisma`](prisma/schema.prisma).
 
-## Struktur proyek
+</details>
+
+<details>
+<summary><b>Struktur proyek</b></summary>
+<br>
 
 ```text
 prisma/
   schema.prisma       skema database
   migrations/         riwayat migrasi
   seed.ts             data awal
-  data-contoh.ts      data contoh untuk peragaan
-  data-demo.ts        pengguna contoh tiap peran
+  data-*.ts           data contoh, pengguna demo, dan transaksi
   uji/                skrip uji
-  data-uji/           skrip pengisi data uji
-deploy/               berkas untuk VPS: systemd, Caddy, backup terjadwal, pembaruan
+deploy/               berkas untuk VPS: systemd, Caddy, backup terjadwal
 docs/                 panduan, naskah peragaan, dan gambar
 src/
   app/                halaman dan server actions per modul
@@ -139,25 +194,40 @@ src/
     accounting/       jurnal, kas, pelunasan, saldo awal, tutup periode
     purchase/ sales/ pos/
     points/ label/    poin pelanggan dan label barcode
-    report/           laporan dan ekspor CSV
+    report/           laporan dan ekspor
     import/ xlsx/     import Excel
     backup/           backup, restore, dan pengaturan database
 prisma7.config.ts     konfigurasi Prisma
 ```
 
+</details>
+
+## Pengujian
+
+| Perintah | Kegunaan |
+| --- | --- |
+| `npm run uji` | Semua skrip uji, lebih dari 10 menit |
+| `npm run uji -- kas jurnal` | Sebagian saja |
+| `npm run uji:akses` | Hak akses halaman, API, dan aksi lewat HTTP; jalankan `npm run build` dulu |
+| `npm run lint` | Pemeriksaan kode |
+| `npm run format` | Rapikan kode dengan Prettier |
+
+Termasuk di dalamnya uji acak yang mencampur berbagai transaksi, lalu mencocokkan laporan dengan buku besar.
+
+> [!WARNING]
+> Jalankan hanya di database pengembangan. Skrip uji membuat lalu menghapus datanya sendiri.
+
 ## Dokumen
 
 | Dokumen | Isi |
 | --- | --- |
-| [Panduan singkat](docs/panduan-singkat.md) | Cara memakai aplikasi |
-| [Skenario demo](docs/skenario-demo.md) | Satu alur dari barang baru sampai neraca, di dua cabang |
-| [Matriks fitur](docs/matriks-fitur.md) | Status tiap butir dan tempat memperagakannya |
-| [Keterbatasan](docs/keterbatasan.md) | Yang belum selesai atau belum teruji |
-| [Deploy](docs/deploy.md) | Pemasangan di VPS Ubuntu |
-| `docs/peragaan-*.md` | Naskah rinci tiap modul |
+| 📘 [Panduan singkat](docs/panduan-singkat.md) | Cara memakai aplikasi |
+| 🎬 [Skenario demo](docs/skenario-demo.md) | Satu alur dari barang baru sampai neraca, di dua cabang |
+| ✅ [Matriks fitur](docs/matriks-fitur.md) | Status tiap butir dan tempat memperagakannya |
+| 🚧 [Keterbatasan](docs/keterbatasan.md) | Yang belum selesai atau belum teruji |
+| 🚀 [Deploy](docs/deploy.md) | Pemasangan di VPS Ubuntu |
+| 🎓 [Naskah peragaan](docs) | Berkas `peragaan-*.md`, rinci untuk tiap modul |
 
 ## Status
 
-![Peta modul](docs/images/modules.png)
-
-Selesai: master data, pembelian, penjualan, kasir, persediaan, keuangan, fitur khusus (nomor seri, poin pelanggan, cetak barcode), laporan, dan utilitas. Yang belum selesai atau belum teruji ditulis di [Keterbatasan](docs/keterbatasan.md).
+Semua modul di atas sudah bisa dipakai secara lokal. Pemasangan di server serta percobaan dengan printer dan scanner sungguhan belum dilakukan. Rinciannya ditulis apa adanya di [Keterbatasan](docs/keterbatasan.md).

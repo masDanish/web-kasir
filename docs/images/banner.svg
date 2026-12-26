@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 400" role="img" aria-label="Kasirin, kasir dan manajemen toko multi-cabang" font-family="Inter,'Segoe UI',Helvetica,Arial,sans-serif">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#14305a"/><stop offset="1" stop-color="#2f74c0"/></linearGradient>
+    <linearGradient id="bar" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b82d6"/><stop offset="1" stop-color="#1f4f8f"/></linearGradient>
+    <clipPath id="r"><rect width="1280" height="400" rx="20"/></clipPath>
+  </defs>
+  <g clip-path="url(#r)">
+    <rect width="1280" height="400" fill="url(#bg)"/>
+    <circle cx="1160" cy="60" r="230" fill="#fff" opacity=".06"/>
+    <circle cx="860" cy="420" r="170" fill="#fff" opacity=".05"/>
+    <text x="72" y="160" font-size="88" font-weight="800" fill="#fff">Kasirin</text>
+    <text x="76" y="214" font-size="25" fill="#e3ecf8">Kasir, stok, dan pembukuan toko</text>
+    <text x="76" y="248" font-size="25" fill="#e3ecf8">untuk banyak cabang, dalam satu aplikasi web.</text>
+    <g font-size="17" font-weight="600" fill="#fff" text-anchor="middle">
+      <g fill="#fff" fill-opacity=".14" stroke="#fff" stroke-opacity=".3">
+        <rect x="76" y="290" width="150" height="40" rx="20"/><rect x="238" y="290" width="150" height="40" rx="20"/><rect x="400" y="290" width="180" height="40" rx="20"/>
+      </g>
+      <text x="151" y="316">HPP FIFO</text><text x="313" y="316">170 laporan</text><text x="490" y="316">Jurnal otomatis</text>
+    </g>
+    <!-- Struk -->
+    <g transform="translate(1010 56) rotate(5)">
+      <path d="M0 0H176V270l-11 10-11-10-11 10-11-10-11 10-11-10-11 10-11-10-11 10-11-10-11 10-11-10-11 10-11-10-11 10-11-10z" fill="#fff"/>
+      <text x="88" y="34" font-size="17" font-weight="800" fill="#17365f" text-anchor="middle">KASIRIN</text>
+      <path d="M18 50H158M18 158H158" stroke="#b8c4d6" stroke-dasharray="4 4"/>
+      <g font-size="12" fill="#46566d">
+        <text x="18" y="76">2 Air Mineral</text><text x="158" y="76" text-anchor="end">7.000</text>
+        <text x="18" y="102">1 Gula Pasir</text><text x="158" y="102" text-anchor="end">18.000</text>
+        <text x="18" y="128">3 Mi Instan</text><text x="158" y="128" text-anchor="end">10.500</text>
+      </g>
+      <text x="18" y="184" font-size="15" font-weight="800" fill="#17365f">Total</text><text x="158" y="184" font-size="15" font-weight="800" fill="#17365f" text-anchor="end">35.500</text>
+      <path d="M22 206v38M27 206v38M34 206v38M44 206v38M49 206v38M58 206v38M66 206v38M71 206v38M82 206v38M89 206v38M94 206v38M104 206v38M112 206v38M117 206v38M127 206v38M134 206v38M144 206v38M152 206v38" stroke="#17365f" stroke-width="3"/>
+    </g>
+    <!-- Grafik -->
+    <g transform="translate(730 130)">
+      <rect width="250" height="190" rx="14" fill="#fff"/>
+      <text x="22" y="36" font-size="14" font-weight="700" fill="#5b6b82">Penjualan minggu ini</text>
+      <g fill="url(#bar)"><rect x="22" y="122" width="22" height="46" rx="4"/><rect x="53" y="104" width="22" height="64" rx="4"/><rect x="84" y="114" width="22" height="54" rx="4"/><rect x="115" y="86" width="22" height="82" rx="4"/><rect x="146" y="96" width="22" height="72" rx="4"/><rect x="177" y="60" width="22" height="108" rx="4"/><rect x="208" y="76" width="22" height="92" rx="4"/></g>
+    </g>
+  </g>
+</svg>
